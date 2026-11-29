@@ -39,41 +39,41 @@
         }
       }
     },
-    "cloudflared@2026.10.7": {
-      "last_modified": "2026-11-06T15:06:19Z",
-      "resolved": "github:NixOS/nixpkgs/4fe25e12eb9f4c744966dd3de5a05246cf098601#cloudflared",
+    "cloudflared@2026.11.1": {
+      "last_modified": "2026-11-28T20:25:06Z",
+      "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#cloudflared",
       "source": "devbox-search",
-      "version": "2026.10.7",
+      "version": "2026.11.1",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/0gzrbgjiiks4n1g4y6jd9hy42awwisja-cloudflared-2026.10.7",
+              "path": "/nix/store/yx6pivyb46bx1rmi1qa81s35knz321fj-cloudflared-2026.11.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/0gzrbgjiiks4n1g4y6jd9hy42awwisja-cloudflared-2026.10.7"
+          "store_path": "/nix/store/yx6pivyb46bx1rmi1qa81s35knz321fj-cloudflared-2026.11.1"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/rnf0k05fp7249wn4hbmdffj8k4dwh28c-cloudflared-2026.10.7",
+              "path": "/nix/store/mhk9dyzldz72cn7dg46rf8m54r11ql3l-cloudflared-2026.11.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/rnf0k05fp7249wn4hbmdffj8k4dwh28c-cloudflared-2026.10.7"
+          "store_path": "/nix/store/mhk9dyzldz72cn7dg46rf8m54r11ql3l-cloudflared-2026.11.1"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/jnxm3a3s20p2wlsq536haj6dis2ckjn3-cloudflared-2026.10.7",
+              "path": "/nix/store/2xzcyw0m85dlg242b0nbc2d35wdysv8x-cloudflared-2026.11.1",
               "default": true
             }
           ],
-          "store_path": "/nix/store/jnxm3a3s20p2wlsq536haj6dis2ckjn3-cloudflared-2026.10.7"
+          "store_path": "/nix/store/2xzcyw0m85dlg242b0nbc2d35wdysv8x-cloudflared-2026.11.1"
         }
       }
     },

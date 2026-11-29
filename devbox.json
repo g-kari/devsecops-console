@@ -4,7 +4,7 @@
     "go@latest",
     "golangci-lint@2.15.0",
     "pre-commit@4.7.0",
-    "cloudflared@2026.10.7",
+    "cloudflared@2026.11.1",
     "air@1.67.4"
   ],
   "shell": {
