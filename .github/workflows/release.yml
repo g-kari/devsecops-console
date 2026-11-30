@@ -296,6 +296,8 @@ jobs:
           for arch in amd64 arm64; do
             names+=("security-notice_${RELEASE_TAG}_macos_${arch}.zip")
           done
+          remote_names=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          diff -u <(printf '%s\n' "${names[@]}" | LC_ALL=C sort) <(printf '%s\n' "$remote_names" | LC_ALL=C sort)
           args=()
           for name in "${names[@]}"; do args+=(--pattern "$name"); done
           out=$(mktemp -d)
