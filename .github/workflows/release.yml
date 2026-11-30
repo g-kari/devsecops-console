@@ -163,6 +163,21 @@ jobs:
           name: mac-distributions
           path: mac-artifacts
 
+      - name: Refuse to change an already public Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+          query=".[] | select(.tag_name == \"$RELEASE_TAG\") | .draft"
+          states=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "$query")
+          case "$states" in
+            ''|true) ;;
+            *) echo 'Refusing to write to a public or ambiguous Release.' >&2; exit 1 ;;
+          esac
+
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
