@@ -74,33 +74,94 @@ func TestReleaseWorkflowPublishesStableTagsOnlyAfterAssetUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var workflow struct {
-		Jobs map[string]struct {
-			Steps []struct{ Name, Run, If string }
-		}
+	type step struct {
+		Run             string
+		If              string
+		ContinueOnError any `yaml:"continue-on-error"`
 	}
+	type job struct {
+		Needs           yaml.Node
+		If              string
+		ContinueOnError any `yaml:"continue-on-error"`
+		Steps           []step
+	}
+	var workflow struct{ Jobs map[string]job }
 	if err := yaml.Unmarshal(body, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	upload, publish := -1, -1
-	for i, step := range workflow.Jobs["release"].Steps {
-		if strings.Contains(step.Run, "gh release upload") {
-			upload = i
+	requireNeeds := func(jobID string, want ...string) job {
+		t.Helper()
+		j, ok := workflow.Jobs[jobID]
+		if !ok || j.ContinueOnError != nil {
+			t.Fatalf("missing or failure-tolerant job: %s", jobID)
 		}
-		if strings.Contains(step.Run, "gh release edit") {
-			publish = i
-			for _, required := range []string{"--draft=false", "--prerelease=false", "--latest", "^v(0|[1-9][0-9]*)", "--notes-file"} {
-				if !strings.Contains(step.Run, required) {
-					t.Errorf("publication missing %q", required)
+		var needs []string
+		if j.Needs.Kind == yaml.ScalarNode {
+			needs = []string{j.Needs.Value}
+		} else if err := j.Needs.Decode(&needs); err != nil {
+			t.Fatal(err)
+		}
+		for _, dep := range want {
+			found := false
+			for _, actual := range needs {
+				found = found || actual == dep
+			}
+			if !found {
+				t.Errorf("%s must depend on %s", jobID, dep)
+			}
+		}
+		return j
+	}
+	findStep := func(j job, command string) (int, step) {
+		t.Helper()
+		index := -1
+		var found step
+		for i, s := range j.Steps {
+			if strings.Contains(s.Run, command) {
+				if index >= 0 {
+					t.Fatalf("duplicate step running %q", command)
 				}
+				index, found = i, s
 			}
-			if !strings.Contains(step.If, "github.event_name == 'push'") || !strings.Contains(step.If, "inputs.publish") {
-				t.Error("publication must require tag push or explicit dispatch publish")
-			}
+		}
+		if index < 0 || found.If != "" || found.ContinueOnError != nil {
+			t.Fatalf("missing, conditional, or failure-tolerant step running %q", command)
+		}
+		return index, found
+	}
+
+	release := requireNeeds("release", "mac-build", "mac-test")
+	requireNeeds("release-linux-smoke", "release")
+	requireNeeds("release-windows-smoke", "release")
+	publish := requireNeeds("publish", "release", "release-linux-smoke", "release-windows-smoke")
+	findStep(release, "gh release upload")
+	verifyIndex, verify := findStep(publish, "gh release download")
+	publishIndex, publication := findStep(publish, "gh release edit")
+	if verifyIndex >= publishIndex {
+		t.Fatal("publication must follow draft asset readback")
+	}
+	for _, required := range []string{"set -euo pipefail", "--json isDraft", "--json assets", "sha256sum -c", "cmp "} {
+		if !strings.Contains(verify.Run, required) {
+			t.Errorf("draft readback missing %q", required)
 		}
 	}
-	if upload < 0 || publish <= upload {
-		t.Fatal("publication must follow successful asset upload")
+	for _, required := range []string{"--draft=false", "--prerelease=false", "--latest", "^v(0|[1-9][0-9]*)", "--notes-file"} {
+		if !strings.Contains(publication.Run, required) {
+			t.Errorf("publication missing %q", required)
+		}
+	}
+	if strings.TrimSpace(publish.If) != "${{ github.event_name == 'push' || inputs.publish }}" {
+		t.Error("publication must require successful dependencies and a tag push or explicit dispatch publish")
+	}
+	for id, j := range workflow.Jobs {
+		if id == "publish" {
+			continue
+		}
+		for _, s := range j.Steps {
+			if strings.Contains(s.Run, "gh release edit") {
+				t.Errorf("publication command found outside gated publish job: %s", id)
+			}
+		}
 	}
 }
 
