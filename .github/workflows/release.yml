@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -167,7 +167,7 @@ jobs:
         with:
           distribution: goreleaser
           version: v2.20.3
-          args: release --clean
+          args: release --clean --draft --skip=announce
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -183,7 +183,11 @@ jobs:
           path: |
             dist/checksums.txt
             dist/*_linux_amd64.tar.gz
+            dist/*_linux_arm64.tar.gz
             dist/*_windows_amd64.tar.gz
+            dist/*_windows_arm64.tar.gz
+            dist/*_darwin_amd64.tar.gz
+            dist/*_darwin_arm64.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -267,6 +271,10 @@ jobs:
         with:
           name: stable-native-candidates
           path: native-artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-distributions
+          path: native-mac-artifacts
       - name: Compare draft assets with tested release artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -277,12 +285,27 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           version="${RELEASE_TAG#v}"
-          names=(checksums.txt "dependabot-alert-notice_${version}_linux_amd64.tar.gz" "dependabot-alert-notice_${version}_windows_amd64.tar.gz")
+          names=(checksums.txt macos-checksums.txt)
+          for platform in linux windows darwin; do
+            for arch in amd64 arm64; do
+              names+=("dependabot-alert-notice_${version}_${platform}_${arch}.tar.gz")
+            done
+          done
+          (cd native-artifacts && sha256sum -c checksums.txt)
+          (cd native-mac-artifacts && sha256sum -c macos-checksums.txt)
+          for arch in amd64 arm64; do
+            names+=("security-notice_${RELEASE_TAG}_macos_${arch}.zip")
+          done
           args=()
           for name in "${names[@]}"; do args+=(--pattern "$name"); done
           out=$(mktemp -d)
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$out" "${args[@]}"
-          for name in "${names[@]}"; do cmp "native-artifacts/$name" "$out/$name"; done
+          for name in "${names[@]}"; do
+            case "$name" in
+              macos-checksums.txt|*.zip) cmp "native-mac-artifacts/$name" "$out/$name" ;;
+              *) cmp "native-artifacts/$name" "$out/$name" ;;
+            esac
+          done
       - name: Publish verified stable Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
