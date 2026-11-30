@@ -166,7 +166,7 @@ jobs:
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: latest
+          version: v2.20.3
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -177,8 +177,113 @@ jobs:
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: gh release upload "$RELEASE_TAG" mac-artifacts/*.zip mac-artifacts/macos-checksums.txt --repo "$GITHUB_REPOSITORY"
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stable-native-candidates
+          path: |
+            dist/checksums.txt
+            dist/*_linux_amd64.tar.gz
+            dist/*_windows_amd64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  release-linux-smoke:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: stable-native-candidates
+          path: native-artifacts
+      - name: Verify and run Linux amd64 release binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          archive="dependabot-alert-notice_${version}_linux_amd64.tar.gz"
+          want=$(awk -v f="$archive" '$2 == f {print $1; n++} END {if(n!=1) exit 1}' native-artifacts/checksums.txt)
+          [[ "$want" =~ ^[[:xdigit:]]{64}$ ]]
+          printf '%s  %s\n' "$want" "native-artifacts/$archive" | sha256sum -c -
+          out=$(mktemp -d)
+          tar -xzf "native-artifacts/$archive" -C "$out" dependabot-alert-notice
+          test "$("$out/dependabot-alert-notice" --version)" = "dependabot-alert-notice $version"
+          test "$("$out/dependabot-alert-notice" --config config.yaml.example --web-url)" = "http://127.0.0.1:8999"
+
+  release-windows-smoke:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: stable-native-candidates
+          path: native-artifacts
+      - name: Verify and run Windows amd64 release binary
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_TAG.Substring(1)
+          $archive = "dependabot-alert-notice_${version}_windows_amd64.tar.gz"
+          $lines = @(Get-Content native-artifacts/checksums.txt | Where-Object { ($_ -split '\s+')[1] -eq $archive })
+          if ($lines.Count -ne 1) { throw 'missing or duplicate checksum' }
+          $want = ($lines[0] -split '\s+')[0]
+          if ($want -notmatch '^[a-fA-F0-9]{64}$') { throw 'invalid SHA-256' }
+          if ((Get-FileHash "native-artifacts/$archive" -Algorithm SHA256).Hash -ne $want) { throw 'checksum mismatch' }
+          $out = Join-Path $env:RUNNER_TEMP 'stable-windows'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          tar -xzf "native-artifacts/$archive" -C $out dependabot-alert-notice.exe
+          if ($LASTEXITCODE) { throw 'extract failed' }
+          $observed = & "$out/dependabot-alert-notice.exe" --version
+          if ($LASTEXITCODE -or $observed -ne "dependabot-alert-notice $version") { throw 'version mismatch' }
+          $url = & "$out/dependabot-alert-notice.exe" --config config.yaml.example --web-url
+          if ($LASTEXITCODE -or $url -ne 'http://127.0.0.1:8999') { throw 'web URL mismatch' }
+
+  publish:
+    needs: [release, release-linux-smoke, release-windows-smoke]
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: stable-native-candidates
+          path: native-artifacts
+      - name: Compare draft assets with tested release artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          version="${RELEASE_TAG#v}"
+          names=(checksums.txt "dependabot-alert-notice_${version}_linux_amd64.tar.gz" "dependabot-alert-notice_${version}_windows_amd64.tar.gz")
+          args=()
+          for name in "${names[@]}"; do args+=(--pattern "$name"); done
+          out=$(mktemp -d)
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$out" "${args[@]}"
+          for name in "${names[@]}"; do cmp "native-artifacts/$name" "$out/$name"; done
       - name: Publish verified stable Release
-        if: ${{ github.event_name == 'push' || inputs.publish }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
