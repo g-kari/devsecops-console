@@ -133,16 +133,22 @@ bash "$app_dir/service-macos.sh" status
 ### 5. バックアップ・復旧
 
 ```bash
-bash "$app_dir/service-macos.sh" stop
-umask 077
-backup="$HOME/security-notice-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-tar -czf "$backup" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
-bash "$app_dir/service-macos.sh" start
+(
+  set -e
+  umask 077
+  backup_dir=$(mktemp -d "$HOME/security-notice-backup.XXXXXXXX")
+  backup="$backup_dir/data.tar.gz"
+  bash "$app_dir/service-macos.sh" stop
+  tar -czf "$backup" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
+  tar -tzf "$backup" >/dev/null
+  bash "$app_dir/service-macos.sh" start
+  printf 'Backup: %s\n' "$backup"
+)
 ```
 
-停止してSQLiteの書き込みが終わってから、データフォルダ全体を保存します。バックアップには認証情報を含む `service.env.sh` が入るため、安全に保管してください。外部のCodex/Claude認証ファイルは別途保護して保存します。
+停止してSQLiteの書き込みが終わってから、データフォルダ全体を保存します。新しい専用ディレクトリに作成し、既存のバックアップには上書きしません。バックアップ作成やアーカイブの読み取り確認が失敗した場合は、この手順は自動再起動しません。元データを残したまま原因を確認してください。バックアップには認証情報を含む `service.env.sh` が入るため、安全に保管してください。外部のCodex/Claude認証ファイルは別途保護して保存します。
 
-復旧時はサービスを停止し、現在のデータフォルダを別名で退避してからバックアップを同じ親フォルダへ展開します。所有者がサービス利用ユーザーであること、データフォルダ0700・`service.env.sh` 0600を確認して起動します。旧バイナリへの切替だけでDB互換性を保証しません。ダウングレードが必要な場合は対応するデータのバックアップも復元します。
+復旧時はサービスを停止し、現在のデータフォルダを別名で退避してからバックアップを同じ親フォルダへ展開します。所有者がサービス利用ユーザーであること、データフォルダ0700・`service.env.sh` 0600・設定ファイルに対応する `.credentials.json`（存在する場合）0600を確認して起動します。旧バイナリへの切替だけでDB互換性を保証しません。ダウングレードが必要な場合は対応するデータのバックアップも復元します。
 
 配布の詳細は [Mac起動ガイド](packaging/macos/MAC-START.md)、実機確認は [MAC-VERIFY.md](packaging/macos/MAC-VERIFY.md)。GUIを使う環境では `Start.command` も引き続き利用できます。
 
