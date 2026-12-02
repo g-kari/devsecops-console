@@ -1,27 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-11-20T17:43:15.502047Z",
+  "checkedAt": "2026-12-02T04:46:55.569Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-11-19T21:12:09Z",
-  "lastSubstantiveProgressLabel": "PR #123を2026-11-19 20:58:59 UTCにmain 7edc1447へ通常統合し、golangci-lintを必須チェック化した。lintは上限なし実測232件（errcheck 116・staticcheck 108・unused 5・ineffassign 3）をPR #119（errcheck）とPR #122（staticcheck・unused・ineffassign）で全件解消し0件。抑制は理由を明記したテスト6行（SA1012）のみ。統合後の現行mainのCheck 44614136317は全15 check runs成功（lint含む、最終21:04:51 UTC）、Trial 44614136420も成功（最終21:12:09 UTC）。これはCI品質の受入れであり、Site実画面・実機・K275 runtimeの合格ではない。",
-  "lastCodeMergeAt": "2026-11-19T20:37:02Z",
-  "mainSha": "7edc14476bc1e58507b14c8a59994040b0fa1ada",
+  "lastSubstantiveProgressAt": "2026-12-02T03:49:21Z",
+  "lastSubstantiveProgressLabel": "現mainの試用版を使い、Linux x64で合成データのバックアップ、別ディレクトリへの復元、再起動を検証。Mac実機と正式配布は未検証。",
+  "lastCodeMergeAt": "2026-11-30T19:01:23Z",
+  "mainSha": "ac547782b53abf44b0a481d96e4f91b926e9bdf1",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "K275は依存宣言21/24の限定受入れ。隔離runner・完全入力・Go/SQLite実行は未成立。 残る宣言入力2組の取得失敗とx/sys v0.49.0の期待hash欠測を保持し、実runner所有・隔離・無通信・外部強制上限と固定toolchainの能力証拠を先に確立する。metadata選択、認証済sourceの受入れ、target package loading、closure固定、compile-only、別のruntime入口レビューという順序を維持する。不足や不明時は停止し、無条件再試行・制限緩和・事故環境のclean仮定はしない。 K305のブラウザーCI起動遅延への恒常対策（Browser.getVersionハンドシェイクの再試行）はPR #120で統合済み。根因修復とは扱わず、効果の確定には今後の失敗率の観測継続が要る。Site実画面は未確認。 lintは上限なし実測232件から0件へ解消し、PR #123で必須チェック化済み。今回の照合範囲はPR #118〜#123の統合反映とmain/PR/CI。他32工程は既存記録を保持し、再検証ではない。",
-  "openPullRequests": [
-    {
-      "number": 124,
-      "title": "KAZAMI-299: classify comparable Dependabot and Trivy evidence",
-      "url": "https://github.com/g-kari/devsecops-console/pull/124"
-    }
-  ],
+  "currentFocus": "運用受入（K286）：Linux x64の隔離環境で復元を確認。次はApple Silicon実機での復旧。正式版はv0.5.0のまま。今回はK286とmain・PR・CIの反映に限定し、他の32工程の記録は再検証していません。",
+  "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "現行main 7edc1447（PR #123統合、2026-11-19 20:58:59 UTC）時点の観測。事後Check 44614136317は全15 check runs成功（lint・go-check・coverage・build・vulncheck・windows-check・mac-smoke arm64・windows-smoke・ready 6対象）。Trial 44614136420も成功。lintは上限なし実測232件を全件解消して0件となり必須化済み（PR #119・#122・#123）。抑制は理由明記のテスト6行のみ。Site実画面は未検証（実ブラウザ目視が残る）。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/44614136317",
-    "checkedAt": "2026-11-20T17:43:15.502047Z"
+    "label": "main ac547782 のCheck 6/6、Trial 9/9。試用配布のCIであり、正式配布ではない。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490679",
+    "checkedAt": "2026-12-02T04:46:55.569Z"
   },
   "rows": [
     {
@@ -831,12 +825,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": "2026-11-12T10:29:54Z",
+      "lastCheckedAt": "2026-12-02T04:46:55.569Z",
+      "lastProgressAt": "2026-12-02T03:49:21Z",
       "activityAt": null,
-      "latestAchievement": "合成migration、release、品質gateの一部は存在。",
-      "waitReason": "実環境の導入・復旧演習は未検証。合成工程は先行可。",
-      "nextAction": "隔離backup/restoreと運用手順の合成受入を進める。",
+      "latestAchievement": "PR #139・#140でmacOS向けバックアップ手順を修正。現mainのLinux x64試用版で合成データを別ディレクトリに復元して再起動し、SQLite整合性、テストデータ1件の保持、検出一覧APIの正常応答を確認。",
+      "waitReason": "Apple Silicon実機でのlaunchdを含む復旧、本番データ、次の正式版の配布は未検証。",
+      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。",
       "dependencies": [],
       "evidence": [
         {
@@ -850,6 +844,22 @@
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
+        },
+        {
+          "label": "PR #139",
+          "url": "https://github.com/g-kari/devsecops-console/pull/139"
+        },
+        {
+          "label": "PR #140",
+          "url": "https://github.com/g-kari/devsecops-console/pull/140"
+        },
+        {
+          "label": "main Check 6/6",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490679"
+        },
+        {
+          "label": "main Trial 9/9・検証対象",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490747"
         }
       ],
       "plannedStart": null,
@@ -1459,6 +1469,12 @@
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-02T03:49:21Z",
+      "type": "復旧検証",
+      "text": "現mainの試用版を使い、Linux x64で合成データのバックアップ、別ディレクトリへの復元、再起動を検証。Mac実機と正式配布は未検証。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490747"
+    },
     {
       "at": "2026-11-19T20:58:59Z",
       "type": "CI必須化",
