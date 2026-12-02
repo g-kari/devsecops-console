@@ -1,10 +1,13 @@
 """Mock macOS/gh/launchd commands; no real credentials, services or network."""
 import hashlib
 import os
+from contextlib import closing
 from pathlib import Path
 import plistlib
 import shutil
+import sqlite3
 import subprocess
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -142,6 +145,76 @@ fi''')
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual((self.root/"ran").read_text(),str(data))
         self.assertNotIn("fixture-value",result.stdout+result.stderr)
+
+    def run_readme_backup(self, fail_at=None):
+        # Exercise the documented command, not a second copy of the runbook.
+        section = (ROOT / "README.md").read_text().split("### 5. バックアップ・復旧\n", 1)[1]
+        block = section.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        data = self.root / "data with spaces"
+        data.mkdir(mode=0o700)
+        with closing(sqlite3.connect(data / "store.db")) as db:
+            db.execute("CREATE TABLE marker (value TEXT NOT NULL)")
+            db.execute("INSERT INTO marker VALUES ('synthetic-backup')")
+            db.commit()
+        self.service_env = data / "service.env.sh"
+        self.service_env.write_text("export FIXTURE=synthetic-only\n")
+        self.service_env.chmod(0o600)
+        actions = self.root / "backup-actions"
+        self.backup_actions = actions
+        fixture = self.package / "service-macos.sh"
+        fixture.write_text(
+            '#!/bin/bash\nset -eu\nprintf "%s\\n" "$1" >> "$MOCK_ROOT/backup-actions"\n'
+            'case "$1:$FAIL_AT" in stop:stop) exit 41 ;; start:start) exit 42 ;; esac\n'
+        )
+        if fail_at == "list":
+            real_tar = shutil.which("tar")
+            self.assertIsNotNone(real_tar)
+            self.command("tar", 'if [ "$1" = "-tzf" ]; then exit 43; fi\nexec "$REAL_TAR" "$@"')
+        else:
+            real_tar = ""
+        env = {
+            "PATH": self.env["PATH"], "HOME": str(self.home), "MOCK_ROOT": str(self.root),
+            "FAIL_AT": fail_at or "", "REAL_TAR": real_tar,
+        }
+        return subprocess.run(
+            ["bash", "-c", 'app_dir="$1"; data_dir="$2"\n' + block, "backup-fixture",
+             str(self.package), str(data)],
+            env=env, text=True, capture_output=True, timeout=10,
+        )
+
+    def test_readme_backup_reports_verified_archive_even_when_restart_fails(self):
+        result = self.run_readme_backup("start")
+        self.assertEqual(result.returncode, 42, result.stderr)
+        self.assertEqual(self.backup_actions.read_text(), "stop\nstart\n")
+        self.assertTrue(result.stdout.startswith("Backup: "))
+        archive = Path(result.stdout[len("Backup: "):].strip())
+        self.assertEqual(archive.parent.parent, self.home)
+        self.assertEqual(archive.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+        restored = self.root / "restored.db"
+        with tarfile.open(archive, "r:gz") as saved:
+            with saved.extractfile("data with spaces/store.db") as database:
+                restored.write_bytes(database.read())
+            saved_env = saved.getmember("data with spaces/service.env.sh")
+            self.assertEqual(saved_env.mode & 0o777, 0o600)
+            with saved.extractfile(saved_env) as backup:
+                self.assertEqual(backup.read(), self.service_env.read_bytes())
+        with closing(sqlite3.connect(restored)) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertEqual(db.execute("SELECT value FROM marker").fetchall(), [("synthetic-backup",)])
+
+    def test_readme_backup_does_not_restart_when_stop_fails(self):
+        result = self.run_readme_backup("stop")
+        self.assertEqual(result.returncode, 41, result.stderr)
+        self.assertEqual(self.backup_actions.read_text(), "stop\n")
+        self.assertNotIn("Backup: ", result.stdout)
+        self.assertEqual(list(self.home.glob("security-notice-backup.*/data.tar.gz")), [])
+
+    def test_readme_backup_does_not_restart_when_archive_verification_fails(self):
+        result = self.run_readme_backup("list")
+        self.assertEqual(result.returncode, 43, result.stderr)
+        self.assertEqual(self.backup_actions.read_text(), "stop\n")
+        self.assertNotIn("Backup: ", result.stdout)
 
     def test_installer_verifies_and_preserves_data_for_both_architectures(self):
         for cpu,arch in [("arm64","arm64"),("x86_64","amd64")]:
