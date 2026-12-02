@@ -1475,7 +1475,13 @@ async function main() {
     checks.cases.push( {
       name:info.name, viewport:viewport.name, status:documents.get(session)?.status, duplicate_ids:data.duplicateIds, unbound_labels:data.unboundLabels, missing_aria:data.missingRefs, main_overflow:data.overflow, sse, rich:data.rich, legacy_label_scope:info.native?'enforced':'reported; existing form migration is not declared complete'
     });
-    if(shouldCapture(info,viewport))await snapshot(session, info.name, viewport, info);
+    // The extra narrow checks use the same JSON but do not expand the PNG budget.
+    if(viewport.name!=='mobile-320'&&shouldCapture(info,viewport))await snapshot(session, info.name, viewport, info);
+    if(viewport.name==='mobile-320') {
+      const width=await ev(session, 'window.innerWidth');
+      checks.cases.at(-1).layout_width=width;
+      assert.equal(width, viewport.width, '320px test did not use the expected layout viewport');
+    }
     assert(data.text.includes(info.want), `missing expected ${info.name} content`);
     assert.equal(data.injected, false, 'synthetic untrusted text executed');
     assert.deepEqual(data.duplicateIds, [], 'duplicate DOM IDs');
@@ -1848,6 +1854,19 @@ async function main() {
       }
       await flows(session, viewport);
       streamFailure.checkpoint();
+      if(viewport.mobile) {
+        const narrow={name:'mobile-320', width:320, height:viewport.height, mobile:true};
+        await client.call('Emulation.setDeviceMetricsOverride', {
+          width:narrow.width, height:narrow.height, screenWidth:narrow.width, screenHeight:narrow.height, mobile:true, deviceScaleFactor:1
+        }, session);
+        for(const info of fixture.cases.filter(({name})=>name==='overview'||name==='partial-overview')) {
+          const start=(requests.get(session)??[]).length;
+          await navigate(session, new URL(info.path, fixture.origins[info.origin]).href, info.status);
+          await inspect(session, info, narrow, start);
+          streamFailure.checkpoint();
+          assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
+        }
+      }
       await fetchDecisions.drain();
       await client.call('Target.closeTarget', {
         targetId
@@ -1945,7 +1964,8 @@ async function main() {
     assert(bytes<=8*1024*1024, 'artifact size exceeds bound');
   }
   if(fatal)throw fatal;
-  assert.equal(checks.cases.length, fixture.cases.length*2, 'incomplete desktop/mobile matrix');
+  assert.equal(checks.cases.filter(c=>c.viewport!=='mobile-320').length, fixture.cases.length*2, 'incomplete desktop/mobile matrix');
+  assert.deepEqual(checks.cases.filter(c=>c.viewport==='mobile-320').map(c=>c.name).sort(), ['overview', 'partial-overview'], 'incomplete 320px Overview matrix');
   assert.equal(manifest.images.length, 29, 'incomplete runtime screenshot matrix');
   assert.equal(checks.violations.length, 0, `offline guard failed: ${checks.violations.join('; ')}`);
   assert.equal(checks.automated_status, 'passed');
