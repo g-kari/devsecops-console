@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-02T04:46:55.569Z",
+  "checkedAt": "2026-12-02T08:40:49Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-02T03:49:21Z",
-  "lastSubstantiveProgressLabel": "現mainの試用版を使い、Linux x64で合成データのバックアップ、別ディレクトリへの復元、再起動を検証。Mac実機と正式配布は未検証。",
-  "lastCodeMergeAt": "2026-11-30T19:01:23Z",
-  "mainSha": "ac547782b53abf44b0a481d96e4f91b926e9bdf1",
+  "lastSubstantiveProgressAt": "2026-12-02T08:27:21Z",
+  "lastSubstantiveProgressLabel": "Macのバックアップ失敗・再起動失敗を検知する回帰テスト3件を #143 で統合。Apple Silicon CIで合成データの検証に成功。実際の常駐サービスの復旧は未検証。",
+  "lastCodeMergeAt": "2026-12-02T08:10:59Z",
+  "mainSha": "1a803f92ba580fda8872f9aaeda725392d40b96b",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "運用受入（K286）：Linux x64の隔離環境で復元を確認。次はApple Silicon実機での復旧。正式版はv0.5.0のまま。今回はK286とmain・PR・CIの反映に限定し、他の32工程の記録は再検証していません。",
+  "currentFocus": "運用受入（K286）：Linux x64で合成データの復元、Apple Silicon CIでMacバックアップの模擬テストを確認。次はMacの実際の常駐サービスで隔離復旧を検証。正式版はv0.5.0。更新範囲はK286とmain・PR・CIの観測のみ。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main ac547782 のCheck 6/6、Trial 9/9。試用配布のCIであり、正式配布ではない。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490679",
-    "checkedAt": "2026-12-02T04:46:55.569Z"
+    "label": "main 1a803f9 の Check 6/6、Trial 9/9（Apple Siliconを含む）。試用版CIであり、正式配布ではない。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972807",
+    "checkedAt": "2026-12-02T08:40:49Z"
   },
   "rows": [
     {
@@ -825,11 +825,11 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-02T04:46:55.569Z",
-      "lastProgressAt": "2026-12-02T03:49:21Z",
+      "lastCheckedAt": "2026-12-02T08:40:49Z",
+      "lastProgressAt": "2026-12-02T08:27:21Z",
       "activityAt": null,
-      "latestAchievement": "PR #139・#140でmacOS向けバックアップ手順を修正。現mainのLinux x64試用版で合成データを別ディレクトリに復元して再起動し、SQLite整合性、テストデータ1件の保持、検出一覧APIの正常応答を確認。",
-      "waitReason": "Apple Silicon実機でのlaunchdを含む復旧、本番データ、次の正式版の配布は未検証。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。",
+      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。",
       "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。",
       "dependencies": [],
       "evidence": [
@@ -860,6 +860,22 @@
         {
           "label": "main Trial 9/9・検証対象",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/46786490747"
+        },
+        {
+          "label": "PR #143（Mac回帰テスト）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/143"
+        },
+        {
+          "label": "#143統合後 Check 6/6",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972807"
+        },
+        {
+          "label": "#143統合後 Trial 9/9",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972775"
+        },
+        {
+          "label": "Apple Silicon CI（模擬サービス）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972775/job/143319724064"
         }
       ],
       "plannedStart": null,
@@ -1469,6 +1485,12 @@
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-02T08:27:21Z",
+      "type": "復旧検証",
+      "text": "Macのバックアップ失敗・再起動失敗を検知する回帰テスト3件を #143 で統合。Apple Silicon CIで合成データの検証に成功。実際の常駐サービスの復旧は未検証。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972775/job/143319724064"
+    },
     {
       "at": "2026-12-02T03:49:21Z",
       "type": "復旧検証",
