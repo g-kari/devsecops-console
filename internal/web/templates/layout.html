@@ -790,6 +790,8 @@
       .console-metric:nth-child(4) { border-top: 1px solid var(--color-border); }
     }
     @media (max-width: 520px) {
+      .overview-page-heading { flex-direction: column; }
+      .overview-page-heading .page-actions { justify-content: flex-start; }
       .finding-filter-grid { grid-template-columns: 1fr; }
       .finding-search-field { grid-column: auto; }
       .finding-summary { gap: 8px; }

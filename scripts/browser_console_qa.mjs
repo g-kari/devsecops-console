@@ -1496,6 +1496,18 @@ async function main() {
       assert(sse, 'legacy page did not open actual log SSE');
     }
     if(info.rich)assert(data.rich, 'actual Goldmark strong markup absent');
+    if(info.name==='overview'||info.name==='partial-overview') {
+      const heading=await ev(session, `(()=>{const h=document.querySelector('.finding-page-heading h1'),actions=document.querySelector('.finding-page-heading .page-actions');
+        const text=document.createRange();text.selectNodeContents(h);
+        const title=h.getBoundingClientRect(),row=actions.getBoundingClientRect(),parent=h.parentElement.getBoundingClientRect();
+        return {lines:text.getClientRects().length, actionBelow:row.top>=title.bottom-1, startAligned:Math.abs(title.left-row.left)<=1,
+          actionInside:row.left>=parent.left-1&&row.right<=parent.right+1};})()`);
+      checks.cases.at(-1).overview_heading=heading;
+      assert.equal(heading.lines, 1, 'Overview title wraps across lines');
+      assert.equal(heading.actionBelow, viewport.mobile, 'Overview actions should stack only at narrow viewport');
+      assert.equal(heading.actionInside, true, 'Overview actions extend past the heading');
+      if(viewport.mobile)assert.equal(heading.startAligned, true, 'stacked Overview actions should align with the title');
+    }
     if(info.name==='overview')for(const [name, count]of Object.entries(fixture.metrics)) {
       const n=await ev(session, `[...document.querySelectorAll('.console-metric')].find(n=>n.querySelector('h2')?.textContent===${JSON.stringify(name)})?.querySelector('strong')?.textContent`);
       assert.equal(Number(n), count, `retained global metric ${name}`);

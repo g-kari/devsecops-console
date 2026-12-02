@@ -1,5 +1,5 @@
 {{define "content"}}
-<header class="finding-page-heading"><h1>Overview</h1><div class="page-actions"><span class="badge badge-info">Read-only</span><a class="btn btn-ghost interactive-scale" href="/findings">Findings を見る</a></div></header>
+<header class="finding-page-heading overview-page-heading"><h1>Overview</h1><div class="page-actions"><span class="badge badge-info">Read-only</span><a class="btn btn-ghost interactive-scale" href="/findings">Findings を見る</a></div></header>
 <p class="finding-notice">集計範囲: すべての保存済み共通 Findings / Assets。読取時点 (UTC): {{findingTime .Overview.AsOf}}。未取得の対象を含む実環境全体の集計ではありません。</p>
 <div class="console-metrics">
  <section class="card console-metric"><h2>Active Findings</h2><strong>{{.Overview.Active}}</strong><p class="finding-caption">検出元が active と記録</p></section>
