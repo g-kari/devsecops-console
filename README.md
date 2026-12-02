@@ -141,8 +141,8 @@ bash "$app_dir/service-macos.sh" status
   bash "$app_dir/service-macos.sh" stop
   tar -czf "$backup" -C "$(dirname "$data_dir")" "$(basename "$data_dir")"
   tar -tzf "$backup" >/dev/null
-  bash "$app_dir/service-macos.sh" start
   printf 'Backup: %s\n' "$backup"
+  bash "$app_dir/service-macos.sh" start
 )
 ```
 
