@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-02T12:38:35Z",
+  "checkedAt": "2026-12-02T16:41:26Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-02T12:26:13Z",
-  "lastSubstantiveProgressLabel": "スマホ幅のOverview見出し修正（#145）を統合。通常表示・収集部分エラーの両方で、390pxの見出し1行・操作の左揃えをマージ後Chromeで確認。1440pxの配置は従来どおり。",
-  "lastCodeMergeAt": "2026-12-02T12:10:57Z",
-  "mainSha": "71329f2339c33eed6fb7fdeba881165e65a3823f",
+  "lastSubstantiveProgressAt": "2026-12-02T16:19:04Z",
+  "lastSubstantiveProgressLabel": "320pxのOverview回帰テスト（#147）を統合。通常表示・収集部分エラーの両方で、マージ後のChromeにて見出し1行、操作の左揃え、はみ出しなしを確認。",
+  "lastCodeMergeAt": "2026-12-02T16:11:13Z",
+  "mainSha": "e76e2d05963afde372f47ed6d62c27be649da86a",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "Overviewのスマホ表示（#145）は統合・マージ後CI確認済み。正式配布はv0.5.0のまま。運用受入（K286）は実際のMac常駐サービスでの隔離復旧が未検証。更新範囲はK270の後続修正とmain・PR・CIの観測のみ。",
+  "currentFocus": "Overviewの320px回帰テスト（#147）は統合・マージ後CI確認済み。正式配布はv0.5.0のまま。運用受入（K286）は実際のMac常駐サービスでの隔離復旧が未検証。今回の工程更新はK270のみ。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main 71329f2 の Check 6/6、Trial 9/9。Chromeで通常・部分エラーを含む32ケースと10操作フローを合成検証。正式配布・本番確認とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46878535714",
-    "checkedAt": "2026-12-02T12:38:35Z"
+    "label": "main e76e2d0 の Check 6/6、Trial 9/9。Chromeで320pxの通常・部分エラーを含む34ケースと10操作フローを合成検証。正式配布・本番確認とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46923200868",
+    "checkedAt": "2026-12-02T16:41:26Z"
   },
   "rows": [
     {
@@ -116,12 +116,12 @@
       "phase": "Phase 1",
       "status": "complete",
       "owner": "実装完了",
-      "lastCheckedAt": "2026-12-02T12:38:35Z",
-      "lastProgressAt": "2026-12-02T12:26:13Z",
+      "lastCheckedAt": "2026-12-02T16:41:26Z",
+      "lastProgressAt": "2026-12-02T16:19:04Z",
       "activityAt": null,
-      "latestAchievement": "Overview、Assets、記録済みIntegrations、共通shellを統合。実Chrome 32ケースを当該変更で確認。 #145で狭い幅のOverview見出しの途中折れを修正し、マージ後の390px・1440pxで通常・部分エラーを検証。",
-      "waitReason": "320px以下の実ブラウザー表示、正式版収録・実環境は未検証。",
-      "nextAction": "後続変更で同一headのブラウザー回帰を確認。配布・実環境の受入は別工程。",
+      "latestAchievement": "Overview、Assets、記録済みIntegrations、共通shellを統合。実Chrome 32ケースを当該変更で確認。 #145で狭い幅のOverview見出しの途中折れを修正し、マージ後の390px・1440pxで通常・部分エラーを検証。 #147のマージ後は320pxでも両状態が通過（実測320px、見出し1行、操作ボタンが下段左揃え、はみ出しなし）。",
+      "waitReason": "320px未満、正式版収録・実環境は未検証。",
+      "nextAction": "320pxの検査を継続。配布・実環境の受入は別工程。",
       "dependencies": [
         "K269"
       ],
@@ -137,6 +137,18 @@
         {
           "label": "マージ後の画面証拠",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/46878535714/artifacts/15602473479"
+        },
+        {
+          "label": "PR #147",
+          "url": "https://github.com/g-kari/devsecops-console/pull/147"
+        },
+        {
+          "label": "320pxのマージ後Chrome検証",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46923200868/artifacts/15631282544"
+        },
+        {
+          "label": "マージ後のTrial 9/9",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/46923200946"
         }
       ],
       "plannedStart": null,
@@ -1514,6 +1526,12 @@
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-02T16:19:04Z",
+      "type": "画面回帰検証",
+      "text": "320pxのOverview回帰テスト（#147）を統合。通常表示・収集部分エラーの両方で、マージ後のChromeにて見出し1行、操作の左揃え、はみ出しなしを確認。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/46923200868/artifacts/15631282544"
+    },
     {
       "at": "2026-12-02T12:26:13Z",
       "type": "画面修正・検証",
