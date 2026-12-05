@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-02T16:41:26Z",
+  "checkedAt": "2026-12-02T22:41:26Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-02T16:19:04Z",
-  "lastSubstantiveProgressLabel": "320pxのOverview回帰テスト（#147）を統合。通常表示・収集部分エラーの両方で、マージ後のChromeにて見出し1行、操作の左揃え、はみ出しなしを確認。",
-  "lastCodeMergeAt": "2026-12-02T16:11:13Z",
-  "mainSha": "e76e2d05963afde372f47ed6d62c27be649da86a",
+  "lastSubstantiveProgressAt": "2026-12-02T18:31:33Z",
+  "lastSubstantiveProgressLabel": "v0.6.1のリリースノートを統合。正式配布は未実行。",
+  "lastCodeMergeAt": "2026-12-02T18:31:33Z",
+  "mainSha": "999077ede313dbd1c3c67652af7cd7ded9906f8e",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "Overviewの320px回帰テスト（#147）は統合・マージ後CI確認済み。正式配布はv0.5.0のまま。運用受入（K286）は実際のMac常駐サービスでの隔離復旧が未検証。今回の工程更新はK270のみ。",
+  "currentFocus": "v0.6.1のリリースノートを統合。対象mainのCheck 6/6・Trial 9/9は成功し、試験用6パッケージのチェックサムを確認。正式配布はv0.5.0のまま。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main e76e2d0 の Check 6/6、Trial 9/9。Chromeで320pxの通常・部分エラーを含む34ケースと10操作フローを合成検証。正式配布・本番確認とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46923200868",
-    "checkedAt": "2026-12-02T16:41:26Z"
+    "label": "main 999077e の Check 6/6、Trial 9/9。試験用6パッケージのチェックサムを確認。正式配布・実運用の確認とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46941837910",
+    "checkedAt": "2026-12-02T22:41:26Z"
   },
   "rows": [
     {
@@ -1527,6 +1527,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-02T18:31:33Z",
+      "type": "リリース準備",
+      "text": "v0.6.1のリリースノート（#149）を統合。正式配布は未実行。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/149"
+    },
+    {
       "at": "2026-12-02T16:19:04Z",
       "type": "画面回帰検証",
       "text": "320pxのOverview回帰テスト（#147）を統合。通常表示・収集部分エラーの両方で、マージ後のChromeにて見出し1行、操作の左揃え、はみ出しなしを確認。",
@@ -2116,21 +2122,9 @@
     },
     {
       "at": "2026-11-13T07:11:14Z",
-      "type": "マージ",
-      "text": "Trivy取込の結果不明時における安全な再送判断を補足。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/87"
-    },
-    {
-      "at": "2026-11-13T04:50:11Z",
-      "type": "マージ",
-      "text": "Hermes Proxy評価とコンソールUI整理。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/86"
-    },
-    {
-      "at": "2026-11-12T09:08:15Z",
-      "type": "マージ",
-      "text": "Overview、Assets、記録済みIntegrationsと共通画面shellを統合。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/53"
+      "type": "履歴アーカイブ",
+      "text": "以前の更新履歴（全101件）をGitHubの保存版で確認する。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/b9a09882838baf307a1266929fb74f783c2a32c9/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
