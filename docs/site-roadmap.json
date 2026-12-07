@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-07T05:41:26Z",
+  "checkedAt": "2026-12-07T10:47:47Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-07T04:44:07Z",
-  "lastSubstantiveProgressLabel": "Windows試験版2機種で組み込み依存28件を照合。Windowsの更新試験は未完。",
-  "lastCodeMergeAt": "2026-12-05T11:49:43Z",
-  "mainSha": "c47621bb1a3201e9fb156fc0f59f1a50541b48af",
+  "lastSubstantiveProgressAt": "2026-12-07T10:17:01Z",
+  "lastSubstantiveProgressLabel": "GoReleaserの試験配布記録の二重管理を廃止。mainのCI 15件成功。",
+  "lastCodeMergeAt": "2026-12-07T10:00:03Z",
+  "mainSha": "e83176978b4d7c10ada98890dd71dc7dcd71e9c1",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "試験配布の記録を修正した #153 を統合。main の Check 6/6、Trial 9/9 が成功。正式版は v0.5.0 のまま。次はWindowsで旧版からの更新・再起動・データ保持を確認する。",
+  "currentFocus": "GoReleaserの版の二重管理で停止した試験ビルドを #156 で復旧。再発防止の #157 で、試験配布に実行ファイルの版を記録するよう変更。統合後CIは15件成功。正式版はv0.5.0のまま。次はWindowsの隔離環境で、旧版からの更新・再起動・データ保持を検証する。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main c47621bb の Check 6/6、Trial 9/9。正式配布・実機での更新試験とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47516448136",
-    "checkedAt": "2026-12-07T05:41:26Z"
+    "label": "main e8317697 の Check 6/6、Trial 9/9。6対象の試験配布を生成。正式配布・実機更新試験とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47795657012",
+    "checkedAt": "2026-12-07T10:47:47Z"
   },
   "rows": [
     {
@@ -1531,6 +1531,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-07T10:17:01Z",
+      "type": "CIと試験配布",
+      "text": "#156で試験配布CIを復旧。#157でGoReleaserの版番号をインストール指定だけにし、試験配布の記録には実行した版を記載。統合後Check 6件・Trial 9件が成功し、6対象の試験配布を生成。正式版v0.5.0は変更なし。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/157"
+    },
+    {
       "at": "2026-12-07T04:44:07Z",
       "type": "試験配布の照合",
       "text": "Windows試験版 x64・ARM64 の配布ファイルで、対象コミットと組み込み依存28件の一致を確認。更新・再起動は未実施。",
@@ -2120,15 +2126,9 @@
     },
     {
       "at": "2026-11-13T20:55:04Z",
-      "type": "計画登録",
-      "text": "OWASP × Cloudflare AI監査基盤の設計Issue #91とA–E計画を登録。実装・CI変更・配備は未実施。",
-      "url": "https://github.com/g-kari/devsecops-console/issues/91"
-    },
-    {
-      "at": "2026-11-13T07:11:14Z",
       "type": "履歴アーカイブ",
-      "text": "今回の表示上限で外した更新と、以前の保存版へのリンクをGitHubで確認する。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/c47621bb1a3201e9fb156fc0f59f1a50541b48af/docs/site-roadmap.json"
+      "text": "表示上限で外した履歴と、以前のアーカイブへのリンクを直前の固定版で確認する。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/e83176978b4d7c10ada98890dd71dc7dcd71e9c1/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
