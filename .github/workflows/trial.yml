@@ -67,7 +67,18 @@ jobs:
           go run ./cmd/package-macos -version "$TRIAL_VERSION" -out dist/macos
           (cd dist/macos && sha256sum -c macos-checksums.txt)
           python3 - <<'PY'
-          import json, os, pathlib, subprocess, tarfile
+          import json, os, pathlib, re, subprocess, tarfile
+
+          # The installer owns the pin; provenance records the executable used.
+          report = subprocess.check_output(['goreleaser', '--version'], text=True)
+          versions = re.findall(r'^GitVersion:[ \t]*(.*)$', report, re.MULTILINE)
+          if len(versions) != 1:
+              raise SystemExit('Expected exactly one GoReleaser GitVersion field')
+          installed_version = versions[0].strip()
+          if not re.fullmatch(r'v?2\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', installed_version):
+              raise SystemExit('Installed GoReleaser must report an exact stable v2 version')
+          installed_version = 'v' + installed_version.removeprefix('v')
+
           root = pathlib.Path('dist')
           source = os.environ['SOURCE_SHA']
           version = os.environ['TRIAL_VERSION']
@@ -96,7 +107,7 @@ jobs:
               'candidate_artifact': os.environ['CANDIDATE_ARTIFACT'],
               'run_url': f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
               'go_version': subprocess.check_output(['go', 'version'], text=True).strip(),
-              'goreleaser_version': 'v2.20.5',
+              'goreleaser_version': installed_version,
               'channel': 'trial-only; no tag or GitHub Release',
           }
           (root / 'trial-source.json').write_text(json.dumps(manifest, indent=2) + '\n')
