@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-07T10:47:47Z",
+  "checkedAt": "2026-12-07T16:40:24Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-07T10:17:01Z",
-  "lastSubstantiveProgressLabel": "GoReleaserの試験配布記録の二重管理を廃止。mainのCI 15件成功。",
-  "lastCodeMergeAt": "2026-12-07T10:00:03Z",
-  "mainSha": "e83176978b4d7c10ada98890dd71dc7dcd71e9c1",
+  "lastSubstantiveProgressAt": "2026-12-07T16:21:20Z",
+  "lastSubstantiveProgressLabel": "Windowsで稼働中の試験用実行ファイルを置き換え、新旧プロセスを確認",
+  "lastCodeMergeAt": "2026-12-07T16:11:17Z",
+  "mainSha": "545c5f3d11fc33c031a9a372a12f84371e2516d5",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "GoReleaserの版の二重管理で停止した試験ビルドを #156 で復旧。再発防止の #157 で、試験配布に実行ファイルの版を記録するよう変更。統合後CIは15件成功。正式版はv0.5.0のまま。次はWindowsの隔離環境で、旧版からの更新・再起動・データ保持を検証する。",
+  "currentFocus": "WindowsのCIで、動いている試験用実行ファイルを置き換え、置換後のファイルが起動し、元のプロセスも応答して正常終了することを確認。#159の統合後はCheck 6件・Trial 9件が成功。次は正式版 v0.5.0 を起点に、隔離Windowsで更新後の再起動と設定・DBの保持を確認する。正式版の配布は変更していない。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main e8317697 の Check 6/6、Trial 9/9。6対象の試験配布を生成。正式配布・実機更新試験とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47795657012",
-    "checkedAt": "2026-12-07T10:47:47Z"
+    "label": "main 545c5f3d：Check 6/6、Trial 9/9。Windowsで稼働中の試験用実行ファイルの置換を確認。正式版からの更新・再起動・データ保持は未検証。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287802",
+    "checkedAt": "2026-12-07T16:40:24Z"
   },
   "rows": [
     {
@@ -845,10 +845,10 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-07T05:41:26Z",
-      "lastProgressAt": "2026-12-07T04:44:07Z",
+      "lastCheckedAt": "2026-12-07T16:40:24Z",
+      "lastProgressAt": "2026-12-07T16:21:20Z",
       "activityAt": null,
-      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。",
       "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。",
       "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。",
       "dependencies": [],
@@ -900,6 +900,18 @@
         {
           "label": "Windows試験配布のCI",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/47516448142"
+        },
+        {
+          "label": "PR #159（Windows稼働中の置換試験）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/159"
+        },
+        {
+          "label": "#159統合後 Check 6/6",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287336"
+        },
+        {
+          "label": "#159統合後 Windows試験",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287802/job/146789425920"
         }
       ],
       "plannedStart": null,
@@ -1531,6 +1543,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-07T16:21:20Z",
+      "type": "Windows更新の試験",
+      "text": "#159を統合。Windows CIで稼働中の試験用実行ファイルを置き換え、置換後の起動と元のプロセスの正常終了を確認。統合後の Check 6件・Trial 9件は成功。正式版 v0.5.0 からの更新、再起動、設定・DB保持は未検証。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287802/job/146789425920"
+    },
+    {
       "at": "2026-12-07T10:17:01Z",
       "type": "CIと試験配布",
       "text": "#156で試験配布CIを復旧。#157でGoReleaserの版番号をインストール指定だけにし、試験配布の記録には実行した版を記載。統合後Check 6件・Trial 9件が成功し、6対象の試験配布を生成。正式版v0.5.0は変更なし。",
@@ -2119,16 +2137,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43508671295"
     },
     {
-      "at": "2026-11-13T21:12:54Z",
-      "type": "資料統合",
-      "text": "公開ロードマップJSONをPR #90でmainへ統合。公開SiteでGitHub JSON取得成功を確認。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/90"
-    },
-    {
       "at": "2026-11-13T20:55:04Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と、以前のアーカイブへのリンクを直前の固定版で確認する。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/e83176978b4d7c10ada98890dd71dc7dcd71e9c1/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/545c5f3d11fc33c031a9a372a12f84371e2516d5/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
