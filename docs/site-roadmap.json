@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-02T22:41:26Z",
+  "checkedAt": "2026-12-07T05:41:26Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-02T18:31:33Z",
-  "lastSubstantiveProgressLabel": "v0.6.1のリリースノートを統合。正式配布は未実行。",
-  "lastCodeMergeAt": "2026-12-02T18:31:33Z",
-  "mainSha": "999077ede313dbd1c3c67652af7cd7ded9906f8e",
+  "lastSubstantiveProgressAt": "2026-12-07T04:44:07Z",
+  "lastSubstantiveProgressLabel": "Windows試験版2機種で組み込み依存28件を照合。Windowsの更新試験は未完。",
+  "lastCodeMergeAt": "2026-12-05T11:49:43Z",
+  "mainSha": "c47621bb1a3201e9fb156fc0f59f1a50541b48af",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "v0.6.1のリリースノートを統合。対象mainのCheck 6/6・Trial 9/9は成功し、試験用6パッケージのチェックサムを確認。正式配布はv0.5.0のまま。",
+  "currentFocus": "試験配布の記録を修正した #153 を統合。main の Check 6/6、Trial 9/9 が成功。正式版は v0.5.0 のまま。次はWindowsで旧版からの更新・再起動・データ保持を確認する。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main 999077e の Check 6/6、Trial 9/9。試験用6パッケージのチェックサムを確認。正式配布・実運用の確認とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/46941837910",
-    "checkedAt": "2026-12-02T22:41:26Z"
+    "label": "main c47621bb の Check 6/6、Trial 9/9。正式配布・実機での更新試験とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47516448136",
+    "checkedAt": "2026-12-07T05:41:26Z"
   },
   "rows": [
     {
@@ -845,12 +845,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-02T08:40:49Z",
-      "lastProgressAt": "2026-12-02T08:27:21Z",
+      "lastCheckedAt": "2026-12-07T05:41:26Z",
+      "lastProgressAt": "2026-12-07T04:44:07Z",
       "activityAt": null,
-      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。",
-      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。",
-      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。",
+      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。",
+      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。",
       "dependencies": [],
       "evidence": [
         {
@@ -896,6 +896,10 @@
         {
           "label": "Apple Silicon CI（模擬サービス）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/46838972775/job/143319724064"
+        },
+        {
+          "label": "Windows試験配布のCI",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/47516448142"
         }
       ],
       "plannedStart": null,
@@ -1527,6 +1531,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-07T04:44:07Z",
+      "type": "試験配布の照合",
+      "text": "Windows試験版 x64・ARM64 の配布ファイルで、対象コミットと組み込み依存28件の一致を確認。更新・再起動は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/47516448142"
+    },
+    {
+      "at": "2026-12-05T11:49:43Z",
+      "type": "CIと試験配布",
+      "text": "#153 で試験配布の GoReleaser 版記録を修正。統合後の Check 6件・Trial 9件に成功。正式版は変更なし。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/153"
+    },
+    {
       "at": "2026-12-02T18:31:33Z",
       "type": "リリース準備",
       "text": "v0.6.1のリリースノート（#149）を統合。正式配布は未実行。",
@@ -2109,22 +2125,10 @@
       "url": "https://github.com/g-kari/devsecops-console/issues/91"
     },
     {
-      "at": "2026-11-13T20:27:28Z",
-      "type": "PR作成",
-      "text": "K275のrole/scope認可ポリシーと合成テストをPR #89へ公開。未マージ、CI確認中。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/89"
-    },
-    {
-      "at": "2026-11-13T20:22:00Z",
-      "type": "着手報告",
-      "text": "K275の認可契約と合成テストの実装開始。マージ・テスト合格はまだ確認していない。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
-    },
-    {
       "at": "2026-11-13T07:11:14Z",
       "type": "履歴アーカイブ",
-      "text": "以前の更新履歴（全101件）をGitHubの保存版で確認する。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/b9a09882838baf307a1266929fb74f783c2a32c9/docs/site-roadmap.json"
+      "text": "今回の表示上限で外した更新と、以前の保存版へのリンクをGitHubで確認する。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/c47621bb1a3201e9fb156fc0f59f1a50541b48af/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
