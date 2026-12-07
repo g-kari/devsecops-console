@@ -158,12 +158,14 @@ func trialGoReleaserInstallError(body []byte) error {
 		if with["distribution"] != "goreleaser" || with["install-only"] != true {
 			return fmt.Errorf("trial GoReleaser action must only install the community distribution")
 		}
-		if !strings.Contains(string(body), fmt.Sprintf("'goreleaser_version': '%s'", version)) {
-			return fmt.Errorf("trial manifest GoReleaser version must match the installer pin")
-		}
 	}
 	if installs != 1 {
 		return fmt.Errorf("trial must have exactly one GoReleaser installer")
+	}
+	for _, required := range []string{"subprocess.check_output(['goreleaser', '--version'], text=True)", "'goreleaser_version': installed_version"} {
+		if !strings.Contains(string(body), required) {
+			return fmt.Errorf("trial manifest must record the installed GoReleaser version: missing %s", required)
+		}
 	}
 	return nil
 }
@@ -186,8 +188,8 @@ func TestTrialGoReleaserInstallContract(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "current pin"},
-		{name: "next patch", old: pin, new: "v2.20.2"},
-		{name: "next minor", old: pin, new: "v2.21.0"},
+		{name: "pin-only patch update", old: "version: " + pin, new: "version: v2.999.1"},
+		{name: "pin-only minor update", old: "version: " + pin, new: "version: v2.1000.0"},
 		{name: "floating", old: pin, new: "latest", wantErr: true},
 		{name: "major only", old: pin, new: "v2", wantErr: true},
 		{name: "prerelease", old: pin, new: "v2.21.0-rc.1", wantErr: true},
@@ -195,7 +197,8 @@ func TestTrialGoReleaserInstallContract(t *testing.T) {
 		{name: "leading zero", old: pin, new: "v2.020.1", wantErr: true},
 		{name: "publish action", old: "install-only: true", new: "install-only: false", wantErr: true},
 		{name: "pro distribution", old: "distribution: goreleaser", new: "distribution: goreleaser-pro", wantErr: true},
-		{name: "stale manifest", old: fmt.Sprintf("'goreleaser_version': '%s'", pin), new: "'goreleaser_version': 'mismatch'", wantErr: true},
+		{name: "hard-coded manifest", old: "'goreleaser_version': installed_version", new: fmt.Sprintf("'goreleaser_version': '%s'", pin), wantErr: true},
+		{name: "missing runtime version probe", old: "['goreleaser', '--version']", new: "['goreleaser', 'check']", wantErr: true},
 		{name: "missing installer", old: "goreleaser/goreleaser-action@", new: "example/other-action@", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
