@@ -146,9 +146,10 @@ func validCursor(cursor string) bool {
 		return false
 	}
 	for _, c := range cursor {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_') {
-			return false
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_' {
+			continue
 		}
+		return false
 	}
 	return true
 }
