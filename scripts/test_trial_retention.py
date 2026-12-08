@@ -1,7 +1,8 @@
+import subprocess
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call, patch
 
-from verify_trial_retention import request_graceful_stop, shared_console
+from verify_trial_retention import request_graceful_stop, shared_console, stop_stage
 
 
 class TrialConsoleTest(unittest.TestCase):
@@ -63,6 +64,46 @@ class TrialConsoleTest(unittest.TestCase):
         proc = Mock()
         request_graceful_stop(proc, False, interrupt=2, group_break=1)
         proc.send_signal.assert_called_once_with(2)
+
+
+    @patch("verify_trial_retention.request_graceful_stop")
+    def test_successful_stage_rejects_already_exited_child(self, send):
+        proc = Mock()
+        proc.poll.return_value = 0
+        with self.assertRaisesRegex(RuntimeError, "exited before graceful stop"):
+            stop_stage(proc, True, require_graceful_stop=True)
+        send.assert_not_called()
+        proc.wait.assert_not_called()
+        proc.kill.assert_not_called()
+
+    @patch("verify_trial_retention.request_graceful_stop")
+    def test_failed_stage_does_not_mask_failure_if_child_already_exited(self, send):
+        proc = Mock()
+        proc.poll.return_value = 1
+        stop_stage(proc, True, require_graceful_stop=False)
+        send.assert_not_called()
+        proc.wait.assert_not_called()
+        proc.kill.assert_not_called()
+
+    @patch("verify_trial_retention.request_graceful_stop")
+    def test_successful_stage_signals_and_waits_for_its_live_child(self, send):
+        proc = Mock()
+        proc.poll.return_value = None
+        stop_stage(proc, True, require_graceful_stop=True)
+        send.assert_called_once_with(proc, True)
+        proc.wait.assert_called_once_with(timeout=10)
+        proc.kill.assert_not_called()
+
+    @patch("verify_trial_retention.request_graceful_stop")
+    def test_timeout_forces_cleanup_but_still_fails(self, send):
+        proc = Mock()
+        proc.poll.return_value = None
+        proc.wait.side_effect = [subprocess.TimeoutExpired("synthetic", 10), 1]
+        with self.assertRaisesRegex(RuntimeError, "forced cleanup is not a pass"):
+            stop_stage(proc, True, require_graceful_stop=True)
+        send.assert_called_once_with(proc, True)
+        proc.kill.assert_called_once()
+        self.assertEqual(proc.wait.call_args_list, [call(timeout=10), call(timeout=5)])
 
 
 if __name__ == "__main__":

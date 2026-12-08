@@ -51,6 +51,21 @@ def request_graceful_stop(proc, windows, interrupt=None, group_break=None):
     else:
         proc.send_signal(signal.SIGINT if interrupt is None else interrupt)
 
+def stop_stage(proc, windows, *, require_graceful_stop):
+    """Always clean up a live child; a passing stage must request its stop."""
+    if proc.poll() is not None:
+        if require_graceful_stop:
+            raise RuntimeError("child exited before graceful stop was requested")
+        return
+    try:
+        request_graceful_stop(proc, windows)
+        proc.wait(timeout=10)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as err:
+        proc.kill()
+        proc.wait(timeout=5)
+        raise RuntimeError("graceful stop failed; forced cleanup is not a pass") from err
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for k in ('stable', 'trial', 'root'):
@@ -137,6 +152,7 @@ def main():
         check(actual==version,'unexpected application version')
         with (root/(label+'.log')).open('wb') as out:
             proc=subprocess.Popen([str(console),'--config',str(cfg),'--auto-update=false'],cwd=p,env=env,stdout=out,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if win else 0)
+            stage_verified = False
             try:
                 deadline=time.monotonic()+20
                 while time.monotonic()<deadline:
@@ -152,15 +168,9 @@ def main():
                 if total:
                     item=data['items'][0]
                     check(item['id']=='fixture-finding' and item['triage_status']=='triaged','fixture API contents changed')
+                stage_verified = True
             finally:
-                if proc.poll() is None:
-                    try:
-                        request_graceful_stop(proc, win)
-                        proc.wait(timeout=10)
-                    except (OSError, RuntimeError, subprocess.TimeoutExpired) as err:
-                        proc.kill()
-                        proc.wait(timeout=5)
-                        raise RuntimeError('graceful stop failed; forced cleanup is not a pass') from err
+                stop_stage(proc, win, require_graceful_stop=stage_verified)
             check(proc.returncode==0 and free_port(),'process did not stop cleanly')
         check(dig(cfg)==cfgsha,'config changed')
         with contextlib.closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as conn:
