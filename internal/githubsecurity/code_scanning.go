@@ -125,7 +125,14 @@ func readCodeScanningPage(ctx context.Context, source CodeScanningPageSource, re
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, "", ctxErr
 		}
-		return nil, "", errors.New("page unavailable or pagination metadata incomplete")
+		// Preserve only the REST adapter's fixed classifications, never a source
+		// error or an error chain that could carry provider details.
+		switch err {
+		case ErrCodeScanningRESTAccess, ErrCodeScanningRESTRateLimit, ErrCodeScanningRESTPagination:
+			return nil, "", err
+		default:
+			return nil, "", errors.New("page unavailable or pagination metadata incomplete")
+		}
 	}
 	raw, readErr := io.ReadAll(io.LimitReader(page.Body, int64(limit)+1))
 	closeErr := page.Body.Close()
