@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-07T16:40:24Z",
+  "checkedAt": "2026-12-07T23:43:54Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-07T16:21:20Z",
-  "lastSubstantiveProgressLabel": "Windowsで稼働中の試験用実行ファイルを置き換え、新旧プロセスを確認",
+  "lastSubstantiveProgressAt": "2026-12-07T23:43:19Z",
+  "lastSubstantiveProgressLabel": "Linux x64試験版で旧形式の合成DBを開き、再起動後のデータ保持を確認",
   "lastCodeMergeAt": "2026-12-07T16:11:17Z",
-  "mainSha": "545c5f3d11fc33c031a9a372a12f84371e2516d5",
+  "mainSha": "f968f0ac941efc2ba2ed129147f76695d9377b15",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "WindowsのCIで、動いている試験用実行ファイルを置き換え、置換後のファイルが起動し、元のプロセスも応答して正常終了することを確認。#159の統合後はCheck 6件・Trial 9件が成功。次は正式版 v0.5.0 を起点に、隔離Windowsで更新後の再起動と設定・DBの保持を確認する。正式版の配布は変更していない。",
+  "currentFocus": "v0.5.0のソースから再構成した合成DBと旧形式の試験設定を用い、最新Linux x64試験版の起動後にデータを読めることと、再起動後も保持することを確認。正式版からの実際の自動更新、Mac/Windowsでの実環境検証、正式版の配布は未変更・未確認。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main 545c5f3d：Check 6/6、Trial 9/9。Windowsで稼働中の試験用実行ファイルの置換を確認。正式版からの更新・再起動・データ保持は未検証。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287802",
-    "checkedAt": "2026-12-07T16:40:24Z"
+    "label": "main f968f0ac：Check 6/6、Trial 9/9。Linux x64の試験配布物を隔離検証に使用。正式版 v0.5.0 からの実更新は未検証。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47873514683",
+    "checkedAt": "2026-12-07T23:43:54Z"
   },
   "rows": [
     {
@@ -845,11 +845,11 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-07T16:40:24Z",
-      "lastProgressAt": "2026-12-07T16:21:20Z",
+      "lastCheckedAt": "2026-12-07T23:43:54Z",
+      "lastProgressAt": "2026-12-07T23:43:19Z",
       "activityAt": null,
-      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。",
-      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。",
+      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。 Linuxも旧版の実行ファイルを用いた直接の更新までは確認していない。",
       "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。",
       "dependencies": [],
       "evidence": [
@@ -912,6 +912,14 @@
         {
           "label": "#159統合後 Windows試験",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/47863287802/job/146789425920"
+        },
+        {
+          "label": "Linux x64試験配布物（隔離検証の対象）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/47873514683/artifacts/16086250087"
+        },
+        {
+          "label": "旧形式の合成DB作成に使用したv0.5.0ソース",
+          "url": "https://github.com/g-kari/devsecops-console/tree/v0.5.0"
         }
       ],
       "plannedStart": null,
@@ -1543,6 +1551,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-07T23:43:19Z",
+      "type": "Linux旧形式DBの試験",
+      "text": "v0.5.0のソースのSQLから再構成した合成DBをLinux x64試験版で2回開き、Findings API、設定と既存6表12行の保持を確認。旧実行ファイルからの実更新とは区別。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/47873514683/artifacts/16086250087"
+    },
+    {
       "at": "2026-12-07T16:21:20Z",
       "type": "Windows更新の試験",
       "text": "#159を統合。Windows CIで稼働中の試験用実行ファイルを置き換え、置換後の起動と元のプロセスの正常終了を確認。統合後の Check 6件・Trial 9件は成功。正式版 v0.5.0 からの更新、再起動、設定・DB保持は未検証。",
@@ -2131,16 +2145,10 @@
       "url": "https://github.com/g-kari/devsecops-console/pull/92"
     },
     {
-      "at": "2026-11-13T21:28:55Z",
-      "type": "検証",
-      "text": "PR #90統合後のmain 39ee8d0でTrial成功。Checkはブラウザー起動失敗のため全CI合格ではない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43508671295"
-    },
-    {
-      "at": "2026-11-13T20:55:04Z",
+      "at": "2026-12-07T23:43:54Z",
       "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と、以前のアーカイブへのリンクを直前の固定版で確認する。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/545c5f3d11fc33c031a9a372a12f84371e2516d5/docs/site-roadmap.json"
+      "text": "上限で外した履歴と、以前の保存版へのリンクを直前の固定版で確認できる。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/f968f0ac941efc2ba2ed129147f76695d9377b15/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
