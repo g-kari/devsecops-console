@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-08T01:38:55Z",
+  "checkedAt": "2026-12-08T03:43:34Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-08T01:38:55Z",
-  "lastSubstantiveProgressLabel": "Linux試験版で、壊れた合成DBの上書き防止と退避コピーからの復旧を確認",
+  "lastSubstantiveProgressAt": "2026-12-08T03:43:34Z",
+  "lastSubstantiveProgressLabel": "Linux x64正式版 v0.5.0 から試験版へ手動で交換し、設定・合成DBの保持を確認",
   "lastCodeMergeAt": "2026-12-07T16:11:17Z",
-  "mainSha": "e794b5effa8a0b242483913e35ca442b6e39aaa1",
+  "mainSha": "69c9fde888c73680397517506581051b57be1504",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "Linux x64試験版では、無効なDBファイルと途中で切れたDBで起動を停止し、ファイルと設定を上書きしないことを確認。退避した旧形式の合成DBを同じ場所に戻して再起動すると、Findingsを再び読み込めた。正式版からの実更新と本番データでの復旧は未検証。",
+  "currentFocus": "Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 自動更新・本番データは未検証。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main e794b5ef：Check 6/6、Trial 9/9。公開ロードマップの更新後検証。正式版からの実更新は未検証。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47949891328",
-    "checkedAt": "2026-12-08T01:38:55Z"
+    "label": "main 69c9fde8：Check 6/6、Trial 9/9。旧正式版からの手動差し替えは別途ローカルで検証。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47967260905",
+    "checkedAt": "2026-12-08T03:43:34Z"
   },
   "rows": [
     {
@@ -845,12 +845,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-08T01:38:55Z",
-      "lastProgressAt": "2026-12-08T01:38:55Z",
+      "lastCheckedAt": "2026-12-08T03:43:34Z",
+      "lastProgressAt": "2026-12-08T03:43:34Z",
       "activityAt": null,
-      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。",
-      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。 Linuxも旧版の実行ファイルを用いた直接の更新までは確認していない。",
-      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。",
+      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。 Linux x64の手動差し替えは確認済み。自動更新、次の正式版を使った更新、本番データは未検証。",
+      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。 Linux x64の自動更新は、実行ファイルが安定版の選択条件を満たす正規の検証用配布が用意できてから別途試験する。",
       "dependencies": [],
       "evidence": [
         {
@@ -920,6 +920,10 @@
         {
           "label": "旧形式の合成DB作成に使用したv0.5.0ソース",
           "url": "https://github.com/g-kari/devsecops-console/tree/v0.5.0"
+        },
+        {
+          "label": "使用したLinux x64の正式配布 v0.5.0",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
         }
       ],
       "plannedStart": null,
@@ -1551,6 +1555,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-08T03:43:34Z",
+      "type": "Linux正式版からの手動差し替え試験",
+      "text": "Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 自動更新は未検証。",
+      "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
+    },
+    {
       "at": "2026-12-08T01:38:55Z",
       "type": "LinuxのDB復旧試験",
       "text": "合成SQLiteを壊した2件で安全に停止し、DB・設定を上書きしなかった。退避コピーを同じ場所に戻して再起動すると、Findings APIとSQLite整合性を確認できた。実データの復旧・自動更新ではない。",
@@ -2139,16 +2149,10 @@
       "url": "https://github.com/g-kari/devsecops-console/pull/93"
     },
     {
-      "at": "2026-11-13T22:34:05Z",
-      "type": "検証",
-      "text": "PR #92統合後のmain ff2e0266でCheck・Trialが成功。PR #88/#89の失敗や過去のブラウザー起動原因の解消とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43517528634"
-    },
-    {
-      "at": "2026-12-08T01:38:55Z",
+      "at": "2026-12-08T03:43:34Z",
       "type": "履歴アーカイブ",
       "text": "上限で外した履歴と以前の保存版は、直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/e794b5effa8a0b242483913e35ca442b6e39aaa1/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/69c9fde888c73680397517506581051b57be1504/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
