@@ -1,30 +1,38 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-08T18:46:18Z",
+  "checkedAt": "2026-12-08T21:43:47Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-08T18:42:06Z",
-  "lastSubstantiveProgressLabel": "収集・検証・ローカル対応状態の5件をmainへ統合",
+  "lastSubstantiveProgressAt": "2026-12-08T20:41:01Z",
+  "lastSubstantiveProgressLabel": "Code Scanningの読み取り契約をPR化",
   "lastCodeMergeAt": "2026-12-08T18:42:06Z",
-  "mainSha": "fa4a45ad49830d9d6f81495b4e78cf3b037b9ba9",
+  "mainSha": "6777677913b1a73d0c10f736cc7728c108cacc5a",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1を公開確認。その後、AWS・GitHub・Trivyの収集と証拠確認など5件のオフライン処理をmainへ統合。v0.6.1には未収録で、実サービス・DB・認証への接続もまだ。",
+  "currentFocus": "正式版 v0.6.1 は公開済み。その後のオフライン処理5件はmainに統合済みで、v0.6.1には未収録。Code Scanningの読み取り契約とWindows x64の手動引継ぎ試験は最新のPR CIに合格し、独立レビュー待ち。実サービス接続・端末更新は未実施。",
   "openPullRequests": [
     {
       "number": 165,
       "title": "test(ci): Windows x64 の旧版から試験版への設定・DB引継ぎを検証",
       "url": "https://github.com/g-kari/devsecops-console/pull/165",
-      "headSha": "3871073d88a1f551ff1682fc9d848b3197acab1c",
+      "headSha": "09d7ae3deddd67eca83d4cebe68f31c9affeb30b",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 173,
+      "title": "feat: Code Scanningの固定範囲の読み取り契約を追加",
+      "url": "https://github.com/g-kari/devsecops-console/pull/173",
+      "headSha": "c0a600c7133300b8671aa3ba30ba920c81828ae3",
       "state": "open",
       "draft": false
     }
   ],
   "ci": {
-    "status": "in_progress",
-    "label": "5件のPR headでCheck／Trialに合格。現在のmain fa4a45adの統合後CheckとTrialは進行中。#165のPR headは両方合格・未統合。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48133359125",
-    "checkedAt": "2026-12-08T18:46:18Z"
+    "status": "success",
+    "label": "照合時点のmain 67776779は Check 6件・Trial 9件が成功。#165と#173も各PRの最新headでCheck 6件・Trial 3件が成功（main限定のreadyは未実行）。両PRは未マージ。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48138918179",
+    "checkedAt": "2026-12-08T21:43:47Z"
   },
   "rows": [
     {
@@ -354,13 +362,13 @@
       "title": "GitHubセキュリティ継続収集",
       "phase": "Phase 1",
       "status": "partial",
-      "owner": "統合済み（次工程は未完）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
-      "lastProgressAt": "2026-12-08T18:31:35Z",
-      "activityAt": "2026-12-08T18:31:35Z",
-      "latestAchievement": "GitHub Code Scanningのオフライン収集を統合。指定の1リポジトリを対象にページ欠落を拒否し、欠落を解消扱いにしない。 PR側のCheckとTrialは成功。",
-      "waitReason": "認証付きの本体接続・実取得は未実施。",
-      "nextAction": "固定範囲の読み取り経路を合成データで検証し、失敗と部分取得を区別する。",
+      "owner": "PR #173 担当（読み取り契約）",
+      "lastCheckedAt": "2026-12-08T21:43:47Z",
+      "lastProgressAt": "2026-12-08T20:41:01Z",
+      "activityAt": "2026-12-08T20:41:01Z",
+      "latestAchievement": "GitHub Code Scanningのオフライン収集を統合。指定の1リポジトリを対象にページ欠落を拒否し、欠落を解消扱いにしない。 PR側のCheckとTrialは成功。 続く #173 では認証なしの模擬応答に限り、指定した1リポジトリだけを読み、アクセス制限・取得制限・ページ情報不足を区別する。途中で失敗した場合は先に取得したページも取り込まない。最新head c0a600c7 のCheckとTrialは成功。",
+      "waitReason": "#173は独立レビュー待ちで未統合。GitHubの実応答、認証付き接続、保存、定期実行は未確認・未実施。",
+      "nextAction": "独立レビューで固定範囲、ページの判定、途中失敗時の扱いを確認。実接続前に、許可された範囲でGitHubの実際の応答形式を別途照合する。",
       "dependencies": [
         "K267"
       ],
@@ -388,6 +396,18 @@
         {
           "label": "PR head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48128161902"
+        },
+        {
+          "label": "読み取り契約 PR #173",
+          "url": "https://github.com/g-kari/devsecops-console/pull/173"
+        },
+        {
+          "label": "PR #173 最新head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48156566699"
+        },
+        {
+          "label": "PR #173 最新head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48156566430"
         }
       ],
       "plannedStart": null,
@@ -914,12 +934,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "PR #165 担当（Windows x64 試験）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
+      "lastCheckedAt": "2026-12-08T21:43:47Z",
       "lastProgressAt": "2026-12-08T18:15:00Z",
       "activityAt": "2026-12-08T18:15:00Z",
-      "latestAchievement": "正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。",
-      "waitReason": "実端末の更新・自動再起動・復旧は未確認。#165の最終headはCheckとTrialに合格。未マージ。",
-      "nextAction": "別工程で限定した隔離環境とデータ保全を確認する。#165は現在のmain基準で統合条件を確認する。",
+      "latestAchievement": "正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。 #165を最新mainと合わせたhead 09d7ae3d でも、Windows x64ランナーで設定と合成DBの引継ぎを再確認し、CheckとTrialが成功した。",
+      "waitReason": "#165は最新CI成功、独立レビュー待ちで未統合。利用者端末、自動更新、Windows ARM64でのこの引継ぎは未確認。",
+      "nextAction": "#165の独立レビューと統合条件を確認。実端末更新や運用復旧の確認とは分ける。",
       "dependencies": [],
       "evidence": [
         {
@@ -1021,6 +1041,18 @@
         {
           "label": "Windows引継ぎPRの最終head CI",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48129514402"
+        },
+        {
+          "label": "PR #165 最新head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48146209937"
+        },
+        {
+          "label": "PR #165 最新head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48146210025"
+        },
+        {
+          "label": "最新のWindows x64引継ぎ試験",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48146210025/job/147765652207"
         }
       ],
       "plannedStart": null,
@@ -1652,6 +1684,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-08T20:41:01Z",
+      "type": "Code Scanningの読み取り契約をPR化",
+      "text": "#173は模擬応答で固定範囲と途中失敗を検証し、最新CI成功。#165もmain取り込み後のWindows x64引継ぎ試験が成功。両PRは独立レビュー待ち。実接続・実端末更新なし。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/173"
+    },
+    {
       "at": "2026-12-08T18:42:06Z",
       "type": "収集・対応状態の5件を統合",
       "text": "AWS Security Hub ASFF、GitHub Code Scanning、対象カバー率、Trivy報告検証、ローカル対応状態のオフライン処理をmainへ統合。5件のPR headでCheckとTrial成功。最新mainの統合後CIは進行中。実接続と正式版収録は別工程。",
@@ -2240,16 +2278,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43564971384"
     },
     {
-      "at": "2026-11-14T06:25:40Z",
-      "type": "再検証",
-      "text": "main 9d2a02bdのCheckは失敗jobのみ1回再試行しattempt 2成功。初回Browser.getVersion起動失敗の証拠を保持し、根因解消とは扱わない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43564971431/attempts/2"
-    },
-    {
-      "at": "2026-12-08T18:42:06Z",
+      "at": "2026-12-08T20:41:01Z",
       "type": "履歴アーカイブ",
       "text": "上限で外した履歴と以前の保存版は、この更新の直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/fa4a45ad49830d9d6f81495b4e78cf3b037b9ba9/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/6777677913b1a73d0c10f736cc7728c108cacc5a/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
