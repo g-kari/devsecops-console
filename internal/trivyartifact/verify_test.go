@@ -47,13 +47,13 @@ func encode(t *testing.T, m manifest) []byte {
 	return data
 }
 
-func requireError(t *testing.T, e Expected, sidecar, body []byte, want error) error {
+func requireError(t *testing.T, e Expected, sidecar, body []byte, want error) string {
 	t.Helper()
 	got, err := Verify(e, sidecar, body)
 	if got != nil || !errors.Is(err, want) {
 		t.Fatalf("Verify accepted invalid input or gave wrong error: snapshot present=%t, error=%v, want %v", got != nil, err, want)
 	}
-	return err
+	return err.Error()
 }
 
 func TestVerifyPreservesExactBytesAndIsDeterministic(t *testing.T) {
@@ -137,9 +137,9 @@ func TestVerifyRejectsUnverifiedSourceEvenWithEmptyResults(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, m := fixture(body)
 			tc.change(&e, &m)
-			err := requireError(t, e, encode(t, m), body, ErrSource)
-			if !strings.Contains(err.Error(), tc.wantText) || strings.Contains(err.Error(), "unknown-payload-marker") {
-				t.Fatalf("Verify error=%q, want sanitized error containing %q", err, tc.wantText)
+			message := requireError(t, e, encode(t, m), body, ErrSource)
+			if !strings.Contains(message, tc.wantText) || strings.Contains(message, "unknown-payload-marker") {
+				t.Fatalf("Verify error=%q, want sanitized error containing %q", message, tc.wantText)
 			}
 		})
 	}
@@ -168,9 +168,9 @@ func TestVerifyRejectsMissingInvalidOrAmbiguousManifest(t *testing.T) {
 		{"wrong scalar type", strings.Replace(good, `"run_id":62`, `"run_id":"62"`, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := requireError(t, e, []byte(tc.sidecar), body, ErrManifest)
-			if strings.Contains(err.Error(), "unknown-payload-marker") {
-				t.Fatalf("Verify echoed input: %v", err)
+			message := requireError(t, e, []byte(tc.sidecar), body, ErrManifest)
+			if strings.Contains(message, "unknown-payload-marker") {
+				t.Fatalf("Verify echoed input: %s", message)
 			}
 		})
 	}
