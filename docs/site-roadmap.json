@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-08T03:43:34Z",
+  "checkedAt": "2026-12-08T10:43:39Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-08T03:43:34Z",
-  "lastSubstantiveProgressLabel": "Linux x64正式版 v0.5.0 から試験版へ手動で交換し、設定・合成DBの保持を確認",
+  "lastSubstantiveProgressAt": "2026-12-08T10:43:10Z",
+  "lastSubstantiveProgressLabel": "Windows x64の正式版と試験版の実ファイルを取得し、ハッシュと元コミットを照合",
   "lastCodeMergeAt": "2026-12-07T16:11:17Z",
-  "mainSha": "69c9fde888c73680397517506581051b57be1504",
+  "mainSha": "aaa0eacdb9286be059f037ff7cdb5ddde0be1d3c",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 自動更新・本番データは未検証。",
+  "currentFocus": "Windows x64の正式配布 v0.5.0 と試験配布 aaa0eacd の準備完了。両方のSHA-256と元コミットを照合した。隔離したWindowsでの設定・合成DB引継ぎは未実施。Linux x64の手動交換・再起動後の設定と合成SQLiteの保持は確認済み。",
   "openPullRequests": [],
   "ci": {
     "status": "success",
-    "label": "main 69c9fde8：Check 6/6、Trial 9/9。旧正式版からの手動差し替えは別途ローカルで検証。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47967260905",
-    "checkedAt": "2026-12-08T03:43:34Z"
+    "label": "main aaa0eacd：Check 6/6、Trial 9/9。Windows x64配布物の静的照合はCIとは別工程。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/47983312956",
+    "checkedAt": "2026-12-08T10:43:39Z"
   },
   "rows": [
     {
@@ -845,12 +845,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-08T03:43:34Z",
-      "lastProgressAt": "2026-12-08T03:43:34Z",
+      "lastCheckedAt": "2026-12-08T10:43:39Z",
+      "lastProgressAt": "2026-12-08T10:43:10Z",
       "activityAt": null,
-      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。",
-      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windowsは旧安定版の配布ファイル取得経路と隔離した実行環境を確認中。更新・再起動・データ保持は未検証。 Linux x64の手動差し替えは確認済み。自動更新、次の正式版を使った更新、本番データは未検証。",
-      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windowsは旧安定版の実ファイルを照合してから、隔離環境で x64・ARM64 の更新を別々に検証する。 Linux x64の自動更新は、実行ファイルが安定版の選択条件を満たす正規の検証用配布が用意できてから別途試験する。",
+      "latestAchievement": "Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。Windows上での実行はしていない。",
+      "waitReason": "CIの停止・再起動は模擬。実際のlaunchdを使った隔離Macでの復旧、本番データおよび次の正式版の配布は未検証。 Windows x64の旧正式版と現試験版は照合済み。隔離されたWindows x64実行環境は未確保で、設定・SQLiteの引継ぎ、再起動、自動更新は未検証。Windows ARM64の旧正式版は今回の照合対象外。 Linux x64の手動差し替えは確認済み。自動更新、次の正式版を使った更新、本番データは未検証。",
+      "nextAction": "承認済みのApple Silicon隔離環境で、合成データを用いたバックアップ、復元、復旧後の起動を確認する。正式配布の確認は別に実施する。 Windows x64は隔離された同一コンソールの実行環境で、照合済みの2配布物を使い、合成SQLiteと設定の引継ぎ・正常終了・再起動を検証する。Windows ARM64の実行は別工程。 Linux x64の自動更新は、実行ファイルが安定版の選択条件を満たす正規の検証用配布が用意できてから別途試験する。",
       "dependencies": [],
       "evidence": [
         {
@@ -924,6 +924,14 @@
         {
           "label": "使用したLinux x64の正式配布 v0.5.0",
           "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
+        },
+        {
+          "label": "Windows x64正式配布（ハッシュ照合済み）",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
+        },
+        {
+          "label": "Windows x64試験配布（同一arch・元コミット照合）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/47983312960/artifacts/16134722089"
         }
       ],
       "plannedStart": null,
@@ -1555,6 +1563,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-08T10:43:10Z",
+      "type": "Windows x64 配布物の照合",
+      "text": "Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。Windows上での実行はしていない。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/47983312960/artifacts/16134722089"
+    },
+    {
       "at": "2026-12-08T03:43:34Z",
       "type": "Linux正式版からの手動差し替え試験",
       "text": "Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 自動更新は未検証。",
@@ -2143,16 +2157,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43524375431"
     },
     {
-      "at": "2026-11-13T23:04:57Z",
-      "type": "資料統合",
-      "text": "PR #93で公開JSONを更新。main・raw・候補全文一致と公開Siteの取得を確認。製品コード・CI設定・配備は変更なし。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/93"
-    },
-    {
-      "at": "2026-12-08T03:43:34Z",
+      "at": "2026-12-08T10:43:10Z",
       "type": "履歴アーカイブ",
       "text": "上限で外した履歴と以前の保存版は、直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/69c9fde888c73680397517506581051b57be1504/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/aaa0eacdb9286be059f037ff7cdb5ddde0be1d3c/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
