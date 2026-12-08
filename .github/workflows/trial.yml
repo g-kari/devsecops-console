@@ -50,7 +50,8 @@ jobs:
           go build ./...
           python3 scripts/test_macos_tools.py
           python3 scripts/test_trial_tools.py
-          python3 scripts/test_trial_retention.py
+          # Do not dirty the frozen checkout with imports before packaging.
+          python3 -B scripts/test_trial_retention.py
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
