@@ -50,6 +50,7 @@ jobs:
           go build ./...
           python3 scripts/test_macos_tools.py
           python3 scripts/test_trial_tools.py
+          python3 scripts/test_trial_retention.py
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
@@ -232,6 +233,32 @@ jobs:
           if ($LASTEXITCODE -or $version -ne "dependabot-alert-notice $env:TRIAL_VERSION") { throw 'version mismatch' }
           $url = & "$out/Trial.ps1" -Mode WebURL
           if ($LASTEXITCODE -or $url -ne 'http://127.0.0.1:18999') { throw 'web URL mismatch' }
+
+
+      - name: Verify existing stable profile survives a manual Windows amd64 trial swap
+        shell: powershell
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $stableUrl = 'https://github.com/g-kari/devsecops-console/releases/download/v0.5.0/dependabot-alert-notice_0.5.0_windows_amd64.tar.gz'
+          $stableArchiveSha = '2b6c268bc85ed72b82aca4649cff12b30531351b7289f90957ddcfc7c4d93c25'
+          $stableBinarySha = 'd865c1a5bd5f1c157de621ca0bca545696ddb9514c13a47127c38cdac5c424f9'
+          $scratch = Join-Path $env:RUNNER_TEMP 'trial-windows-retention'
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          $stableArchive = Join-Path $scratch 'stable.tar.gz'
+          Invoke-WebRequest -UseBasicParsing -Uri $stableUrl -OutFile $stableArchive -TimeoutSec 45
+          if ((Get-FileHash $stableArchive -Algorithm SHA256).Hash -ne $stableArchiveSha) { throw 'stable archive checksum mismatch' }
+          tar -xzf "$stableArchive" -C "$scratch" dependabot-alert-notice.exe
+          if ($LASTEXITCODE) { throw 'stable extraction failed' }
+          $stable = Join-Path $scratch 'dependabot-alert-notice.exe'
+          $trial = Join-Path $env:RUNNER_TEMP 'trial-windows/dependabot-alert-notice.exe'
+          # The preceding native smoke checked the trial archive against the same run's manifest
+          # before extracting this executable. The test guards the exact bytes again at launch.
+          $trialSha = (Get-FileHash $trial -Algorithm SHA256).Hash.ToLowerInvariant()
+          $profile = Join-Path $scratch 'manual swap evidence'
+          python -B scripts/verify_trial_retention.py --require-native-windows --stable "$stable" --stable-sha "$stableBinarySha" --trial "$trial" --trial-sha "$trialSha" --trial-version "$env:TRIAL_VERSION" --root "$profile"
+          if ($LASTEXITCODE) { throw 'native Windows trial retention check failed' }
 
   ready:
     needs: [build, mac-smoke, windows-smoke]
