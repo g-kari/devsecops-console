@@ -48,6 +48,7 @@ const (
 	AttemptHistoryUnavailable AttemptState = "history_unavailable"
 	AttemptAmbiguousScope     AttemptState = "ambiguous_scope"
 	AttemptNotRecorded        AttemptState = "no_recorded_scan"
+	AttemptRecordedFuture     AttemptState = "recorded_future"
 	AttemptRecordedFull       AttemptState = "recorded_full"
 	AttemptRecordedSuccess    AttemptState = "recorded_success"
 	AttemptRecordedPartial    AttemptState = "recorded_partial"
@@ -82,26 +83,31 @@ type Repository struct {
 
 // RecordedAttempt is bounded receipt metadata. Cursor and error payloads are
 // deliberately not projected. A successful receipt does not require any findings.
+// A future receipt retains its identity and timestamps, but its result and
+// coverage cannot describe the repository's state at the cutoff.
 type RecordedAttempt struct {
 	ID         string     `json:"id"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 	Result     string     `json:"result"`
 	Coverage   string     `json:"coverage"`
+	Future     bool       `json:"future"`
 }
 
 var (
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
 	repoPattern  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+	runIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 // Project joins configured explicit scopes to the newest exact Dependabot
-// receipt at or before asOf. It never derives inventory from receipts, joins
-// owner-level receipts to repositories, or falls back to an older full receipt
-// when a later usable partial, failed or running receipt exists.
+// receipt by start time, matching the connector-status order. It never derives
+// inventory from receipts, joins owner-level receipts to repositories, or falls
+// back to an older full receipt when a newer receipt exists. A receipt whose
+// completion (or start, when not complete) is after asOf remains unknown/future.
 func Project(inventory *Inventory, history *AttemptHistory, asOf time.Time) (Projection, error) {
-	if asOf.IsZero() {
-		return Projection{}, fmt.Errorf("project coverage: as-of time is required")
+	if !validTime(asOf) {
+		return Projection{}, fmt.Errorf("project coverage: invalid as-of time")
 	}
 	result := Projection{AsOf: asOf.UTC(), InventoryState: InventoryUnavailable, Repositories: []Repository{}}
 	if inventory == nil {
@@ -144,7 +150,7 @@ func Project(inventory *Inventory, history *AttemptHistory, asOf time.Time) (Pro
 		result.ConfiguredScopes = new(len(keys))
 	}
 
-	latest, err := latestAttempts(history, exact, asOf)
+	latest, err := latestAttempts(history, exact)
 	if err != nil {
 		return Projection{}, fmt.Errorf("project coverage: %w", err)
 	}
@@ -158,24 +164,29 @@ func Project(inventory *Inventory, history *AttemptHistory, asOf time.Time) (Pro
 		case !recorded:
 			row.AttemptState = AttemptNotRecorded
 		default:
-			row.AttemptState, row.LatestAttempt = receiptState(run), recordedAttempt(run)
+			row.LatestAttempt = recordedAttempt(run, asOf)
+			if row.LatestAttempt.Future {
+				row.AttemptState = AttemptRecordedFuture
+			} else {
+				row.AttemptState = receiptState(run)
+			}
 		}
 		result.Repositories = append(result.Repositories, row)
 	}
 	return result, nil
 }
 
-func latestAttempts(history *AttemptHistory, exact map[string]struct{}, asOf time.Time) (map[string]model.IngestRun, error) {
+func latestAttempts(history *AttemptHistory, exact map[string]struct{}) (map[string]model.IngestRun, error) {
 	if history == nil || len(exact) == 0 {
 		return nil, nil
 	}
 	latest := make(map[string]model.IngestRun, len(exact))
 	for _, run := range history.Runs {
-		if _, ok := exact[run.Scope]; !ok || run.Connector != "dependabot" || run.StartedAt.After(asOf) || (run.FinishedAt != nil && run.FinishedAt.After(asOf)) {
+		if _, ok := exact[run.Scope]; !ok || run.Connector != "dependabot" {
 			continue
 		}
 		if err := validateRun(run); err != nil {
-			return nil, fmt.Errorf("scope %q: %w", run.Scope, err)
+			return nil, err
 		}
 		previous, found := latest[run.Scope]
 		if !found || run.StartedAt.After(previous.StartedAt) || (run.StartedAt.Equal(previous.StartedAt) && run.ID > previous.ID) {
@@ -186,7 +197,7 @@ func latestAttempts(history *AttemptHistory, exact map[string]struct{}, asOf tim
 }
 
 func validateRun(run model.IngestRun) error {
-	if run.ID == "" || run.StartedAt.IsZero() || (run.FinishedAt != nil && (run.FinishedAt.IsZero() || run.FinishedAt.Before(run.StartedAt))) {
+	if !runIDPattern.MatchString(run.ID) || !validTime(run.StartedAt) || (run.FinishedAt != nil && (!validTime(*run.FinishedAt) || run.FinishedAt.Before(run.StartedAt))) {
 		return fmt.Errorf("invalid retained receipt identity or timestamps")
 	}
 	switch run.Coverage {
@@ -209,6 +220,10 @@ func validateRun(run model.IngestRun) error {
 	return nil
 }
 
+func validTime(at time.Time) bool {
+	return !at.IsZero() && at.Year() >= 1 && at.Year() <= 9999 && at.UTC().Year() >= 1 && at.UTC().Year() <= 9999
+}
+
 func receiptState(run model.IngestRun) AttemptState {
 	switch run.Result {
 	case model.IngestResultRunning:
@@ -225,10 +240,17 @@ func receiptState(run model.IngestRun) AttemptState {
 	}
 }
 
-func recordedAttempt(run model.IngestRun) *RecordedAttempt {
+func recordedAttempt(run model.IngestRun, asOf time.Time) *RecordedAttempt {
 	attempt := &RecordedAttempt{ID: run.ID, StartedAt: run.StartedAt.UTC(), Result: run.Result, Coverage: run.Coverage}
+	anchor := attempt.StartedAt
 	if run.FinishedAt != nil {
 		attempt.FinishedAt = new(run.FinishedAt.UTC())
+		anchor = *attempt.FinishedAt
+	}
+	attempt.Future = anchor.After(asOf)
+	if attempt.Future {
+		attempt.Result = "unknown"
+		attempt.Coverage = model.IngestCoverageUnknown
 	}
 	return attempt
 }

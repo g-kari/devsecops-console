@@ -2,6 +2,7 @@ package coverage
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func TestProjectInventoryBoundary(t *testing.T) {
 		{"owner only is not known empty", &Inventory{HasOwnerWideScopes: true}, InventoryOwnerScopeOpen, nil, new(0), nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			history := AttemptHistory{Runs: []model.IngestRun{doneRun("owner", "Acme", -3, model.IngestResultSuccess, model.IngestCoverageFull), doneRun("excluded-or-unconfigured", "Acme/Excluded", -2, model.IngestResultSuccess, model.IngestCoverageFull)}}
+			history := AttemptHistory{Runs: []model.IngestRun{doneRun(1, "Acme", -3, model.IngestResultSuccess, model.IngestCoverageFull), doneRun(2, "Acme/Excluded", -2, model.IngestResultSuccess, model.IngestCoverageFull)}}
 			got, err := Project(tt.inventory, &history, cutoff)
 			if err != nil {
 				t.Fatalf("Project(%+v): %v", tt.inventory, err)
@@ -53,18 +54,20 @@ func TestProjectInventoryBoundary(t *testing.T) {
 	}
 }
 
-func TestProjectUsesNewestExactNonFutureAttempt(t *testing.T) {
+func TestProjectUsesNewestExactAttemptWithoutCreditingFutureOutcome(t *testing.T) {
 	const scope = "Acme/App"
 	const success = model.IngestResultSuccess
 	const full = model.IngestCoverageFull
 	const unknown = model.IngestCoverageUnknown
 	const partial = model.IngestCoveragePartial
-	olderFull := doneRun("old-full", scope, -8, success, full)
-	wrongConnector := doneRun("wrong-connector", scope, -2, success, full)
+	olderFull := doneRun(1, scope, -8, success, full)
+	wrongConnector := doneRun(2, scope, -2, success, full)
 	wrongConnector.Connector = "github_security"
-	futureFinish := doneRun("future-finish", scope, -1, success, full)
+	futureFinish := doneRun(3, scope, -1, success, full)
 	futureFinish.FinishedAt = new(cutoff.Add(time.Nanosecond))
-	lastRunning := model.IngestRun{ID: "latest-running", Connector: "dependabot", Scope: scope, StartedAt: cutoff, Result: model.IngestResultRunning, Coverage: unknown}
+	lastRunning := model.IngestRun{ID: receiptID(4), Connector: "dependabot", Scope: scope, StartedAt: cutoff, Result: model.IngestResultRunning, Coverage: unknown}
+	futureRunning := lastRunning
+	futureRunning.ID, futureRunning.StartedAt = receiptID(5), cutoff.Add(time.Nanosecond)
 
 	for _, tt := range []struct {
 		name, wantID string
@@ -73,14 +76,16 @@ func TestProjectUsesNewestExactNonFutureAttempt(t *testing.T) {
 	}{
 		{"history unavailable does not assert no receipt", "", nil, AttemptHistoryUnavailable},
 		{"available empty history", "", &AttemptHistory{}, AttemptNotRecorded},
-		{"scope connector and time must match", "", &AttemptHistory{Runs: []model.IngestRun{doneRun("wrong-case", "acme/app", -3, success, full), doneRun("other-repo", "Acme/Other", -4, success, full), doneRun("only-owner", "Acme", -3, success, full), doneRun("future-start", scope, 1, success, full), futureFinish, wrongConnector}}, AttemptNotRecorded},
-		{"success with no findings input", "old-full", &AttemptHistory{Runs: []model.IngestRun{olderFull}}, AttemptRecordedFull},
-		{"success with unknown coverage", "new-success", &AttemptHistory{Runs: []model.IngestRun{doneRun("new-success", scope, -3, success, unknown), olderFull}}, AttemptRecordedSuccess},
-		{"partial supersedes older full", "new-partial", &AttemptHistory{Runs: []model.IngestRun{olderFull, doneRun("new-partial", scope, -2, model.IngestResultPartial, partial), futureFinish}}, AttemptRecordedPartial},
-		{"failure supersedes older full", "new-failed", &AttemptHistory{Runs: []model.IngestRun{doneRun("new-failed", scope, -2, model.IngestResultFailed, unknown), olderFull}}, AttemptRecordedFailure},
-		{"running at cutoff supersedes older full", "latest-running", &AttemptHistory{Runs: []model.IngestRun{olderFull, lastRunning}}, AttemptRecordedRunning},
-		{"same start time uses stable id tie break", "z", &AttemptHistory{Runs: []model.IngestRun{doneRun("z", scope, -3, model.IngestResultFailed, unknown), doneRun("a", scope, -3, success, full)}}, AttemptRecordedFailure},
-		{"completion exactly at cutoff accepted", "at-cutoff", &AttemptHistory{Runs: []model.IngestRun{doneRun("at-cutoff", scope, -1, success, full)}}, AttemptRecordedFull},
+		{"scope and connector must match", "", &AttemptHistory{Runs: []model.IngestRun{doneRun(6, "acme/app", -3, success, full), doneRun(7, "Acme/Other", -4, success, full), doneRun(8, "Acme", -3, success, full), wrongConnector}}, AttemptNotRecorded},
+		{"success with no findings input", olderFull.ID, &AttemptHistory{Runs: []model.IngestRun{olderFull}}, AttemptRecordedFull},
+		{"success with unknown coverage", receiptID(9), &AttemptHistory{Runs: []model.IngestRun{doneRun(9, scope, -3, success, unknown), olderFull}}, AttemptRecordedSuccess},
+		{"partial supersedes older full", receiptID(10), &AttemptHistory{Runs: []model.IngestRun{olderFull, doneRun(10, scope, -2, model.IngestResultPartial, partial)}}, AttemptRecordedPartial},
+		{"failure supersedes older full", receiptID(11), &AttemptHistory{Runs: []model.IngestRun{doneRun(11, scope, -2, model.IngestResultFailed, unknown), olderFull}}, AttemptRecordedFailure},
+		{"running at cutoff supersedes older full", lastRunning.ID, &AttemptHistory{Runs: []model.IngestRun{olderFull, lastRunning}}, AttemptRecordedRunning},
+		{"same start time uses stable id tie break", receiptID(13), &AttemptHistory{Runs: []model.IngestRun{doneRun(13, scope, -3, model.IngestResultFailed, unknown), doneRun(12, scope, -3, success, full)}}, AttemptRecordedFailure},
+		{"completion exactly at cutoff accepted", receiptID(14), &AttemptHistory{Runs: []model.IngestRun{doneRun(14, scope, -1, success, full)}}, AttemptRecordedFull},
+		{"past start future completion cannot revive old full", futureFinish.ID, &AttemptHistory{Runs: []model.IngestRun{futureFinish, olderFull}}, AttemptRecordedFuture},
+		{"future running retained as unknown rather than no receipt", futureRunning.ID, &AttemptHistory{Runs: []model.IngestRun{futureRunning}}, AttemptRecordedFuture},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := Project(&Inventory{ExplicitScopes: []string{scope}}, tt.history, cutoff)
@@ -91,6 +96,11 @@ func TestProjectUsesNewestExactNonFutureAttempt(t *testing.T) {
 			if row.AttemptState != tt.want || (row.LatestAttempt == nil) != (tt.wantID == "") || (row.LatestAttempt != nil && row.LatestAttempt.ID != tt.wantID) {
 				t.Fatalf("Project(history=%+v) row = %+v; want %s with ID %q", tt.history, row, tt.want, tt.wantID)
 			}
+			if attempt := row.LatestAttempt; attempt != nil {
+				if attempt.Future != (tt.want == AttemptRecordedFuture) || (attempt.Future && (attempt.Result != "unknown" || attempt.Coverage != unknown)) {
+					t.Fatalf("Project(history=%+v) attempt = %+v; want future iff %s, without result/coverage credit", tt.history, attempt, AttemptRecordedFuture)
+				}
+			}
 			if row.ExactScope != scope || got.CoverageRate != nil || got.VerifiedScannedScopes != nil {
 				t.Fatalf("Project(history=%+v) = %+v; want exact scope %q and null verified coverage", tt.history, got, scope)
 			}
@@ -100,8 +110,8 @@ func TestProjectUsesNewestExactNonFutureAttempt(t *testing.T) {
 
 func TestProjectAmbiguousCaseCannotCreditEitherSpelling(t *testing.T) {
 	got, err := Project(&Inventory{ExplicitScopes: []string{"Acme/App", "acme/app", "Acme/App"}}, &AttemptHistory{Runs: []model.IngestRun{
-		doneRun("uppercase", "Acme/App", -5, model.IngestResultSuccess, model.IngestCoverageFull),
-		doneRun("lowercase", "acme/app", -3, model.IngestResultSuccess, model.IngestCoverageFull),
+		doneRun(1, "Acme/App", -5, model.IngestResultSuccess, model.IngestCoverageFull),
+		doneRun(2, "acme/app", -3, model.IngestResultSuccess, model.IngestCoverageFull),
 	}}, cutoff)
 	if err != nil || !sameCount(got.ConfiguredScopes, new(1)) || len(got.Repositories) != 1 {
 		t.Fatalf("case variants Project() = %+v, %v; want one configured repository", got, err)
@@ -113,7 +123,8 @@ func TestProjectAmbiguousCaseCannotCreditEitherSpelling(t *testing.T) {
 }
 
 func TestProjectNeverSerializesRawReceiptFieldsOrVerifiedCoverage(t *testing.T) {
-	run := doneRun("archived-may-have-skipped-fetch", "Acme/App", -3, model.IngestResultSuccess, model.IngestCoverageFull)
+	// The recorded full receipt may have been created without fetching alerts.
+	run := doneRun(1, "Acme/App", -3, model.IngestResultSuccess, model.IngestCoverageFull)
 	run.Error, run.Cursor = "synthetic-raw-error", "synthetic-raw-cursor"
 	got, err := Project(&Inventory{ExplicitScopes: []string{run.Scope}}, &AttemptHistory{Runs: []model.IngestRun{run}}, cutoff)
 	if err != nil {
@@ -139,7 +150,7 @@ func TestProjectNeverSerializesRawReceiptFieldsOrVerifiedCoverage(t *testing.T) 
 }
 
 func TestProjectRejectsMalformedMatchingReceiptOrInput(t *testing.T) {
-	run := doneRun("broken", "Acme/App", -3, model.IngestResultSuccess, model.IngestCoverageFull)
+	run := doneRun(1, "Acme/App", -3, model.IngestResultSuccess, model.IngestCoverageFull)
 	run.FinishedAt = nil
 	for _, tt := range []struct {
 		name      string
@@ -159,9 +170,51 @@ func TestProjectRejectsMalformedMatchingReceiptOrInput(t *testing.T) {
 	}
 }
 
-func doneRun(id, scope string, startMinutes int, result, coverage string) model.IngestRun {
+func TestProjectValidatesReceiptIdentityAndTimeWithoutEchoingValues(t *testing.T) {
+	const scope = "PrivateOwner/PrivateRepo"
+	const badID = "synthetic-retained-private-id"
+	for _, tt := range []struct {
+		name   string
+		change func(*model.IngestRun)
+	}{
+		{"non-UUID", func(run *model.IngestRun) { run.ID = badID }},
+		{"noncanonical uppercase UUID", func(run *model.IngestRun) { run.ID = strings.ToUpper(receiptID(10)) }},
+		{"start year below range", func(run *model.IngestRun) { run.StartedAt = time.Date(0, 12, 31, 23, 59, 59, 0, time.UTC) }},
+		{"finish year above range", func(run *model.IngestRun) { run.FinishedAt = new(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)) }},
+		{"finish UTC year above range", func(run *model.IngestRun) {
+			run.FinishedAt = new(time.Date(9999, 12, 31, 23, 0, 0, 0, time.FixedZone("west", -3600)))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			run := doneRun(1, scope, -3, model.IngestResultSuccess, model.IngestCoverageFull)
+			tt.change(&run)
+			_, err := Project(&Inventory{ExplicitScopes: []string{scope}}, &AttemptHistory{Runs: []model.IngestRun{run}}, cutoff)
+			if err == nil || strings.Contains(err.Error(), scope) || strings.Contains(err.Error(), run.ID) {
+				t.Fatalf("malformed matching receipt must be rejected without echoing its identity: %v", err)
+			}
+		})
+	}
+}
+
+func TestProjectCutoffYearBounds(t *testing.T) {
+	for _, tt := range []struct {
+		year    int
+		wantErr bool
+	}{{0, true}, {1, false}, {9999, false}, {10000, true}} {
+		asOf := time.Date(tt.year, 2, 1, 0, 0, 0, 0, time.UTC)
+		if _, err := Project(nil, nil, asOf); (err != nil) != tt.wantErr {
+			t.Errorf("Project(asOf=%v) error = %v; want error presence %t", asOf, err, tt.wantErr)
+		}
+	}
+}
+
+func doneRun(id int, scope string, startMinutes int, result, coverage string) model.IngestRun {
 	start := cutoff.Add(time.Duration(startMinutes) * time.Minute)
-	return model.IngestRun{ID: id, Connector: "dependabot", Scope: scope, StartedAt: start, FinishedAt: new(start.Add(time.Minute)), Result: result, Coverage: coverage}
+	return model.IngestRun{ID: receiptID(id), Connector: "dependabot", Scope: scope, StartedAt: start, FinishedAt: new(start.Add(time.Minute)), Result: result, Coverage: coverage}
+}
+
+func receiptID(id int) string {
+	return fmt.Sprintf("00000000-0000-4000-8000-%012x", id)
 }
 
 func sameCount(a, b *int) bool {
