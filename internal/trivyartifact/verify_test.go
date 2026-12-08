@@ -27,7 +27,7 @@ func fixture(report []byte) (Expected, manifest) {
 		},
 		ReportSHA256: sha256.Sum256(report),
 		ScanOutcome:  OutcomeSuccess, ExportOutcome: OutcomeSuccess, RetrievalOutcome: OutcomeSuccess,
-		RunStartedAt: start, ArtifactCreatedAt: start.Add(3 * time.Minute),
+		RunStartedAt: start, ObservedAt: start.Add(time.Minute), ArtifactCreatedAt: start.Add(3 * time.Minute),
 		CheckedAt: start.Add(4 * time.Minute), MaxAge: time.Hour,
 	}
 	m := manifest{
@@ -217,6 +217,10 @@ func TestVerifyRejectsInvalidTrustedExpected(t *testing.T) {
 		{"target path", func(e *Expected) { e.Target = "dir/path" }},
 		{"unpinned scanner", func(e *Expected) { e.ScannerVersion = "latest" }},
 		{"digest absent", func(e *Expected) { e.ReportSHA256 = [sha256.Size]byte{} }},
+		{"trusted observation absent", func(e *Expected) { e.ObservedAt = time.Time{} }},
+		{"trusted observation not UTC", func(e *Expected) { e.ObservedAt = e.ObservedAt.In(time.FixedZone("JST", 9*60*60)) }},
+		{"trusted observation before run", func(e *Expected) { e.ObservedAt = e.RunStartedAt.Add(-time.Second) }},
+		{"trusted observation after artifact creation", func(e *Expected) { e.ObservedAt = e.ArtifactCreatedAt.Add(time.Second) }},
 		{"verification time absent", func(e *Expected) { e.CheckedAt = time.Time{} }},
 		{"no allowed age", func(e *Expected) { e.MaxAge = 0 }},
 		{"artifact after check", func(e *Expected) { e.ArtifactCreatedAt = e.CheckedAt.Add(time.Minute) }},
@@ -241,7 +245,8 @@ func TestVerifyChecksUTCTimesAgainstTrustedBounds(t *testing.T) {
 		{"before run", "2026-12-08T17:59:59Z", "2026-12-08T18:02:00Z", ErrManifest},
 		{"export before observed", "2026-12-08T18:02:01Z", "2026-12-08T18:02:00Z", ErrManifest},
 		{"export after artifact", "2026-12-08T18:02:00Z", "2026-12-08T18:03:00.001Z", ErrManifest},
-		{"valid seconds fraction", "2026-12-08T18:01:00.100Z", "2026-12-08T18:02:00Z", nil},
+		{"observation tampering within valid window", "2026-12-08T18:01:30Z", "2026-12-08T18:02:00Z", ErrMismatch},
+		{"same observation with seconds fraction", "2026-12-08T18:01:00.000Z", "2026-12-08T18:02:00Z", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, m := fixture(body)

@@ -75,7 +75,8 @@ type Identity struct {
 // configuration, not from the sidecar or report. ReportSHA256 is the digest of
 // exact uncompressed report bytes, not GitHub's enclosing artifact digest.
 // RunStartedAt and ArtifactCreatedAt are trusted bounds for exporter times.
-// CheckedAt and MaxAge come from the caller, not from the artifact.
+// ObservedAt is an independently verified scan observation in time.UTC;
+// it must not be taken from the sidecar. CheckedAt and MaxAge come from the caller.
 type Expected struct {
 	Identity
 	ReportSHA256      [sha256.Size]byte
@@ -83,6 +84,7 @@ type Expected struct {
 	ExportOutcome     Outcome
 	RetrievalOutcome  Outcome
 	RunStartedAt      time.Time
+	ObservedAt        time.Time
 	ArtifactCreatedAt time.Time
 	CheckedAt         time.Time
 	MaxAge            time.Duration
@@ -110,7 +112,7 @@ type VerifiedReport struct {
 // Reader reads the exact report bytes checked by Verify.
 func (r *VerifiedReport) Reader() io.Reader { return bytes.NewReader(r.body) }
 
-// ObservedAt returns the exporter-reported UTC time within trusted run bounds.
+// ObservedAt returns the independently supplied UTC scan observation time.
 func (r *VerifiedReport) ObservedAt() time.Time { return r.observedAt }
 
 // Verify validates the bounded manifest and report byte slices. It does not
@@ -139,6 +141,9 @@ func Verify(expected Expected, sidecar, report []byte) (*VerifiedReport, error) 
 	if !okObserved || !okExported || observed.Before(expected.RunStartedAt) || observed.After(exported) || exported.After(expected.ArtifactCreatedAt) {
 		return nil, fmt.Errorf("verify Trivy artifact: %w: observation/export times must be explicit UTC within trusted run bounds", ErrManifest)
 	}
+	if !observed.Equal(expected.ObservedAt) {
+		return nil, fmt.Errorf("verify Trivy artifact: %w: manifest observation time", ErrMismatch)
+	}
 
 	if len(report) == 0 || len(report) > MaxReportBytes {
 		return nil, fmt.Errorf("verify Trivy artifact: %w: report bytes absent or too large", ErrReport)
@@ -150,7 +155,7 @@ func Verify(expected Expected, sidecar, report []byte) (*VerifiedReport, error) 
 	if err := checkReport(body); err != nil {
 		return nil, fmt.Errorf("verify Trivy artifact: %w", err)
 	}
-	return &VerifiedReport{body: body, observedAt: observed}, nil
+	return &VerifiedReport{body: body, observedAt: expected.ObservedAt}, nil
 }
 
 var (
@@ -181,9 +186,11 @@ func checkExpected(e Expected) error {
 		e.ReportSHA256 == ([sha256.Size]byte{}) {
 		return fmt.Errorf("%w: complete CI identity and report digest are required", ErrExpected)
 	}
-	if e.RunStartedAt.IsZero() || e.ArtifactCreatedAt.IsZero() || e.CheckedAt.IsZero() ||
-		e.MaxAge <= 0 || e.RunStartedAt.After(e.ArtifactCreatedAt) || e.ArtifactCreatedAt.After(e.CheckedAt) {
-		return fmt.Errorf("%w: ordered trusted timestamps and a positive age limit are required", ErrExpected)
+	if e.RunStartedAt.IsZero() || e.ObservedAt.IsZero() || e.ArtifactCreatedAt.IsZero() || e.CheckedAt.IsZero() ||
+		e.ObservedAt.Location() != time.UTC || e.ObservedAt.Year() < 1 || e.ObservedAt.Year() > 9999 ||
+		e.MaxAge <= 0 || e.RunStartedAt.After(e.ObservedAt) || e.ObservedAt.After(e.ArtifactCreatedAt) ||
+		e.ArtifactCreatedAt.After(e.CheckedAt) {
+		return fmt.Errorf("%w: ordered trusted timestamps, a UTC observation and a positive age limit are required", ErrExpected)
 	}
 	// Anchor the window to a trusted timestamp. Altering the sidecar's
 	// observation time cannot make an expired run fresh.

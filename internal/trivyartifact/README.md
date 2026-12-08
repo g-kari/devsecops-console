@@ -12,9 +12,10 @@ Trivy, resolve findings, or write to the database.
    scanner version. It must positively establish scan, report export and retrieval
    success. A job conclusion alone does not verify each of those steps.
 2. The caller supplies the trusted SHA-256 of the **uncompressed report bytes**,
-   run start and artifact creation times, its check time and maximum acceptable
-   run age. Do not build `Expected` from the sidecar/report. GitHub's archive
-   digest is not the report digest.
+   run start and artifact creation times, the independently verified scan
+   observation in UTC, its check time and maximum acceptable run age. Do not
+   build `Expected` from the sidecar/report. GitHub's archive digest is not the
+   report digest.
 3. The sidecar is a separate **post-upload** record: a GitHub artifact ID is
    assigned on upload, so its final ID cannot be embedded in its own original
    upload. No producer, artifact download, archive extraction or authenticated
@@ -51,11 +52,12 @@ keys and no trailing JSON:
 }
 ```
 
-- The timing order is trusted run start ≤ claimed observation ≤ claimed export ≤
+- The timing order is trusted run start ≤ trusted observation ≤ claimed export ≤
   trusted artifact creation ≤ trusted check time. The age limit is anchored to
-  trusted run start, not a rewritable observation timestamp. The two sidecar
-  timestamps must be RFC 3339 UTC with `Z`; the verifier checks their bounds, not
-  their origin.
+  trusted run start. Both sidecar timestamps must be RFC 3339 UTC with `Z`.
+  The sidecar observation must match `Expected.ObservedAt` exactly (the same
+  instant); only that caller-supplied UTC value is returned for import. Export
+  time is checked against the trusted bounds, not independently verified.
 - The example digest is for the synthetic report below, without a trailing
   newline. The 10 MiB report limit matches the importer; the envelope must have
   schema 2, supported `ArtifactType`, and an explicit `Results` array.
