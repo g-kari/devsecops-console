@@ -50,6 +50,8 @@ type Observation struct {
 	Severity          string
 	RecordState       string
 	WorkflowStatus    string
+	SeverityAmbiguous bool
+	WorkflowAmbiguous bool
 }
 
 // Page distinguishes pagination from inventory completeness. This adapter never asserts
@@ -104,21 +106,34 @@ func ParsePage(b []byte, scope Scope) (Page, error) {
 		}
 		out.HasMore = true
 	}
-	positions := make(map[string]int, len(wire.Findings))
+	// Validate all versions before selecting the newest one, so a contradiction
+	// at an older timestamp cannot be hidden by the order of records in the page.
+	type point struct {
+		key  string
+		when time.Time
+	}
+	observations := make(map[point]Observation, len(wire.Findings))
 	for i, f := range wire.Findings {
 		o, err := project(f, scope)
 		if err != nil {
 			return Page{}, fmt.Errorf("ASFF finding %d: %w", i, err)
 		}
-		if pos, ok := positions[o.Key]; ok {
-			v, err := PreferObservation(out.Observations[pos], o)
+		p := point{o.Key, o.ProviderUpdatedAt}
+		if old, ok := observations[p]; ok {
+			o, err = PreferObservation(old, o)
 			if err != nil {
 				return Page{}, fmt.Errorf("ASFF finding %d: %w", i, err)
 			}
-			out.Observations[pos] = v
-			continue
 		}
-		positions[o.Key] = len(out.Observations)
+		observations[p] = o
+	}
+	newest := make(map[string]Observation, len(observations))
+	for _, o := range observations {
+		if old, ok := newest[o.Key]; !ok || o.ProviderUpdatedAt.After(old.ProviderUpdatedAt) {
+			newest[o.Key] = o
+		}
+	}
+	for _, o := range newest {
 		out.Observations = append(out.Observations, o)
 	}
 	slices.SortFunc(out.Observations, func(a, b Observation) int { return strings.Compare(a.Key, b.Key) })
@@ -126,7 +141,9 @@ func ParsePage(b []byte, scope Scope) (Page, error) {
 }
 
 // PreferObservation keeps newer source evidence; replay is a no-op and conflicting
-// states at the same provider timestamp are not resolved by arrival order.
+// provider states at the same timestamp are not resolved by arrival order.
+// Customer-side severity and workflow changes at equal provider time are
+// presented as ambiguous, because AWS does not bump UpdatedAt for those.
 func PreferObservation(current, incoming Observation) (Observation, error) {
 	if current.Key == "" || current.Key != incoming.Key || current.Scope != incoming.Scope ||
 		current.ProductKey != incoming.ProductKey || current.NativeKey != incoming.NativeKey {
@@ -138,10 +155,18 @@ func PreferObservation(current, incoming Observation) (Observation, error) {
 	if incoming.ProviderUpdatedAt.Before(current.ProviderUpdatedAt) {
 		return current, nil
 	}
-	if current.Severity != incoming.Severity || current.RecordState != incoming.RecordState ||
-		current.WorkflowStatus != incoming.WorkflowStatus || !slices.Equal(current.ResourceKeys, incoming.ResourceKeys) {
+	if current.RecordState != incoming.RecordState || !slices.Equal(current.ResourceKeys, incoming.ResourceKeys) {
 		return Observation{}, ErrConflict
 	}
+	// AWS BatchUpdateFindings can change these customer-side fields independently
+	// of the provider's UpdatedAt. Keep ambiguity rather than inventing recency.
+	if current.Severity != incoming.Severity || current.SeverityAmbiguous || incoming.SeverityAmbiguous {
+		current.Severity, current.SeverityAmbiguous = "UNKNOWN", true
+	}
+	if current.WorkflowStatus != incoming.WorkflowStatus || current.WorkflowAmbiguous || incoming.WorkflowAmbiguous {
+		current.WorkflowStatus, current.WorkflowAmbiguous = "UNKNOWN", true
+	}
+
 	return current, nil
 }
 
@@ -170,7 +195,7 @@ func project(f awsFinding, scope Scope) (Observation, error) {
 	}
 	parts := strings.Split(product[5], "/")
 	if len(parts) != 3 || parts[0] != "product" || !productPart.MatchString(parts[1]) || !productPart.MatchString(parts[2]) ||
-		(parts[1] == "aws" && product[4] != "") || (parts[1] != "aws" && product[4] == "") {
+		(parts[1] == "aws" && product[4] != "") {
 		return Observation{}, errors.New("ASFF product identifier unsupported")
 	}
 	if f.SchemaVersion != "2018-10-08" || f.Id == "" || len(f.Id) > maxIdentifier ||

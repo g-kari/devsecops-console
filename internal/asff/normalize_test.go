@@ -34,8 +34,22 @@ func TestReplayAndOutOfOrderUseProviderClock(t *testing.T) {
 			t.Fatal("record state and remediation workflow must stay separate")
 		}
 	}
-	if _, err := ParsePage(batch(base, finding("LOW", t0)), scope); !errors.Is(err, ErrConflict) {
-		t.Fatalf("same-time disagreement must fail, got %v", err)
+	changed := strings.Replace(finding("LOW", t0), `"Status":"NEW"`, `"Status":"RESOLVED"`, 1)
+	for _, events := range [][]string{{base, changed, base}, {changed, base, changed}} {
+		out, err := ParsePage(batch(events...), scope)
+		if err != nil || len(out.Observations) != 1 {
+			t.Fatalf("customer update may share provider timestamp: %#v %v", out, err)
+		}
+		o := out.Observations[0]
+		if !o.SeverityAmbiguous || !o.WorkflowAmbiguous || o.Severity != "UNKNOWN" || o.WorkflowStatus != "UNKNOWN" {
+			t.Fatalf("independent customer update must remain ambiguous: %#v", o)
+		}
+	}
+	conflict := strings.Replace(base, `"RecordState":"ARCHIVED"`, `"RecordState":"ACTIVE"`, 1)
+	for _, events := range [][]string{{base, conflict, newer}, {newer, conflict, base}, {conflict, newer, base}} {
+		if _, err := ParsePage(batch(events...), scope); !errors.Is(err, ErrConflict) {
+			t.Fatalf("provider disagreement must fail regardless of arrival order, got %v", err)
+		}
 	}
 }
 func TestScopeMismatchRejectsWholePage(t *testing.T) {
@@ -65,7 +79,7 @@ func TestProjectionAndPaginationDoNotExposePrivateInput(t *testing.T) {
 			t.Fatalf("projection leaked %s", s)
 		}
 	}
-	partner := strings.Replace(finding("HIGH", t0), "::product/aws/guardduty", ":222222222222:product/vendor/product", 1)
+	partner := strings.Replace(finding("HIGH", t0), "::product/aws/guardduty", "::product/3coresec/3coresec", 1)
 	out, err := ParsePage(batch(finding("HIGH", t0), partner), scope)
 	if err != nil || len(out.Observations) != 2 {
 		t.Fatalf("vendor ID collisions must stay distinct, got %#v %v", out, err)
