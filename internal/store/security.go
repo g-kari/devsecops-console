@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -28,6 +30,9 @@ var securityEnrichmentReservationSchema string
 
 //go:embed migrations/006_security_enrichment_release.sql
 var securityEnrichmentReleaseSchema string
+
+//go:embed migrations/007_dependabot_attempt_scope.sql
+var dependabotAttemptScopeSchema string
 
 func securityID() (string, error) {
 	var b [16]byte
@@ -124,6 +129,9 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, securityEnrichmentReleaseSchema); err != nil {
 		return fmt.Errorf("security operation release migration: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, dependabotAttemptScopeSchema); err != nil {
+		return fmt.Errorf("dependabot収集範囲 migration: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("security migration確定失敗: %w", err)
 	}
@@ -149,6 +157,16 @@ func insertIngestRun(ctx context.Context, tx *sql.Tx, run model.IngestRun) error
 // StartIngestRun records an attempt before contacting a source. No credentials
 // or source error bodies are persisted in this ledger.
 func (s *Store) StartIngestRun(ctx context.Context, connector, scope string, at time.Time) (model.IngestRun, error) {
+	return s.startIngestRun(ctx, connector, scope, at, nil)
+}
+
+// StartDependabotIngestRun records the request fingerprint and the attempt
+// atomically, before contacting the source. It never invents old evidence.
+func (s *Store) StartDependabotIngestRun(ctx context.Context, scope string, at time.Time, fingerprint [sha256.Size]byte) (model.IngestRun, error) {
+	return s.startIngestRun(ctx, "dependabot", scope, at, &fingerprint)
+}
+
+func (s *Store) startIngestRun(ctx context.Context, connector, scope string, at time.Time, fingerprint *[sha256.Size]byte) (model.IngestRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var run model.IngestRun
@@ -170,6 +188,11 @@ func (s *Store) StartIngestRun(ctx context.Context, connector, scope string, at 
 	defer func() { _ = tx.Rollback() }()
 	if err := insertIngestRun(ctx, tx, run); err != nil {
 		return run, err
+	}
+	if fingerprint != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_attempt_scope(ingest_run_id,fingerprint) VALUES(?,?)`, run.ID, hex.EncodeToString(fingerprint[:])); err != nil {
+			return run, fmt.Errorf("dependabot収集範囲の記録失敗: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return run, fmt.Errorf("ingest run開始確定失敗: %w", err)
