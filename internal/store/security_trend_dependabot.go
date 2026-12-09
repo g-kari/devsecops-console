@@ -38,7 +38,7 @@ func (s *Store) QueryDependabotTrendCoverage(ctx context.Context, window *Depend
 		return DependabotTrendEvidence{}, fmt.Errorf("Dependabot収集記録の照合には31日以内の有効な期間が必要")
 	}
 	if err := ctx.Err(); err != nil {
-		return DependabotTrendEvidence{}, fmt.Errorf("Dependabot収集記録の照合を中断: %w", err)
+		return DependabotTrendEvidence{}, fmt.Errorf("収集記録（Dependabot）の照合を中断: %w", err)
 	}
 	if window == nil {
 		return DependabotTrendEvidence{}, nil
