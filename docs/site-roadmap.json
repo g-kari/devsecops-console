@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-08T23:42:21Z",
-  "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-08T23:41:39Z",
-  "lastSubstantiveProgressLabel": "AWS Security HubのOCSF変換をPR化",
+  "checkedAt": "2026-12-09T00:46:01Z",
+  "publishedSnapshotAt": "2026-12-09T00:46:01Z",
+  "lastSubstantiveProgressAt": "2026-12-09T00:42:58Z",
+  "lastSubstantiveProgressLabel": "修正候補ボードの対象・欠損・件数の扱いを合成データで検証",
   "lastCodeMergeAt": "2026-12-08T18:42:06Z",
-  "mainSha": "bea7f65f753c4e4c80680f18d6bc9144e1ed7057",
+  "mainSha": "a0ca2808f38b02366bf5c3236e26a35d548a9bd6",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 は公開済み。後続のTrivy取り込み準備とAWS Security Hub OCSF変換をPR化。Windows x64の引継ぎ、Code Scanning、Trivyの各PRは最新CI成功・独立レビュー待ち。OCSFのCIは実行中。実サービス接続・端末更新は未実施。",
+  "currentFocus": "正式版 v0.6.1 は公開済み。修正候補ボードの読取設計を合成9件で検証。Windows x64の引継ぎ、Code Scanning、Trivy、AWS OCSFの4 PRは各headのCI成功・独立レビュー待ち。実サービス接続・端末更新なし。",
   "openPullRequests": [
     {
       "number": 165,
@@ -46,9 +46,9 @@
   ],
   "ci": {
     "status": "success",
-    "label": "main bea7f65f のCheck 6件・Trial 9件が成功。#165・#173・#175は各最新headのCheck／Trialが成功、#176は実行中。いずれも未マージ。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48171846791",
-    "checkedAt": "2026-12-08T23:42:21Z"
+    "label": "main a0ca2808 のマージ後 Check・Trial が成功。未マージ4 PRの現headも通常CI・Trialが成功し、独立レビュー待ち。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48192010063",
+    "checkedAt": "2026-12-09T00:46:01Z"
   },
   "rows": [
     {
@@ -623,19 +623,23 @@
       "id": "K297",
       "title": "修正候補ボード",
       "phase": "追加読取",
-      "status": "planned",
-      "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
-      "activityAt": null,
-      "latestAchievement": "計画・受入条件のみ。実装完了の証拠なし。",
-      "waitReason": "実装担当未割当。",
-      "nextAction": "修正版・Asset・観測時刻・Issue/PR参照を棚卸しし、読取専用DTOを定義。",
+      "status": "partial",
+      "owner": "風見一姫（読取設計・合成検証）",
+      "lastCheckedAt": "2026-12-09T00:46:01Z",
+      "lastProgressAt": "2026-12-09T00:42:58Z",
+      "activityAt": "2026-12-09T00:42:58Z",
+      "latestAchievement": "同じ資産・環境・パッケージ・導入版・修正候補版だけをまとめる案を検証。合成9件で別資産・欠損・部分収集・古い観測・ページ総数を区別。",
+      "waitReason": "収集完了証拠を既存の観測履歴へ確実に結ぶAPI・実DB・画面は未実装。Issue/PR参照は正式な対応がなければ未確認。",
+      "nextAction": "読み取り専用のDBスナップショットで結合・認可・件数とページを検証する。元Findingは書き換えない。",
       "dependencies": [],
       "evidence": [
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
+        },
+        {
+          "label": "読取モデルと合成試験の設計",
+          "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/finding-remediation-candidate-board.md"
         }
       ],
       "plannedStart": null,
@@ -834,12 +838,12 @@
       "phase": "Phase 2",
       "status": "partial",
       "owner": "風見一姫（OCSF取り込み前処理）",
-      "lastCheckedAt": "2026-12-08T23:42:21Z",
+      "lastCheckedAt": "2026-12-09T00:46:01Z",
       "lastProgressAt": "2026-12-08T23:41:39Z",
       "activityAt": "2026-12-08T23:41:39Z",
-      "latestAchievement": "ASFF変換は統合済み。別形式のOCSF 1.6.0はAmazon Inspectorの検出だけを対象にPR化し、範囲外拒否・重複・更新順を合成データで検証。",
-      "waitReason": "OCSFはCIと独立レビュー待ち。実AWS・GuardDuty直接取得・DBへの接続は未実施。",
-      "nextAction": "OCSFの最新head CIと独立レビューを確認。実データの形式確認・直接GuardDuty・ページ間の整理は別工程。",
+      "latestAchievement": "ASFF変換は統合済み。別形式のOCSF 1.6.0はInspectorの限定オフライン変換をPR化し、最終headのCheck・Trialが成功。",
+      "waitReason": "OCSFは独立レビュー待ちで未マージ。実AWS・GuardDuty直接取得・DBへの接続なし。",
+      "nextAction": "同じheadの独立レビューとマージ条件を確認。実AWSの形式確認・他形式・ページ間処理は別工程。",
       "dependencies": [],
       "evidence": [
         {
@@ -1724,6 +1728,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-09T00:42:58Z",
+      "type": "修正候補ボードの合成検証",
+      "text": "下敷きのFindings APIから取れる根拠と足りない項目を確認。別資産・不明な収集状態はまとめず、候補件数を修正可能数と数えない設計。実装・配備は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/finding-remediation-candidate-board.md"
+    },
+    {
       "at": "2026-12-08T23:41:39Z",
       "type": "AWS Security HubのOCSF変換をPR化",
       "text": "Inspector限定のオフライン変換。合成テストで範囲外拒否・重複・順不同を確認。CI・独立レビュー・実接続は未完。",
@@ -2312,16 +2322,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43569498709"
     },
     {
-      "at": "2026-11-14T07:12:46Z",
-      "type": "検証",
-      "text": "PR #89統合後main b0c84a10のCheckは初回全6job成功。K305の起動失敗の根因修正や過去の未完了TCP試行の解明とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43569498670"
-    },
-    {
-      "at": "2026-12-08T23:41:39Z",
+      "at": "2026-12-09T00:42:58Z",
       "type": "履歴アーカイブ",
-      "text": "上限で外した履歴と以前の保存版は、更新直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/bea7f65f753c4e4c80680f18d6bc9144e1ed7057/docs/site-roadmap.json"
+      "text": "今回の上限で外した履歴と以前の保存版は、更新直前の固定版から確認できる。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/a0ca2808f38b02366bf5c3236e26a35d548a9bd6/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
