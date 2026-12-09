@@ -287,6 +287,16 @@ func projectDependabot(ctx context.Context, tx *sql.Tx, rec model.AlertRecord, r
 	return projectSecurityFinding(ctx, tx, model.SecurityFinding{Asset: value.Asset, Finding: value.Finding, Observation: value.Observation})
 }
 
+// storedSourceTransition adds private facts for future trend queries without
+// changing the public audit event contract or the underlying database schema.
+type storedSourceTransition struct {
+	model.Event
+	PreviousSourceStatus model.SourceStatus `json:"previous_source_status"`
+	NextSourceStatus     model.SourceStatus `json:"next_source_status"`
+	ObservationID        string             `json:"observation_id"`
+	IngestRunID          string             `json:"ingest_run_id"`
+}
+
 func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.SecurityFinding) error {
 	var previous model.Finding
 	var previousBody, previousFingerprint string
@@ -364,7 +374,22 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 			kind = "finding.source_status_changed"
 		}
 		event := model.Event{ID: id, EntityID: value.Finding.ID, EventType: kind, Actor: value.Observation.Source, Timestamp: value.Observation.ObservedAt.UTC(), BeforeRef: previousFingerprint, AfterRef: value.Observation.Fingerprint}
-		body, err := json.Marshal(event)
+		// Only record a directional observation when it moves forward in
+		// time. At equal timestamps the existing audit entry remains, but
+		// its direction is ambiguous. A recorded edge alone never certifies
+		// full collection or proves how long the source state lasted.
+		var eventBody any = event
+		if kind == "finding.source_status_changed" && !previous.LastSeen.IsZero() &&
+			previous.LastSeen.Before(event.Timestamp) {
+			eventBody = storedSourceTransition{
+				Event:                event,
+				PreviousSourceStatus: previous.SourceStatus,
+				NextSourceStatus:     value.Finding.SourceStatus,
+				ObservationID:        value.Observation.ID,
+				IngestRunID:          value.Observation.IngestRunID,
+			}
+		}
+		body, err := json.Marshal(eventBody)
 		if err != nil {
 			return fmt.Errorf("event変換失敗: %w", err)
 		}
