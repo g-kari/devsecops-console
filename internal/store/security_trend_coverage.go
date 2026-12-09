@@ -45,11 +45,27 @@ SELECT started_at,finished_at,result,coverage
 // cannot infer missing schedules, configured scopes, asset counts, or findings.
 func (s *Store) QueryTrendCoverage(ctx context.Context, connector, scope string, start, end time.Time) (TrendCoverageEvidence, error) {
 	start, end = start.UTC(), end.UTC()
-	if !IsConnectorStatusSourceV2(connector) || !securityField(scope, true, 256) || strings.TrimSpace(scope) != scope ||
-		!securityTime(start) || !securityTime(end) || !start.Before(end) || end.Sub(start) > 31*24*time.Hour {
+	if !validTrendScope(connector, scope) || !validTrendWindow(start, end) {
 		return TrendCoverageEvidence{}, fmt.Errorf("収集記録の確認には検出元、範囲、31日以内の有効な期間が必要")
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return readTrendCoverage(ctx, s.db, connector, scope, start, end)
+}
 
+type trendCoverageReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func validTrendScope(connector, scope string) bool {
+	return IsConnectorStatusSourceV2(connector) && securityField(scope, true, 256) && strings.TrimSpace(scope) == scope
+}
+
+func validTrendWindow(start, end time.Time) bool {
+	return securityTime(start) && securityTime(end) && start.Before(end) && end.Sub(start) <= 31*24*time.Hour
+}
+
+func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connector, scope string, start, end time.Time) (TrendCoverageEvidence, error) {
 	// Optional fractional seconds can sort before their bare Z timestamp.
 	// The indexed query accepts whole-second candidates, then Go filters exactly.
 	const secondPrefix = "2006-01-02T15:04:05."
@@ -57,9 +73,7 @@ func (s *Store) QueryTrendCoverage(ctx context.Context, connector, scope string,
 	if end.Nanosecond() != 0 {
 		upper = upper.Add(time.Second)
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.QueryContext(ctx, queryTrendCoverageSQL, connector, scope,
+	rows, err := reader.QueryContext(ctx, queryTrendCoverageSQL, connector, scope,
 		start.Format(secondPrefix), upper.Format(secondPrefix), maxTrendCoverageRows+1)
 	if err != nil {
 		return TrendCoverageEvidence{}, fmt.Errorf("収集記録取得失敗: %w", err)
