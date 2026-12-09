@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-08T21:43:47Z",
+  "checkedAt": "2026-12-08T23:42:21Z",
   "publishedSnapshotAt": "2026-11-13T20:28:00Z",
-  "lastSubstantiveProgressAt": "2026-12-08T20:41:01Z",
-  "lastSubstantiveProgressLabel": "Code Scanningの読み取り契約をPR化",
+  "lastSubstantiveProgressAt": "2026-12-08T23:41:39Z",
+  "lastSubstantiveProgressLabel": "AWS Security HubのOCSF変換をPR化",
   "lastCodeMergeAt": "2026-12-08T18:42:06Z",
-  "mainSha": "6777677913b1a73d0c10f736cc7728c108cacc5a",
+  "mainSha": "bea7f65f753c4e4c80680f18d6bc9144e1ed7057",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 は公開済み。その後のオフライン処理5件はmainに統合済みで、v0.6.1には未収録。Code Scanningの読み取り契約とWindows x64の手動引継ぎ試験は最新のPR CIに合格し、独立レビュー待ち。実サービス接続・端末更新は未実施。",
+  "currentFocus": "正式版 v0.6.1 は公開済み。後続のTrivy取り込み準備とAWS Security Hub OCSF変換をPR化。Windows x64の引継ぎ、Code Scanning、Trivyの各PRは最新CI成功・独立レビュー待ち。OCSFのCIは実行中。実サービス接続・端末更新は未実施。",
   "openPullRequests": [
     {
       "number": 165,
@@ -26,13 +26,29 @@
       "headSha": "c0a600c7133300b8671aa3ba30ba920c81828ae3",
       "state": "open",
       "draft": false
+    },
+    {
+      "number": 175,
+      "title": "feat: 検証済みTrivy CI報告を既存取り込みに渡す準備",
+      "url": "https://github.com/g-kari/devsecops-console/pull/175",
+      "headSha": "01f5bfe447fec56636d90eb0b82d1c1e2f3d7621",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 176,
+      "title": "feat: AWS Security HubのOCSF検出をオフラインで変換",
+      "url": "https://github.com/g-kari/devsecops-console/pull/176",
+      "headSha": "e4f59b3b7d4c2dbfae607efadb6123d329def350",
+      "state": "open",
+      "draft": false
     }
   ],
   "ci": {
     "status": "success",
-    "label": "照合時点のmain 67776779は Check 6件・Trial 9件が成功。#165と#173も各PRの最新headでCheck 6件・Trial 3件が成功（main限定のreadyは未実行）。両PRは未マージ。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48138918179",
-    "checkedAt": "2026-12-08T21:43:47Z"
+    "label": "main bea7f65f のCheck 6件・Trial 9件が成功。#165・#173・#175は各最新headのCheck／Trialが成功、#176は実行中。いずれも未マージ。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48171846791",
+    "checkedAt": "2026-12-08T23:42:21Z"
   },
   "rows": [
     {
@@ -418,13 +434,13 @@
       "title": "Trivy・CIの安全な入力",
       "phase": "Phase 1",
       "status": "partial",
-      "owner": "統合済み（次工程は未完）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
-      "lastProgressAt": "2026-12-08T18:42:03Z",
-      "activityAt": "2026-12-08T18:42:03Z",
-      "latestAchievement": "Trivy報告の来歴、SHA-256、時刻を取り込み前に確認するオフライン検証を統合。欠落・検証失敗は0件にしない。 PR側のCheckとTrialは成功。",
-      "waitReason": "実CIの取得元と製品の取り込み処理は未接続。 当該マージ直後のCheckは取消。",
-      "nextAction": "取得元と実ファイルを確認できる合成データで、取り込み口につなぐ。",
+      "owner": "風見一姫（オフライン取り込みの検証）",
+      "lastCheckedAt": "2026-12-08T23:42:21Z",
+      "lastProgressAt": "2026-12-08T22:45:02Z",
+      "activityAt": "2026-12-08T22:45:02Z",
+      "latestAchievement": "来歴・ファイル検証を通った同じTrivy報告を取り込み口へ渡す処理をPR化。試験用DBで再送・ファイル不一致・空の報告による消去防止を検証し、最新headのCIも成功。",
+      "waitReason": "最新headの独立レビュー待ち。実CIからの取得や製品との接続は未実施。",
+      "nextAction": "同じheadの独立レビューと統合後CIを確認してから、取得元に接続する工程に分ける。",
       "dependencies": [],
       "evidence": [
         {
@@ -446,6 +462,18 @@
         {
           "label": "PR head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48128558038"
+        },
+        {
+          "label": "PR #175",
+          "url": "https://github.com/g-kari/devsecops-console/pull/175"
+        },
+        {
+          "label": "Trivy最新head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48179694010"
+        },
+        {
+          "label": "Trivy最新head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48179694009"
         }
       ],
       "plannedStart": null,
@@ -805,13 +833,13 @@
       "title": "AWS形式別adapter",
       "phase": "Phase 2",
       "status": "partial",
-      "owner": "統合済み（次工程は未完）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
-      "lastProgressAt": "2026-12-08T18:30:58Z",
-      "activityAt": "2026-12-08T18:30:58Z",
-      "latestAchievement": "Security HubのASFF報告を、指定アカウント・リージョンに限定して変換する処理を統合。矛盾した記録や範囲外を成功にしない。 PR側のCheckとTrialは成功。",
-      "waitReason": "AWSの実接続、OCSF・GuardDuty、取り込み先は未実装。 当該マージ直後のCheckは取消。",
-      "nextAction": "別形式を合成データで検証し、同じ検出元ID・時刻の扱いを整理。",
+      "owner": "風見一姫（OCSF取り込み前処理）",
+      "lastCheckedAt": "2026-12-08T23:42:21Z",
+      "lastProgressAt": "2026-12-08T23:41:39Z",
+      "activityAt": "2026-12-08T23:41:39Z",
+      "latestAchievement": "ASFF変換は統合済み。別形式のOCSF 1.6.0はAmazon Inspectorの検出だけを対象にPR化し、範囲外拒否・重複・更新順を合成データで検証。",
+      "waitReason": "OCSFはCIと独立レビュー待ち。実AWS・GuardDuty直接取得・DBへの接続は未実施。",
+      "nextAction": "OCSFの最新head CIと独立レビューを確認。実データの形式確認・直接GuardDuty・ページ間の整理は別工程。",
       "dependencies": [],
       "evidence": [
         {
@@ -829,6 +857,18 @@
         {
           "label": "PR head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48127766133"
+        },
+        {
+          "label": "PR #176",
+          "url": "https://github.com/g-kari/devsecops-console/pull/176"
+        },
+        {
+          "label": "OCSF最新head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48189123270"
+        },
+        {
+          "label": "OCSF最新head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48189123205"
         }
       ],
       "plannedStart": null,
@@ -1684,6 +1724,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-08T23:41:39Z",
+      "type": "AWS Security HubのOCSF変換をPR化",
+      "text": "Inspector限定のオフライン変換。合成テストで範囲外拒否・重複・順不同を確認。CI・独立レビュー・実接続は未完。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/176"
+    },
+    {
+      "at": "2026-12-08T22:45:02Z",
+      "type": "Trivyの取り込み準備をPR化",
+      "text": "合成DBで再送・ファイル不一致・空の報告による消去防止を確認。最新headのCheckとTrialは成功・独立レビュー待ち。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/175"
+    },
+    {
       "at": "2026-12-08T20:41:01Z",
       "type": "Code Scanningの読み取り契約をPR化",
       "text": "#173は模擬応答で固定範囲と途中失敗を検証し、最新CI成功。#165もmain取り込み後のWindows x64引継ぎ試験が成功。両PRは独立レビュー待ち。実接続・実端末更新なし。",
@@ -2266,22 +2318,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43569498670"
     },
     {
-      "at": "2026-11-14T07:06:18Z",
-      "type": "認可契約統合",
-      "text": "PR #89のpure role/scope認可契約を通常マージ。担当工程は終了。K275全体は部分完了で実ログイン・IdP検証・session・HTTP route統合は未着手。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/89"
-    },
-    {
-      "at": "2026-11-14T06:29:26Z",
-      "type": "検証",
-      "text": "main 9d2a02bdのTrialは初回全10job成功。6対象のtrial成果物は同一SHA、Linux/Windows arm64はcross-compileのみ。正式release v0.5.0は不変。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43564971384"
-    },
-    {
-      "at": "2026-12-08T20:41:01Z",
+      "at": "2026-12-08T23:41:39Z",
       "type": "履歴アーカイブ",
-      "text": "上限で外した履歴と以前の保存版は、この更新の直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/6777677913b1a73d0c10f736cc7728c108cacc5a/docs/site-roadmap.json"
+      "text": "上限で外した履歴と以前の保存版は、更新直前の固定版から確認できる。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/bea7f65f753c4e4c80680f18d6bc9144e1ed7057/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
