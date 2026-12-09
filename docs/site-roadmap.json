@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-09T00:46:01Z",
-  "publishedSnapshotAt": "2026-12-09T00:46:01Z",
-  "lastSubstantiveProgressAt": "2026-12-09T00:42:58Z",
-  "lastSubstantiveProgressLabel": "修正候補ボードの対象・欠損・件数の扱いを合成データで検証",
+  "checkedAt": "2026-12-09T01:42:59Z",
+  "publishedSnapshotAt": "2026-12-09T01:42:59Z",
+  "lastSubstantiveProgressAt": "2026-12-09T01:42:59Z",
+  "lastSubstantiveProgressLabel": "修正候補ボードの読取専用SQLite結合を合成12件で検証",
   "lastCodeMergeAt": "2026-12-08T18:42:06Z",
-  "mainSha": "a0ca2808f38b02366bf5c3236e26a35d548a9bd6",
+  "mainSha": "b8584a6ba4e8b123ae42d1e9b79186bb19852599",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 は公開済み。修正候補ボードの読取設計を合成9件で検証。Windows x64の引継ぎ、Code Scanning、Trivy、AWS OCSFの4 PRは各headのCI成功・独立レビュー待ち。実サービス接続・端末更新なし。",
+  "currentFocus": "正式版 v0.6.1 は公開済み。修正候補ボードの設計が統合され、合成SQLiteの読取結合12件を検証。Windows x64、Code Scanning、Trivy、AWS OCSFの4 PRは各headのCI成功・独立レビュー待ち。実サービス接続・端末更新なし。",
   "openPullRequests": [
     {
       "number": 165,
@@ -46,9 +46,9 @@
   ],
   "ci": {
     "status": "success",
-    "label": "main a0ca2808 のマージ後 Check・Trial が成功。未マージ4 PRの現headも通常CI・Trialが成功し、独立レビュー待ち。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48192010063",
-    "checkedAt": "2026-12-09T00:46:01Z"
+    "label": "main b8584a6b のマージ後 Check・Trial が成功。未マージ4 PRも該当headの Check・Trial が成功、独立レビュー待ち。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48202594227",
+    "checkedAt": "2026-12-09T01:42:59Z"
   },
   "rows": [
     {
@@ -625,12 +625,12 @@
       "phase": "追加読取",
       "status": "partial",
       "owner": "風見一姫（読取設計・合成検証）",
-      "lastCheckedAt": "2026-12-09T00:46:01Z",
-      "lastProgressAt": "2026-12-09T00:42:58Z",
-      "activityAt": "2026-12-09T00:42:58Z",
-      "latestAchievement": "同じ資産・環境・パッケージ・導入版・修正候補版だけをまとめる案を検証。合成9件で別資産・欠損・部分収集・古い観測・ページ総数を区別。",
-      "waitReason": "収集完了証拠を既存の観測履歴へ確実に結ぶAPI・実DB・画面は未実装。Issue/PR参照は正式な対応がなければ未確認。",
-      "nextAction": "読み取り専用のDBスナップショットで結合・認可・件数とページを検証する。元Findingは書き換えない。",
+      "lastCheckedAt": "2026-12-09T01:42:59Z",
+      "lastProgressAt": "2026-12-09T01:42:59Z",
+      "activityAt": "2026-12-09T01:42:59Z",
+      "latestAchievement": "実際のSQL定義を使った合成SQLiteで12件成功。読取中の更新で結果が揺れないこと、部分収集をまとめないこと、同じ秒でも観測順を誤らないことを確認。",
+      "waitReason": "代理の権限範囲を使った合成試験。実アプリの権限・API・画面は未実装。既存の成功した部分収集は完了の証拠に昇格させない。",
+      "nextAction": "アプリが検証した資産範囲・収集元と時点を受け取る読取APIを設計し、合成環境で認可を確認する。",
       "dependencies": [],
       "evidence": [
         {
@@ -640,6 +640,10 @@
         {
           "label": "読取モデルと合成試験の設計",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/finding-remediation-candidate-board.md"
+        },
+        {
+          "label": "読取設計の統合と範囲",
+          "url": "https://github.com/g-kari/devsecops-console/pull/178"
         }
       ],
       "plannedStart": null,
@@ -1728,6 +1732,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-09T01:42:59Z",
+      "type": "修正候補ボードのSQLite合成検証",
+      "text": "移行SQLを固定し、資産境界、部分収集、ナノ秒の順序、読取中の同時更新を合成12件で確認。アプリAPI・画面・実データ・公開反映は別工程。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/finding-remediation-candidate-board.md"
+    },
+    {
       "at": "2026-12-09T00:42:58Z",
       "type": "修正候補ボードの合成検証",
       "text": "下敷きのFindings APIから取れる根拠と足りない項目を確認。別資産・不明な収集状態はまとめず、候補件数を修正可能数と数えない設計。実装・配備は未実施。",
@@ -2316,16 +2326,10 @@
       "url": "https://github.com/g-kari/devsecops-console/pull/94"
     },
     {
-      "at": "2026-11-14T07:23:00Z",
-      "type": "検証",
-      "text": "main b0c84a10のTrialは初回全10job成功。4 native/buildとmain限定6 ready、6対象の同一SHA成果物を確認。正式release v0.5.0不変。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43569498709"
-    },
-    {
-      "at": "2026-12-09T00:42:58Z",
+      "at": "2026-12-09T01:42:59Z",
       "type": "履歴アーカイブ",
-      "text": "今回の上限で外した履歴と以前の保存版は、更新直前の固定版から確認できる。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/a0ca2808f38b02366bf5c3236e26a35d548a9bd6/docs/site-roadmap.json"
+      "text": "上限で外した履歴は、更新前の固定版で確認できます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/b8584a6ba4e8b123ae42d1e9b79186bb19852599/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
