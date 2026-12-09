@@ -12,6 +12,11 @@ import (
 
 const maxTrendCoverageRows = 1024
 
+// Only fractional boundaries can admit out-of-window rows from whole-second
+// index seeks. A separate budget prevents those rows from consuming the
+// actual receipt budget, while bounding work when the boundary is very dense.
+const maxTrendCoverageBoundaryRows = 4096
+
 // TrendCoverageState describes retained receipts only, not inventory or liveness.
 type TrendCoverageState string
 
@@ -26,6 +31,7 @@ const (
 // TrendCoverageEvidence counts recorded runs for one exact connector and scope.
 // A full receipt describes that run's scope, not uninterrupted window coverage.
 // Missing evidence and truncation are not zero findings or zero expected runs.
+// Truncation can mean a dense boundary or too many in-window receipts.
 type TrendCoverageEvidence struct {
 	State              TrendCoverageState
 	FullReceipts       int
@@ -73,18 +79,23 @@ func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connecto
 	if end.Nanosecond() != 0 {
 		upper = upper.Add(time.Second)
 	}
+	boundaryBudget := 0
+	if start.Nanosecond() != 0 || end.Nanosecond() != 0 {
+		boundaryBudget = maxTrendCoverageBoundaryRows
+	}
+	// Every candidate is either a receipt inside the window or a boundary
+	// row (malformed rows are errors). This bound returns a sentinel row
+	// whenever either budget is exceeded without scanning an unlimited set.
 	rows, err := reader.QueryContext(ctx, queryTrendCoverageSQL, connector, scope,
-		start.Format(secondPrefix), upper.Format(secondPrefix), maxTrendCoverageRows+1)
+		start.Format(secondPrefix), upper.Format(secondPrefix), maxTrendCoverageRows+boundaryBudget+1)
 	if err != nil {
 		return TrendCoverageEvidence{}, fmt.Errorf("収集記録取得失敗: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	evidence := TrendCoverageEvidence{State: TrendCoverageNoEvidence}
-	for n := 0; rows.Next(); n++ {
-		if n == maxTrendCoverageRows {
-			return TrendCoverageEvidence{State: TrendCoverageTruncated}, nil
-		}
+	inside, outside := 0, 0
+	for rows.Next() {
 		var started, result, coverage string
 		var finished sql.NullString
 		if err := rows.Scan(&started, &finished, &result, &coverage); err != nil {
@@ -95,7 +106,15 @@ func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connecto
 			return TrendCoverageEvidence{}, fmt.Errorf("収集記録開始時刻: %w", err)
 		}
 		if at.Before(start) || !at.Before(end) {
+			outside++
+			if outside > boundaryBudget {
+				return TrendCoverageEvidence{State: TrendCoverageTruncated}, nil
+			}
 			continue
+		}
+		inside++
+		if inside > maxTrendCoverageRows {
+			return TrendCoverageEvidence{State: TrendCoverageTruncated}, nil
 		}
 		if err := evidence.countReceipt(at, end, finished, result, coverage); err != nil {
 			return TrendCoverageEvidence{}, fmt.Errorf("収集記録分類失敗: %w", err)
