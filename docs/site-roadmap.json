@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-09T01:42:59Z",
+  "checkedAt": "2026-12-09T23:46:45Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressLabel": "修正候補ボードの読取専用SQLite結合を合成12件で検証",
-  "lastCodeMergeAt": "2026-12-08T18:42:06Z",
-  "mainSha": "b8584a6ba4e8b123ae42d1e9b79186bb19852599",
+  "lastSubstantiveProgressAt": "2026-12-09T23:01:25Z",
+  "lastSubstantiveProgressLabel": "Dependabotの収集範囲・期間集計・リポジトリ名の表記差による誤解消を修正",
+  "lastCodeMergeAt": "2026-12-09T23:01:25Z",
+  "mainSha": "0b48f82be135a06b3d1e7adbb2d2aa73b02869a8",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 は公開済み。修正候補ボードの設計が統合され、合成SQLiteの読取結合12件を検証。Windows x64、Code Scanning、Trivy、AWS OCSFの4 PRは各headのCI成功・独立レビュー待ち。実サービス接続・端末更新なし。",
+  "currentFocus": "正式版 v0.6.1 と開発中の main は別。main に Dependabot の収集対象の記録、期間集計の誤打ち切り、リポジトリ名の大小文字違いによる誤解消の修正を統合。3件の追加修正は各headのCIが成功し独立レビュー待ち。実端末・実データ・次の正式配布は未確認。",
   "openPullRequests": [
     {
       "number": 165,
@@ -42,13 +42,45 @@
       "headSha": "e4f59b3b7d4c2dbfae607efadb6123d329def350",
       "state": "open",
       "draft": false
+    },
+    {
+      "number": 179,
+      "title": "test: 修正候補ボードの読み取り専用SQLite結合を検証",
+      "url": "https://github.com/g-kari/devsecops-console/pull/179",
+      "headSha": "9694819cc3c1c0e61c1b9bbd5c95eab2fa492dd3",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 187,
+      "title": "fix(store): 検出元別の傾向集計から対象外イベントを除く",
+      "url": "https://github.com/g-kari/devsecops-console/pull/187",
+      "headSha": "58df173f8eacfb68e71e794d1cf1e646dd4ca5fa",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 188,
+      "title": "feat(store): Dependabotの収集を設定の一致で分けて集計",
+      "url": "https://github.com/g-kari/devsecops-console/pull/188",
+      "headSha": "e79afc0acbd01189bc8ac3579820d4d7df214ebc",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 189,
+      "title": "fix(github): 収集を飛ばしたDependabot対象を解消とみなさない",
+      "url": "https://github.com/g-kari/devsecops-console/pull/189",
+      "headSha": "1e2357b48f2093ce11ee39cb1f53015a2506f2bb",
+      "state": "open",
+      "draft": false
     }
   ],
   "ci": {
     "status": "success",
-    "label": "main b8584a6b のマージ後 Check・Trial が成功。未マージ4 PRも該当headの Check・Trial が成功、独立レビュー待ち。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48202594227",
-    "checkedAt": "2026-12-09T01:42:59Z"
+    "label": "main 0b48f82b の Check 6件・Trial 9件が成功。macOS Apple SiliconとWindowsの試験起動を含む。既存端末への配布・更新とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48426459633",
+    "checkedAt": "2026-12-09T23:46:45Z"
   },
   "rows": [
     {
@@ -954,14 +986,14 @@
       "id": "K285",
       "title": "傾向分析・集計性能",
       "phase": "Phase 3",
-      "status": "waiting",
-      "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
-      "activityAt": null,
-      "latestAchievement": "未実装。",
-      "waitReason": "収集状態・triage・SLA契約に依存。",
-      "nextAction": "欠落を改善と誤認しない集計と、大きめ合成DBの性能測定。",
+      "status": "partial",
+      "owner": "風見一姫（収集履歴・集計と回帰テスト）",
+      "lastCheckedAt": "2026-12-09T23:46:45Z",
+      "lastProgressAt": "2026-12-09T23:01:25Z",
+      "activityAt": "2026-12-09T23:01:25Z",
+      "latestAchievement": "#184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。",
+      "waitReason": "検出元別の集計 #187、設定別の集計 #188、収集を飛ばした対象の誤解消を防ぐ #189 は各headのCI成功・独立レビュー待ち。実データへの適用、既存の誤解消記録の補修、正式版への収録は未確認。",
+      "nextAction": "未マージ3件の独立レビューと最終headのCIを照合する。集計結果と収集範囲に矛盾がないか合成データで確認し、実運用への反映は別に確認する。",
       "dependencies": [
         "K269",
         "K276",
@@ -971,6 +1003,38 @@
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
+        },
+        {
+          "label": "収集対象の記録 #184",
+          "url": "https://github.com/g-kari/devsecops-console/pull/184"
+        },
+        {
+          "label": "期間集計の修正 #186",
+          "url": "https://github.com/g-kari/devsecops-console/pull/186"
+        },
+        {
+          "label": "表記差による誤解消の修正 #190",
+          "url": "https://github.com/g-kari/devsecops-console/pull/190"
+        },
+        {
+          "label": "main Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48426459490"
+        },
+        {
+          "label": "main Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48426459633"
+        },
+        {
+          "label": "検出元別集計 #187",
+          "url": "https://github.com/g-kari/devsecops-console/pull/187"
+        },
+        {
+          "label": "設定別集計 #188",
+          "url": "https://github.com/g-kari/devsecops-console/pull/188"
+        },
+        {
+          "label": "収集スキップ時の誤解消防止 #189",
+          "url": "https://github.com/g-kari/devsecops-console/pull/189"
         }
       ],
       "plannedStart": null,
@@ -1728,9 +1792,54 @@
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/46878535544"
         }
       ]
+    },
+    {
+      "id": "PR184限定工程",
+      "title": "収集対象の記録を追加",
+      "start": "2026-12-09T14:49:07Z",
+      "end": "2026-12-09T15:10:10Z",
+      "basis": "PR作成からマージまでの観測期間。連続作業時間・本番稼働・正式版収録ではない。",
+      "evidence": [
+        {
+          "label": "PR #184",
+          "url": "https://github.com/g-kari/devsecops-console/pull/184"
+        }
+      ]
+    },
+    {
+      "id": "PR186限定工程",
+      "title": "期間集計の誤打ち切りを修正",
+      "start": "2026-12-09T17:47:14Z",
+      "end": "2026-12-09T18:00:53Z",
+      "basis": "PR作成からマージまでの観測期間。連続作業時間・本番稼働・正式版収録ではない。",
+      "evidence": [
+        {
+          "label": "PR #186",
+          "url": "https://github.com/g-kari/devsecops-console/pull/186"
+        }
+      ]
+    },
+    {
+      "id": "PR190限定工程",
+      "title": "リポジトリ名の表記差による誤解消を修正",
+      "start": "2026-12-09T22:46:26Z",
+      "end": "2026-12-09T23:01:25Z",
+      "basis": "PR作成からマージまでの観測期間。連続作業時間・本番稼働・正式版収録ではない。",
+      "evidence": [
+        {
+          "label": "PR #190",
+          "url": "https://github.com/g-kari/devsecops-console/pull/190"
+        }
+      ]
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-09T23:01:25Z",
+      "type": "Dependabotの誤解消を防ぐ修正を統合",
+      "text": "取得済みのリポジトリ名の大小文字だけが異なる場合に、残っている警告を解消と誤判定する処理を修正。収集対象の記録 #184、期間集計の修正 #186 もmainへ統合済み。既存データの補修と正式版配布は別。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/190"
+    },
     {
       "at": "2026-12-09T01:42:59Z",
       "type": "修正候補ボードのSQLite合成検証",
@@ -2320,16 +2429,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43573554666"
     },
     {
-      "at": "2026-11-14T07:58:16Z",
-      "type": "資料統合",
-      "text": "PR #94で07:26:58観測snapshotをmain b16cf8a9へ統合。後続の公開Site取得確認で33工程と検索/filterを確認。観測時刻と配信commitを区別し、Site本体は再配備していない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/94"
-    },
-    {
-      "at": "2026-12-09T01:42:59Z",
+      "at": "2026-12-09T23:01:25Z",
       "type": "履歴アーカイブ",
-      "text": "上限で外した履歴は、更新前の固定版で確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/b8584a6ba4e8b123ae42d1e9b79186bb19852599/docs/site-roadmap.json"
+      "text": "上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/9694819cc3c1c0e61c1b9bbd5c95eab2fa492dd3/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
