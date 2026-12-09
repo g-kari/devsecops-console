@@ -412,17 +412,24 @@ func makeFetchHandler(cfg *config.Config, ghClient github.Client, s *store.Store
 		var skippedRepos []string
 		resultAware := false
 		client := ghClient
-		if configurable, ok := client.(github.ConfigClient); ok {
-			client, err = configurable.WithConfig(*cfg)
-			if err != nil {
-				return err
-			}
-		}
 		scope := target.Owner
 		if target.Repo != "" {
 			scope += "/" + target.Repo
 		}
-		run, err := s.StartIngestRun(ctx, "dependabot", scope, time.Now().UTC())
+		var run model.IngestRun
+		if configurable, ok := client.(github.ConfigClient); ok {
+			// Hash only the request fields from the same snapshot being handed
+			// to the collector, not the live policy when the attempt finishes.
+			fingerprint := github.DependabotRequestScope(target, cfg.FetchMinSeverity)
+			client, err = configurable.WithConfig(*cfg)
+			if err != nil {
+				return err
+			}
+			run, err = s.StartDependabotIngestRun(ctx, scope, time.Now().UTC(), fingerprint)
+		} else {
+			// A client that cannot accept settings provides no scope identity.
+			run, err = s.StartIngestRun(ctx, "dependabot", scope, time.Now().UTC())
+		}
 		if err != nil {
 			return fmt.Errorf("ingest run開始失敗: %w", err)
 		}
