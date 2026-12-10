@@ -2432,7 +2432,7 @@
       "at": "2026-12-09T23:01:25Z",
       "type": "履歴アーカイブ",
       "text": "上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/9694819cc3c1c0e61c1b9bbd5c95eab2fa492dd3/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/0b48f82be135a06b3d1e7adbb2d2aa73b02869a8/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
