@@ -389,27 +389,35 @@ func (c *ghClient) fetchRepoMetadata(ctx context.Context, owner, repo string) re
 }
 
 func (c *ghClient) FetchAlerts(ctx context.Context, target config.Target) ([]model.Alert, error) {
+	result, err := c.FetchAlertsResult(ctx, target)
+	return result.Alerts, err
+}
+
+// FetchAlertsResult distinguishes skipped repositories from complete empty
+// responses so skipped or filtered reads cannot imply resolution.
+func (c *ghClient) FetchAlertsResult(ctx context.Context, target config.Target) (FetchResult, error) {
 	// レート制限チェック（残り200未満はスキップ）
 	info, _ := c.checkRateLimit(ctx)
 	slog.Debug("レート制限確認", "remaining", info.Remaining, "resetAt", info.ResetAt.Format("15:04:05"))
 	if info.Remaining < 200 {
-		return nil, &RateLimitError{Remaining: info.Remaining, ResetAt: info.ResetAt}
+		return FetchResult{}, &RateLimitError{Remaining: info.Remaining, ResetAt: info.ResetAt}
 	}
 
 	// リポジトリ指定あり → 直接取得（exclude対象・アーカイブ済みの場合は空を返す）
 	if target.Repo != "" {
+		scope := target.Owner + "/" + target.Repo
 		slog.Info("アラート取得開始（リポジトリ指定）", "owner", target.Owner, "repo", target.Repo)
 		if target.IsExcluded(target.Repo) {
 			slog.Debug("リポジトリ除外スキップ", "owner", target.Owner, "repo", target.Repo)
-			return nil, nil
+			return FetchResult{SkippedRepos: []string{scope}}, nil
 		}
 		if c.isRepoArchived(ctx, target.Owner, target.Repo) {
 			slog.Debug("アーカイブリポジトリをスキップ", "owner", target.Owner, "repo", target.Repo)
-			return nil, nil
+			return FetchResult{SkippedRepos: []string{scope}}, nil
 		}
 		alerts, err := c.fetchRepoAlerts(ctx, target.Owner, target.Repo)
 		if err != nil {
-			return nil, err
+			return FetchResult{}, err
 		}
 		if len(alerts) > 0 {
 			meta := c.fetchRepoMetadata(ctx, target.Owner, target.Repo)
@@ -419,7 +427,11 @@ func (c *ghClient) FetchAlerts(ctx context.Context, target config.Target) ([]mod
 				alerts[i].Contributors = meta.contributors
 			}
 		}
-		return alerts, nil
+		result := FetchResult{Alerts: alerts}
+		if buildSeverityParam(c.cfg.FetchMinSeverity) == "" {
+			result.CompleteRepos = []string{scope}
+		}
+		return result, nil
 	}
 
 	// リポジトリ指定なし → org API を試してダメなら全repoにフォールバック
@@ -427,23 +439,10 @@ func (c *ghClient) FetchAlerts(ctx context.Context, target config.Target) ([]mod
 	alerts, err := c.fetchOrgAlerts(ctx, target.Owner, target.Excludes)
 	if err != nil {
 		slog.Debug("org APIが失敗、ユーザーリポジトリにフォールバック", "owner", target.Owner, "error", err)
-		return c.fetchUserRepoAlerts(ctx, target.Owner, target.Excludes)
+		alerts, err = c.fetchUserRepoAlerts(ctx, target.Owner, target.Excludes)
 	}
-	return alerts, nil
-}
-
-// FetchAlertsResult adapts the legacy fetcher to the completeness-aware
-// contract. A successful unfiltered response is complete; failures return no
-// completeness claim and therefore cannot resolve stored records.
-func (c *ghClient) FetchAlertsResult(ctx context.Context, target config.Target) (FetchResult, error) {
-	alerts, err := c.FetchAlerts(ctx, target)
-	if err != nil {
-		return FetchResult{}, err
-	}
-	if target.Repo != "" {
-		return FetchResult{Alerts: alerts, CompleteRepos: []string{target.Owner + "/" + target.Repo}}, nil
-	}
-	return FetchResult{Alerts: alerts}, nil
+	// Owner-scoped reads cannot prove an exhaustive repository inventory.
+	return FetchResult{Alerts: alerts}, err
 }
 
 func (c *ghClient) fetchOrgAlerts(ctx context.Context, owner string, excludes []string) ([]model.Alert, error) {
