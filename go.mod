@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/slack-go/slack v0.36.0
-	github.com/yuin/goldmark/v2 v2.1.16
+	github.com/yuin/goldmark/v2 v2.1.17
 	golang.org/x/sys v0.51.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
