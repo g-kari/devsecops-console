@@ -34,6 +34,9 @@ var securityEnrichmentReleaseSchema string
 //go:embed migrations/007_dependabot_attempt_scope.sql
 var dependabotAttemptScopeSchema string
 
+//go:embed migrations/008_source_trend_lookup.sql
+var sourceTrendLookupSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -131,6 +134,9 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, dependabotAttemptScopeSchema); err != nil {
 		return fmt.Errorf("dependabot収集範囲 migration: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
+		return fmt.Errorf("検出元傾向索引 migration: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("security migration確定失敗: %w", err)
