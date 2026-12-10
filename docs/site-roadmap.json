@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-09T23:46:45Z",
+  "checkedAt": "2026-12-10T02:11:57.840Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-09T23:01:25Z",
-  "lastSubstantiveProgressLabel": "Dependabotの収集範囲・期間集計・リポジトリ名の表記差による誤解消を修正",
-  "lastCodeMergeAt": "2026-12-09T23:01:25Z",
-  "mainSha": "0b48f82be135a06b3d1e7adbb2d2aa73b02869a8",
+  "lastSubstantiveProgressAt": "2026-12-10T02:02:01Z",
+  "lastSubstantiveProgressLabel": "検出元別の集計で、対象外の履歴による誤打ち切りを修正",
+  "lastCodeMergeAt": "2026-12-10T02:02:01Z",
+  "mainSha": "69350827aa97adef2926e60e6de37d3964cb5d1e",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 と開発中の main は別。main に Dependabot の収集対象の記録、期間集計の誤打ち切り、リポジトリ名の大小文字違いによる誤解消の修正を統合。3件の追加修正は各headのCIが成功し独立レビュー待ち。実端末・実データ・次の正式配布は未確認。",
+  "currentFocus": "正式版 v0.6.1 と開発中の main は別。#187 は検出元別の集計が無関係な履歴で打ち切られる問題を修正。#179 は修正候補の合成検証で、実API・画面ではない。#188・#189、実データの確認、次の正式配布は別工程。",
   "openPullRequests": [
     {
       "number": 165,
@@ -44,22 +44,6 @@
       "draft": false
     },
     {
-      "number": 179,
-      "title": "test: 修正候補ボードの読み取り専用SQLite結合を検証",
-      "url": "https://github.com/g-kari/devsecops-console/pull/179",
-      "headSha": "9694819cc3c1c0e61c1b9bbd5c95eab2fa492dd3",
-      "state": "open",
-      "draft": false
-    },
-    {
-      "number": 187,
-      "title": "fix(store): 検出元別の傾向集計から対象外イベントを除く",
-      "url": "https://github.com/g-kari/devsecops-console/pull/187",
-      "headSha": "58df173f8eacfb68e71e794d1cf1e646dd4ca5fa",
-      "state": "open",
-      "draft": false
-    },
-    {
       "number": 188,
       "title": "feat(store): Dependabotの収集を設定の一致で分けて集計",
       "url": "https://github.com/g-kari/devsecops-console/pull/188",
@@ -77,10 +61,10 @@
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "main 0b48f82b の Check 6件・Trial 9件が成功。macOS Apple SiliconとWindowsの試験起動を含む。既存端末への配布・更新とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48426459633",
-    "checkedAt": "2026-12-09T23:46:45Z"
+    "status": "unknown",
+    "label": "#187の最終headはCheck 6件とTrialのLinuxビルド・Windows・Apple Siliconが成功。現在mainの実マージSHAのCIは未確認。前のmain #179 は15件成功",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48450974989",
+    "checkedAt": "2026-12-10T02:11:57.840Z"
   },
   "rows": [
     {
@@ -657,10 +641,10 @@
       "phase": "追加読取",
       "status": "partial",
       "owner": "風見一姫（読取設計・合成検証）",
-      "lastCheckedAt": "2026-12-09T01:42:59Z",
-      "lastProgressAt": "2026-12-09T01:42:59Z",
-      "activityAt": "2026-12-09T01:42:59Z",
-      "latestAchievement": "実際のSQL定義を使った合成SQLiteで12件成功。読取中の更新で結果が揺れないこと、部分収集をまとめないこと、同じ秒でも観測順を誤らないことを確認。",
+      "lastCheckedAt": "2026-12-10T02:11:57.840Z",
+      "lastProgressAt": "2026-12-10T00:57:25Z",
+      "activityAt": "2026-12-10T00:57:25Z",
+      "latestAchievement": "実際のSQL定義を使った合成SQLiteで12件成功。読取中の更新で結果が揺れないこと、部分収集をまとめないこと、同じ秒でも観測順を誤らないことを確認。 合成試験を #179 として統合し、マージ後の Check 6件・Trial 9件に成功。",
       "waitReason": "代理の権限範囲を使った合成試験。実アプリの権限・API・画面は未実装。既存の成功した部分収集は完了の証拠に昇格させない。",
       "nextAction": "アプリが検証した資産範囲・収集元と時点を受け取る読取APIを設計し、合成環境で認可を確認する。",
       "dependencies": [],
@@ -676,6 +660,18 @@
         {
           "label": "読取設計の統合と範囲",
           "url": "https://github.com/g-kari/devsecops-console/pull/178"
+        },
+        {
+          "label": "合成検証を統合した #179",
+          "url": "https://github.com/g-kari/devsecops-console/pull/179"
+        },
+        {
+          "label": "#179 統合後 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48444267101"
+        },
+        {
+          "label": "#179 統合後 Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48444267107"
         }
       ],
       "plannedStart": null,
@@ -988,12 +984,12 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "風見一姫（収集履歴・集計と回帰テスト）",
-      "lastCheckedAt": "2026-12-09T23:46:45Z",
-      "lastProgressAt": "2026-12-09T23:01:25Z",
-      "activityAt": "2026-12-09T23:01:25Z",
-      "latestAchievement": "#184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。",
-      "waitReason": "検出元別の集計 #187、設定別の集計 #188、収集を飛ばした対象の誤解消を防ぐ #189 は各headのCI成功・独立レビュー待ち。実データへの適用、既存の誤解消記録の補修、正式版への収録は未確認。",
-      "nextAction": "未マージ3件の独立レビューと最終headのCIを照合する。集計結果と収集範囲に矛盾がないか合成データで確認し、実運用への反映は別に確認する。",
+      "lastCheckedAt": "2026-12-10T02:11:57.840Z",
+      "lastProgressAt": "2026-12-10T02:02:01Z",
+      "activityAt": "2026-12-10T02:02:01Z",
+      "latestAchievement": "#184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。",
+      "waitReason": "設定別集計 #188、収集を飛ばした対象の誤解消防止 #189 は未マージ。実DBへの適用・本番動作、索引の移行時間、過去記録の補修、正式版収録は未確認。",
+      "nextAction": "未マージ2件の独立レビューと最終headのCIを照合。実データを変更する前に索引追加の移行負荷を別に確認する。",
       "dependencies": [
         "K269",
         "K276",
@@ -1035,6 +1031,14 @@
         {
           "label": "収集スキップ時の誤解消防止 #189",
           "url": "https://github.com/g-kari/devsecops-console/pull/189"
+        },
+        {
+          "label": "#187 最終 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48450975084"
+        },
+        {
+          "label": "#187 最終 Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48450974989"
         }
       ],
       "plannedStart": null,
@@ -1831,9 +1835,34 @@
           "url": "https://github.com/g-kari/devsecops-console/pull/190"
         }
       ]
+    },
+    {
+      "id": "PR187限定工程",
+      "title": "検出元別集計の誤打ち切りを修正",
+      "start": "2026-12-09T18:49:19Z",
+      "end": "2026-12-10T02:02:01Z",
+      "basis": "PR作成からマージまでの観測期間。連続作業時間・本番稼働・正式版収録ではない。",
+      "evidence": [
+        {
+          "label": "PR #187",
+          "url": "https://github.com/g-kari/devsecops-console/pull/187"
+        }
+      ]
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-10T02:02:01Z",
+      "type": "検出元別傾向の誤打ち切りを修正",
+      "text": "対象の検出元が報告した状態変更に絞り、解消・再発などを集計。索引の追加で保存済みの履歴は変更しない。合成試験・最終CI通過とmain統合を確認。実DBと配布は別。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/187"
+    },
+    {
+      "at": "2026-12-10T00:57:25Z",
+      "type": "修正候補の合成検証を統合",
+      "text": "読取専用の合成検証を統合。マージ後のCheck・Trial全ジョブ成功。実API・画面や実データの確認ではない。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/179"
+    },
     {
       "at": "2026-12-09T23:01:25Z",
       "type": "Dependabotの誤解消を防ぐ修正を統合",
@@ -2417,22 +2446,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43578154811/attempts/1"
     },
     {
-      "at": "2026-11-14T08:14:33Z",
-      "type": "検証",
-      "text": "PR #94統合後main b16cf8a9のTrialは初回全10job成功。6対象の同一SHA成果物を確認。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43573554658"
-    },
-    {
-      "at": "2026-11-14T08:03:48Z",
-      "type": "検証",
-      "text": "PR #94統合後main b16cf8a9のCheckは初回全6job成功。K305根因修正とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43573554666"
-    },
-    {
-      "at": "2026-12-09T23:01:25Z",
+      "at": "2026-12-10T02:02:01Z",
       "type": "履歴アーカイブ",
       "text": "上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/0b48f82be135a06b3d1e7adbb2d2aa73b02869a8/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/14a52464b7da47af8dc178ced62c33c2e2eb5116/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
