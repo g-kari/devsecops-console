@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-14T10:43:49Z",
+  "checkedAt": "2026-12-14T16:40:01Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-14T10:01:15Z",
-  "lastSubstantiveProgressLabel": "試験用実行ファイル8本を取り出し、Goの修正バージョンとハッシュを照合",
+  "lastSubstantiveProgressAt": "2026-12-14T15:55:03Z",
+  "lastSubstantiveProgressLabel": "設定対象に対応するDependabot取得履歴の照合をPR化し、Checkと試験ビルドが成功",
   "lastCodeMergeAt": "2026-12-14T06:10:27Z",
-  "mainSha": "2f497832193fc314ccb76a1c53438c7797c66a95",
+  "mainSha": "d7ba25b689e1c6db68af3f1af74b0280ae8726f4",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "試験用6対象とMac向け別パッケージ2種の実行ファイルを確認。8本すべてにGo 1.27.5とx/net 0.64.0が入っています。正式配布はv0.6.1のままで、この修正は未収録です。",
+  "currentFocus": "設定対象とDependabotの保存済み取得履歴を照合するPR #204のCIが成功。独立レビュー待ちで、main・管理画面・正式版には未反映です。配布中の正式版はv0.6.1のままです。",
   "openPullRequests": [
     {
       "number": 165,
       "title": "test(ci): Windows x64 の旧版から試験版への設定・DB引継ぎを検証",
       "url": "https://github.com/g-kari/devsecops-console/pull/165",
-      "headSha": "09d7ae3deddd67eca83d4cebe68f31c9affeb30b",
+      "headSha": "2281e999254ebc5489e9463efc8ffd33cb18f2c9",
       "state": "open",
       "draft": false
     },
@@ -50,13 +50,21 @@
       "headSha": "e79afc0acbd01189bc8ac3579820d4d7df214ebc",
       "state": "open",
       "draft": false
+    },
+    {
+      "number": 204,
+      "title": "Dependabotの設定対象と保存済みの取得履歴を照合する",
+      "url": "https://github.com/g-kari/devsecops-console/pull/204",
+      "headSha": "fa4464d6ddb42921fbdbd8419cd12defbc58d2e5",
+      "state": "open",
+      "draft": false
     }
   ],
   "ci": {
     "status": "success",
-    "label": "main 2f497832 のCheck全6件・Trial全9件が成功。Linux x64・Windows x64・Apple Siliconで起動検査。ダウンロードした試験用成果物については別途ビルド情報を照合しました。正式配布や利用者端末での動作確認ではありません。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49232916783",
-    "checkedAt": "2026-12-14T07:48:20Z"
+    "label": "main d7ba25b6 のCheck全6件・Trial全9件が成功。Linux x64・Windows x64・Apple Siliconの起動確認と試験用成果物の準備で、正式配布や利用者端末での動作確認ではありません。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49272700572",
+    "checkedAt": "2026-12-14T16:40:01Z"
   },
   "rows": [
     {
@@ -592,13 +600,13 @@
       "title": "設定対象・カバレッジ母数",
       "phase": "Phase 1",
       "status": "partial",
-      "owner": "統合済み（次工程は未完）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
-      "lastProgressAt": "2026-12-08T18:41:59Z",
-      "activityAt": "2026-12-08T18:41:59Z",
-      "latestAchievement": "Dependabotの設定対象と、保存済みの取得記録を分ける判定を統合。未来・不明の記録でカバー率を確定しない。 PR側のCheckとTrialは成功。",
-      "waitReason": "DB・画面と未接続。実際の記録に基づくカバー率は未確定。 当該マージ直後のCheckは取消。",
-      "nextAction": "既存の収集状態APIの確かな記録と接続し、設定対象に対する取得状況として表示する。",
+      "owner": "風見一姫（設定・取得履歴の照合）",
+      "lastCheckedAt": "2026-12-14T16:40:01Z",
+      "lastProgressAt": "2026-12-14T15:55:03Z",
+      "activityAt": "2026-12-14T15:55:03Z",
+      "latestAchievement": "内部処理で、設定の対象一覧と保存済みのDependabot取得履歴を照合する候補をPR #204に追加。履歴を読めない場合は0件ではなく未確認として扱います。PRの同一コミットでCheck 6件とLinux x64・Windows x64・Apple Silicon向けのTrial 3件に成功。配布準備工程はPRでは実行しません。",
+      "waitReason": "PR #204は独立レビュー待ちで未統合。実運用で使うAPI・管理画面には未接続。過去の取得記録だけでは現行設定のカバー率は確定しません。",
+      "nextAction": "PR #204の独立レビューと統合後、管理画面から利用する読み取りAPIの接続と表示を別工程で検証する。",
       "dependencies": [
         "K269"
       ],
@@ -622,6 +630,18 @@
         {
           "label": "PR head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48128159143"
+        },
+        {
+          "label": "設定と履歴の照合 PR #204",
+          "url": "https://github.com/g-kari/devsecops-console/pull/204"
+        },
+        {
+          "label": "PR #204 Check（6件成功）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49325196334"
+        },
+        {
+          "label": "PR #204 Trial（3件成功）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49325196241"
         }
       ],
       "plannedStart": null,
@@ -1886,6 +1906,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-14T15:55:03Z",
+      "type": "Dependabotの設定対象と取得履歴の照合を検証",
+      "text": "PR #204で保存済みの取得履歴を設定対象と照合。履歴の読取不可と取得記録なしを分離する。Check全6件・試験3件が成功。独立レビュー待ちで、統合・API／画面接続・正式配布は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/204"
+    },
+    {
       "at": "2026-12-14T10:01:15Z",
       "type": "Windows x64の引継ぎ試験を更新後のPRで再確認",
       "text": "PR #165の head 2281e999 で、v0.5.0から試験版へ手動差し替えした直後と再起動後に設定と合成データを保持。Linux梱包とApple Silicon試験も通過。独立レビュー待ちで、マージ・正式配布・ユーザー環境への適用は未実施。",
@@ -2474,16 +2500,10 @@
       "url": "https://github.com/g-kari/devsecops-console/pull/96"
     },
     {
-      "at": "2026-11-14T09:50:08Z",
-      "type": "再検証",
-      "text": "main 3a36efcbのTrialはIntel失敗jobのみ1回再試行しattempt 2成功。既存3jobの成功結果を再利用し、Intelと6 readyを通過。6成果物のsource commit/tree・build attempt 1 / verification attempt 2を照合。初回package timeoutの原因は未確定で、根因修正ではない。Linux/Windows arm64はcross-compileのみ。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43579685201/attempts/2"
-    },
-    {
-      "at": "2026-12-14T10:01:15Z",
+      "at": "2026-12-14T15:55:03Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/70a4de7c0fb4a46f549e618a56e3e491a4a2df68/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/d7ba25b689e1c6db68af3f1af74b0280ae8726f4/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
