@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-10T03:02:01.301Z",
+  "checkedAt": "2026-12-14T06:45:26Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-10T03:01:12Z",
-  "lastSubstantiveProgressLabel": "収集を飛ばした対象を解消済みとみなさない",
-  "lastCodeMergeAt": "2026-12-10T03:01:12Z",
-  "mainSha": "a3f8d8461d69a15849cbbd93607ba8a0efe47edc",
+  "lastSubstantiveProgressAt": "2026-12-14T06:26:05Z",
+  "lastSubstantiveProgressLabel": "Goのセキュリティ更新を統合し、開発版の検証と6対象の試験用成果物を確認",
+  "lastCodeMergeAt": "2026-12-14T06:10:27Z",
+  "mainSha": "cc2c648efaf6912272dc8072219dd9d2007473c9",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.1 と開発中の main は別。#189で、アーカイブ・除外・条件付き取得を無条件の全件取得と区別。#188の設定別集計、実データの確認、次の正式配布は別工程。",
+  "currentFocus": "Go 1.27.5とx/net 0.64.0を開発版へ統合。脆弱性検査を含むCheckと試験用ビルドが通過。正式配布はまだv0.6.1で、今回の更新は未収録。未統合の機能PR・実機受入れ・正式配布は別工程。",
   "openPullRequests": [
     {
       "number": 165,
@@ -53,10 +53,10 @@
     }
   ],
   "ci": {
-    "status": "unknown",
-    "label": "#189の最終headはCheckとLinux・Windows・Apple Siliconの試験が成功。現在mainのマージ後CIは照合時点で実行中。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/48461112789",
-    "checkedAt": "2026-12-10T03:02:01.301Z"
+    "status": "success",
+    "label": "main cc2c648e のCheck 6件・Trial 9件に成功。Trialは6種類の試験用成果物を作成。Linux x64・Windows x64・Apple Siliconで起動検査。その他はクロスビルドで、利用者端末や正式配布の検証ではない。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49224944353",
+    "checkedAt": "2026-12-14T06:45:26Z"
   },
   "rows": [
     {
@@ -1050,12 +1050,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "PR #165 担当（Windows x64 試験）",
-      "lastCheckedAt": "2026-12-08T21:43:47Z",
-      "lastProgressAt": "2026-12-08T18:15:00Z",
+      "lastCheckedAt": "2026-12-14T06:45:26Z",
+      "lastProgressAt": "2026-12-14T06:26:05Z",
       "activityAt": "2026-12-08T18:15:00Z",
-      "latestAchievement": "正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。 #165を最新mainと合わせたhead 09d7ae3d でも、Windows x64ランナーで設定と合成DBの引継ぎを再確認し、CheckとTrialが成功した。",
-      "waitReason": "#165は最新CI成功、独立レビュー待ちで未統合。利用者端末、自動更新、Windows ARM64でのこの引継ぎは未確認。",
-      "nextAction": "#165の独立レビューと統合条件を確認。実端末更新や運用復旧の確認とは分ける。",
+      "latestAchievement": "Go 1.27.5・x/net 0.64.0の修正を #199 で統合。mainの脆弱性検査・Check全6件・Trial全9件が成功し、OS・CPU別の試験用6件を確認。Linux x64の隔離環境で、旧正式版から候補への差し替え後も模擬データと設定を保持。正式配布はv0.6.1のまま。 これまでの検証: 正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。 #165を最新mainと合わせたhead 09d7ae3d でも、Windows x64ランナーで設定と合成DBの引継ぎを再確認し、CheckとTrialが成功した。",
+      "waitReason": "Go更新を含む正式版は未配布。#165のWindows x64引継ぎは未統合。利用者端末、Windows Sandboxでの初回設定、Windows ARM64での引継ぎは未確認。",
+      "nextAction": "正式配布とは分けて、#165の独立レビューと統合条件、専用Windows環境での初回起動を確認する。試験用成果物を正式配布として案内しない。",
       "dependencies": [],
       "evidence": [
         {
@@ -1169,6 +1169,14 @@
         {
           "label": "最新のWindows x64引継ぎ試験",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48146210025/job/147765652207"
+        },
+        {
+          "label": "#199統合後 Check 6/6（脆弱性検査を含む）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49224944353"
+        },
+        {
+          "label": "#199統合後 Trial 9/9（試験用6対象）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49224944393"
         }
       ],
       "plannedStart": null,
@@ -1861,9 +1869,28 @@
           "url": "https://github.com/g-kari/devsecops-console/pull/189"
         }
       ]
+    },
+    {
+      "id": "go-security-199",
+      "title": "Goとx/netのセキュリティ更新",
+      "start": "2026-12-14T05:47:54Z",
+      "end": "2026-12-14T06:10:27Z",
+      "basis": "PR作成からマージまでの観測期間。連続作業時間や正式配布日ではない。",
+      "evidence": [
+        {
+          "label": "PR #199",
+          "url": "https://github.com/g-kari/devsecops-console/pull/199"
+        }
+      ]
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-14T06:26:05Z",
+      "type": "Goのセキュリティ更新を開発版へ統合",
+      "text": "Go 1.27.5、x/net 0.64.0。PR #199をmainへ統合し、マージ後のCheck全6件・Trial全9件が通過。Windows・macOS・Linux向け6対象は試験用で、正式版v0.6.1の配布物は未変更。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/199"
+    },
     {
       "at": "2026-12-10T03:01:12Z",
       "type": "収集スキップ時の誤解消防止を統合",
@@ -2453,16 +2480,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43579685210"
     },
     {
-      "at": "2026-11-14T09:15:21Z",
-      "type": "offline検証統合",
-      "text": "PR #95のoffline ID token verifierを通常マージ。SessionSnapshot変換API・実ログイン/runtimeは未実装で、K275は部分完了。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/95"
-    },
-    {
-      "at": "2026-12-10T03:01:12Z",
+      "at": "2026-12-14T06:26:05Z",
       "type": "履歴アーカイブ",
-      "text": "上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/b6067e1399be9f5a195de20e5c063d58dc205031/docs/site-roadmap.json"
+      "text": "表示上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/cc2c648efaf6912272dc8072219dd9d2007473c9/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
