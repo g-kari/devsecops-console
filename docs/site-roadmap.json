@@ -1127,11 +1127,7 @@
           "url": "https://github.com/g-kari/devsecops-console/tree/v0.5.0"
         },
         {
-          "label": "使用したLinux x64の正式配布 v0.5.0",
-          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
-        },
-        {
-          "label": "Windows x64正式配布（ハッシュ照合済み）",
+          "label": "引継ぎ検証に使ったLinux・Windows x64の正式版 v0.5.0（Windowsはハッシュ照合済み）",
           "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.5.0"
         },
         {
