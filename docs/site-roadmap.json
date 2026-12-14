@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-14T16:40:01Z",
+  "checkedAt": "2026-12-14T19:40:52Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-14T15:55:03Z",
-  "lastSubstantiveProgressLabel": "設定対象に対応するDependabot取得履歴の照合をPR化し、Checkと試験ビルドが成功",
+  "lastSubstantiveProgressAt": "2026-12-14T18:59:41Z",
+  "lastSubstantiveProgressLabel": "最新 main に同期した Dependabot 取得履歴の PR #204 で Check 6件・Trial 3件が成功",
   "lastCodeMergeAt": "2026-12-14T06:10:27Z",
-  "mainSha": "d7ba25b689e1c6db68af3f1af74b0280ae8726f4",
+  "mainSha": "00827901ae2eac1a363f4897a24550ac7a5d4e86",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "設定対象とDependabotの保存済み取得履歴を照合するPR #204のCIが成功。独立レビュー待ちで、main・管理画面・正式版には未反映です。配布中の正式版はv0.6.1のままです。",
+  "currentFocus": "Dependabotの設定対象と保存済みの取得履歴を照合するPR #204は、最新mainへの同期後もCheck 6件とTrial 3件が成功。独立レビュー待ちで未統合、管理画面や正式配布には未反映です。正式配布版はv0.6.1のままです。",
   "openPullRequests": [
     {
       "number": 165,
@@ -55,16 +55,16 @@
       "number": 204,
       "title": "Dependabotの設定対象と保存済みの取得履歴を照合する",
       "url": "https://github.com/g-kari/devsecops-console/pull/204",
-      "headSha": "fa4464d6ddb42921fbdbd8419cd12defbc58d2e5",
+      "headSha": "c91391b23d8073b7bb5666fb0c69cb7e9f0af929",
       "state": "open",
       "draft": false
     }
   ],
   "ci": {
     "status": "success",
-    "label": "main d7ba25b6 のCheck全6件・Trial全9件が成功。Linux x64・Windows x64・Apple Siliconの起動確認と試験用成果物の準備で、正式配布や利用者端末での動作確認ではありません。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49272700572",
-    "checkedAt": "2026-12-14T16:40:01Z"
+    "label": "main 00827901 のCheck 6件・Trial 9件が成功。試験用成果物の確認であり、正式配布や利用者端末での動作確認ではありません。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49342141414",
+    "checkedAt": "2026-12-14T19:40:52Z"
   },
   "rows": [
     {
@@ -601,12 +601,12 @@
       "phase": "Phase 1",
       "status": "partial",
       "owner": "風見一姫（設定・取得履歴の照合）",
-      "lastCheckedAt": "2026-12-14T16:40:01Z",
-      "lastProgressAt": "2026-12-14T15:55:03Z",
-      "activityAt": "2026-12-14T15:55:03Z",
-      "latestAchievement": "内部処理で、設定の対象一覧と保存済みのDependabot取得履歴を照合する候補をPR #204に追加。履歴を読めない場合は0件ではなく未確認として扱います。PRの同一コミットでCheck 6件とLinux x64・Windows x64・Apple Silicon向けのTrial 3件に成功。配布準備工程はPRでは実行しません。",
-      "waitReason": "PR #204は独立レビュー待ちで未統合。実運用で使うAPI・管理画面には未接続。過去の取得記録だけでは現行設定のカバー率は確定しません。",
-      "nextAction": "PR #204の独立レビューと統合後、管理画面から利用する読み取りAPIの接続と表示を別工程で検証する。",
+      "lastCheckedAt": "2026-12-14T19:40:52Z",
+      "lastProgressAt": "2026-12-14T18:59:41Z",
+      "activityAt": "2026-12-14T18:59:41Z",
+      "latestAchievement": "設定したリポジトリと保存済みのDependabot取得履歴を照合し、履歴が読めない場合は0件でなく未確認にする変更です。最新mainに同期した同じコミットでCheck 6件とLinux x64・Windows x64・Apple Silicon向けのTrial 3件に成功。PRでは配布準備を実行しません。",
+      "waitReason": "PR #204は同期後のチェックを通過しましたが、独立レビュー待ちで未統合です。実運用のAPI・管理画面には未接続で、過去の取得記録から現行設定のカバー率は確定できません。",
+      "nextAction": "同期後のPR #204を独立レビューし、統合後に読み取りAPIと管理画面への接続を別々に検証する。",
       "dependencies": [
         "K269"
       ],
@@ -642,6 +642,14 @@
         {
           "label": "PR #204 Trial（3件成功）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/49325196241"
+        },
+        {
+          "label": "最新mainへ同期後のCheck（6件成功）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49364014490"
+        },
+        {
+          "label": "最新mainへ同期後のTrial（3件成功）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49364014746"
         }
       ],
       "plannedStart": null,
@@ -1906,6 +1914,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-14T18:59:41Z",
+      "type": "最新mainへの同期後にDependabotの変更を再検証",
+      "text": "PR #204のhead c91391b2でCheck 6件とTrial 3件が成功。独立レビュー・統合・API／管理画面への接続・正式配布は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/49364014746"
+    },
+    {
       "at": "2026-12-14T15:55:03Z",
       "type": "Dependabotの設定対象と取得履歴の照合を検証",
       "text": "PR #204で保存済みの取得履歴を設定対象と照合。履歴の読取不可と取得記録なしを分離する。Check全6件・試験3件が成功。独立レビュー待ちで、統合・API／画面接続・正式配布は未実施。",
@@ -2494,16 +2508,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43586822018/attempts/1"
     },
     {
-      "at": "2026-11-14T10:46:00Z",
-      "type": "資料統合",
-      "text": "PR #96で10:15:38観測snapshot/09:50:08成果時刻の公開JSONをmain d93601b9へ統合。正本・raw・候補全文一致、既存公開Siteの33工程取得・検索/filter/reset・手動更新を確認済み。観測時刻・実成果時刻・配信commitを分け、Site本体は再配備していない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/96"
-    },
-    {
-      "at": "2026-12-14T15:55:03Z",
+      "at": "2026-12-14T18:59:41Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/d7ba25b689e1c6db68af3f1af74b0280ae8726f4/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/00827901ae2eac1a363f4897a24550ac7a5d4e86/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
