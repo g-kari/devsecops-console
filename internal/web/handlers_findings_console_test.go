@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -165,10 +166,21 @@ func TestNativeConsoleActionContextDoesNotInferRealImpact(t *testing.T) {
 	if err != nil || detail.Finding.FixedVersion == "" {
 		t.Fatalf("synthetic fixed finding required: %+v, %v", detail, err)
 	}
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	runID := "00000000-0000-8000-8000-000000000097"
+	secret, err := adapter.ParseSecretScanningJSON(strings.NewReader(`[{"number":7,"state":"open","secret_type":"synthetic_example","secret":null}]`), adapter.SecretScanningOptions{Repository: "example/no-cve", RunID: runID, ObservedAt: at})
+	if err != nil || len(secret) != 1 {
+		t.Fatalf("synthetic secret metadata required: %v", err)
+	}
+	run := model.IngestRun{ID: runID, Connector: "github_secret_scanning", Scope: "example/no-cve", StartedAt: at, FinishedAt: &at, Result: "success", Coverage: "partial", Cursor: "sha256:" + strings.Repeat("a", 64)}
+	if _, err := db.ImportSecurityFindings(context.Background(), run, secret); err != nil {
+		t.Fatal(err)
+	}
 	before := nativeSnapshot(t, db)
 	for _, tc := range []struct{ id, want, omit string }{
 		{missing, "この記録に修正版の情報はありません", "検出元が示す修正版"},
 		{fixed, "検出元が示す修正版 <strong>" + html.EscapeString(detail.Finding.FixedVersion), "この記録に修正版の情報はありません"},
+		{secret[0].Finding.ID, "何を、どの範囲で、いつ確認したか", "修正版"},
 	} {
 		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+tc.id, http.StatusOK)
 		index := strings.Index(body, `<section class="card" aria-labelledby="finding-action-heading">`)

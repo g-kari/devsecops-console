@@ -4,10 +4,14 @@
 <p class="finding-notice">この画面は読み取り専用です。同じ CVE の Finding も検出元ごとの記録を保持し、承認状態には変換しません。</p>
 <section class="card" aria-labelledby="finding-action-heading">
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
+  {{if and (eq .Detail.Finding.Category "vulnerability") .Detail.Finding.PackageName}}
   {{if .Detail.Finding.FixedVersion}}
   <p>実際に配備されている版を確認し、検出元が示す修正版 <strong>{{.Detail.Finding.FixedVersion}}</strong> と照合してください。</p>
   {{else}}
   <p>この記録に修正版の情報はありません。対象資産の版や設定を確認し、下の証拠と照合してください。</p>
+  {{end}}
+  {{else}}
+  <p>検出元の記録で、何を、どの範囲で、いつ確認したかを見てください。</p>
   {{end}}
   <dl class="finding-facts">
     <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
