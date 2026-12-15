@@ -157,6 +157,39 @@ func TestNativeConsoleDetailShowsIndependentEvidenceAndRelatedLinks(t *testing.T
 	}
 }
 
+func TestNativeConsoleActionContextDoesNotInferRealImpact(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	missing := seedConsoleDependabot(t, db, "no-confirmed-fix", 41, "CVE-2099-0041")
+	fixed, _ := seedConsoleTrivy(t, db)
+	detail, err := db.GetFindingDetail(context.Background(), fixed)
+	if err != nil || detail.Finding.FixedVersion == "" {
+		t.Fatalf("synthetic fixed finding required: %+v, %v", detail, err)
+	}
+	before := nativeSnapshot(t, db)
+	for _, tc := range []struct{ id, want, omit string }{
+		{missing, "この記録に修正版の情報はありません", "検出元が示す修正版"},
+		{fixed, "検出元が示す修正版 <strong>" + html.EscapeString(detail.Finding.FixedVersion), "この記録に修正版の情報はありません"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+tc.id, http.StatusOK)
+		index := strings.Index(body, `<section class="card" aria-labelledby="finding-action-heading">`)
+		if index < 0 {
+			t.Fatal("missing action section")
+		}
+		section, _, _ := strings.Cut(body[index:], "</section>")
+		for _, label := range []string{tc.want, "この資産で次に確認すること", "実環境への影響とは別", "実際の配備・公開範囲</dt><dd>未確認", "到達性・監査結果</dt><dd>未確認", "AI翻訳・要約</dt><dd>未提供", `href="#observations-heading"`} {
+			if !strings.Contains(section, label) {
+				t.Errorf("action section missing %q", label)
+			}
+		}
+		if strings.Contains(section, tc.omit) {
+			t.Errorf("action section included opposite state %q", tc.omit)
+		}
+	}
+	if nativeSnapshot(t, db) != before {
+		t.Fatal("action context changed stored evidence or state")
+	}
+}
+
 func TestNativeConsoleEnrichmentKeepsZeroUnknownAndSeparateFreshness(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedAPIFinding(t, db, "signals", 1, model.SeverityHigh, "open")
