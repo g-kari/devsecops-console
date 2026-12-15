@@ -8,6 +8,12 @@ GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価
 
 共通セキュリティ基盤は [Phase 0](docs/security-phase0.md)、Trivy JSONのoffline取込と読み取り専用Findings APIは [Phase 1の最初の実装](docs/security-phase1.md) を参照してください。GitHub Code Scanning JSONのoffline取込は [Phase 1の次の実装](docs/security-code-scanning.md) を参照してください。Secret Scanningの秘密値を含まないoffline metadata取込は [Phase 1の第三の実装](docs/security-secret-scanning.md) を参照してください。EPSS/KEVのoffline証拠付加は [Phase 1の第四の実装](docs/security-enrichment.md) を参照してください。出典ID・native ID検索・同一CVEの関連Finding APIは [Phase 1の第五の実装](docs/security-correlation.md) を参照してください。既存Dependabotの承認・評価・通知フローは維持します。
 
+## 開発ロードマップ
+
+[追加要件と現在の対応範囲](docs/devsecops-roadmap.md#追加依頼と現行の到達点) · [進捗・待ち理由・検証記録](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/)
+
+次の Findings 画面は検出ツールの比較ではなく、**資産ごとに何をなぜ対応するか**を先に表示する方針です。既存機能、試作、今後の対応は上のロードマップで分けています。
+
 ## Macでセットアップ・常駐運用（ビルド済み配布）
 
  `notification_interval: 1h` を既定とし、Slack/Discordを1時間単位でまとめます。既存設定に項目がなくてもこの既定値を使います。更新して本体を再起動すると有効になります。
@@ -595,7 +601,7 @@ Slack アプリに以下の設定が必要:
 | `data_path` | `store.db` | SQLiteデータベースファイルパス |
 | `web.port` | `8999` | WebUIポート |
 | `evaluator.auto_eval` | `false` | ポーリング毎に自動AI評価するか |
-| `evaluator.provider` | `claude` | AI評価エンジン（`claude` / `codex`） |
+| `evaluator.provider` | `claude` | AI評価エンジン（`claude` / `codex` / `hermes`。Hermesは[ローカルの互換プロキシ](docs/hermes-proxy-evaluator.md)） |
 | `evaluator.claude_model` | 空欄 | Claude評価で指定するモデルID。空欄ならCLIの既定値 |
 | `evaluator.codex_model` | 空欄 | Codex評価で指定するモデルID。空欄ならCLIの既定値 |
 | `evaluator.min_severity` | `high` | AI評価する最低重要度（`low`/`medium`/`high`/`critical`） |

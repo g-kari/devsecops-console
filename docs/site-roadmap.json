@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-15T09:41:56Z",
+  "checkedAt": "2026-12-15T18:46:38Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-15T09:04:12Z",
-  "lastSubstantiveProgressLabel": "Dependabot設定対象と取得履歴の照合を統合。mainのCheck 6件・Trial 9件が成功",
-  "lastCodeMergeAt": "2026-12-15T08:48:57Z",
-  "mainSha": "bef15379828aa83c5b0c405939e8bcc6649fc937",
+  "lastSubstantiveProgressAt": "2026-12-15T18:40:03Z",
+  "lastSubstantiveProgressLabel": "Dependabotの収集記録を設定一致・別設定・設定情報なしに分ける内部集計を統合",
+  "lastCodeMergeAt": "2026-12-15T18:40:03Z",
+  "mainSha": "e44742da8f7c7fbf417440bac02226e6d963f8ad",
   "repository": "https://github.com/g-kari/devsecops-console",
-  "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "PR #204で、Dependabotの設定対象と保存済みの取得履歴を照合する内部処理を統合しました。統合後のCheck 6件・Trial 9件は成功。API・管理画面への接続はこれからで、正式配布版はv0.6.1のままです。",
+  "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
+  "currentFocus": "次は「どの資産に、なぜ今、何をするか」が分かる画面。CVEの深刻度・実際の構成と到達性・検証証拠を分け、AI翻訳と要約は原文への補助にする。Findingsの対応判断画面は試作段階。正式配布は v0.6.1 のまま。",
   "openPullRequests": [
     {
       "number": 165,
@@ -44,19 +44,19 @@
       "draft": false
     },
     {
-      "number": 188,
-      "title": "feat(store): Dependabotの収集を設定の一致で分けて集計",
-      "url": "https://github.com/g-kari/devsecops-console/pull/188",
-      "headSha": "e79afc0acbd01189bc8ac3579820d4d7df214ebc",
+      "number": 208,
+      "title": "feat(web): Finding詳細で対応の根拠と未確認を分ける",
+      "url": "https://github.com/g-kari/devsecops-console/pull/208",
+      "headSha": "20fb995213ef9e6d7d1e5938ed04796fa15b268c",
       "state": "open",
       "draft": false
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "main bef15379 のCheck 6件・Trial 9件が成功。Linux x64・Windows x64・Apple Siliconの試験起動と試験用成果物の準備を含み、正式配布や利用者端末での動作確認ではありません。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49501123544",
-    "checkedAt": "2026-12-15T09:41:56Z"
+    "status": "pending",
+    "label": "main e44742da：Check 成功、Trial 実行中。正式配布や利用者端末での動作確認ではありません。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49617680578",
+    "checkedAt": "2026-12-15T18:46:38Z"
   },
   "rows": [
     {
@@ -558,17 +558,41 @@
       "plannedEnd": null
     },
     {
+      "id": "K400",
+      "title": "資産ごとの対応判断画面",
+      "phase": "画面",
+      "status": "partial",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "複数の観測を資産と対応で整理する操作試作。既存画面への組み込みはなし。",
+      "waitReason": "優先度・期限は試作データ。実際の対応判断、将来の入力種別、画面統合は未検証。",
+      "nextAction": "既存の根拠だけで読める版から進め、翻訳・要約、構成、監査証拠を追って追加する。",
+      "dependencies": [
+        "K274"
+      ],
+      "evidence": [
+        {
+          "label": "追加依頼・現行の到達点",
+          "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md#追加依頼と現行の到達点"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
       "id": "K274",
       "title": "根拠付き優先度UI",
       "phase": "Phase 1",
       "status": "planned",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
       "lastProgressAt": null,
       "activityAt": null,
       "latestAchievement": "参考試算APIとJSON導線は存在。人向け根拠表示は未完。",
-      "waitReason": "未着手。",
-      "nextAction": "as_of、不足情報、根拠、明示bindingを表示する最小UIを定義。",
+      "waitReason": "既存の参考試算は運用の確定判断ではない。資産の構成・露出・到達性の証拠や、情報の鮮度・検査範囲が不足する場合は未確認。",
+      "nextAction": "点数だけで並べず、推奨する対応・理由・有効な根拠・不足情報を表示。非CVEの構成不備や監査指摘も同じ対応面で扱う。",
       "dependencies": [],
       "evidence": [
         {
@@ -723,16 +747,16 @@
     },
     {
       "id": "K299",
-      "title": "Dependabot・Trivy比較",
+      "title": "同一CVEの影響対象と出典の確認",
       "phase": "追加読取",
-      "status": "planned",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
       "lastProgressAt": null,
       "activityAt": null,
-      "latestAchievement": "same-CVE関連APIは存在。比較機能の実装完了証拠なし。",
-      "waitReason": "対象identity・比較不能の表示契約が未確定。",
-      "nextAction": "厳密比較・参考関連・比較不能を分ける最小契約を確定。",
+      "latestAchievement": "同一CVEの関連表示に加え、#124でDependabot・Trivyの観測を結び付ける基礎を統合。",
+      "waitReason": "検出ツール同士を比較する専用UIは作らない。観測の差は資産・パッケージ・版・対象範囲が確認できる場合だけ説明する。",
+      "nextAction": "検出元の差や比較不能の理由は詳細の証拠として表示し、対応・解消の状態は別に維持。",
       "dependencies": [],
       "evidence": [
         {
@@ -742,6 +766,10 @@
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
+        },
+        {
+          "label": "比較の基礎 PR #124",
+          "url": "https://github.com/g-kari/devsecops-console/pull/124"
         }
       ],
       "plannedStart": null,
@@ -1004,12 +1032,12 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "風見一姫（収集履歴・集計と回帰テスト）",
-      "lastCheckedAt": "2026-12-10T03:02:01.301Z",
-      "lastProgressAt": "2026-12-10T03:01:12Z",
+      "lastCheckedAt": "2026-12-15T18:46:38Z",
+      "lastProgressAt": "2026-12-15T18:40:03Z",
       "activityAt": "2026-12-10T03:01:12Z",
-      "latestAchievement": "#184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。 #189を統合。取得を飛ばした対象や重要度で絞った結果を、条件なしで全件取得できた0件と区別し、残っている検出を誤って解消にしない。合成SQLiteとPRの最終CIで確認。",
-      "waitReason": "設定別集計 #188 は未マージ。実DBへの適用・本番動作、索引の移行時間、過去記録の補修、正式版収録は未確認。",
-      "nextAction": "設定別集計 #188 の独立レビューと最終CIを照合。実データを変更する前に索引追加の移行負荷を別に確認する。",
+      "latestAchievement": "PR #188で、確認済みの設定期間に絞り、Dependabotの収集記録を同設定・別設定・設定情報なしに区別する内部集計を統合。実際の収集が途切れなかったことを証明する変更ではありません。 #184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。 #189を統合。取得を飛ばした対象や重要度で絞った結果を、条件なしで全件取得できた0件と区別し、残っている検出を誤って解消にしない。合成SQLiteとPRの最終CIで確認。",
+      "waitReason": "実DBへの適用・本番動作、索引の移行時間、過去記録の補修、正式版収録は未確認。",
+      "nextAction": "実際の設定履歴を別に検証し、権限制御された読み取り経路から確認できるようにする。収集の空白・設定不明を埋めない。",
       "dependencies": [
         "K269",
         "K276",
@@ -1067,6 +1095,18 @@
         {
           "label": "#189 最終 Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48459108236"
+        },
+        {
+          "label": "設定別の内部集計 PR #188",
+          "url": "https://github.com/g-kari/devsecops-console/pull/188"
+        },
+        {
+          "label": "統合コミット",
+          "url": "https://github.com/g-kari/devsecops-console/commit/e44742da8f7c7fbf417440bac02226e6d963f8ad"
+        },
+        {
+          "label": "統合後 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49617680574"
         }
       ],
       "plannedStart": null,
@@ -1205,6 +1245,32 @@
         {
           "label": "Windows x64・手動差し替えと再起動の結果",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/49257088951/job/151547996139"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
+      "id": "K390",
+      "title": "Windows初回設定・タスクトレイ",
+      "phase": "運用",
+      "status": "blocked",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "初回設定から常駐・管理画面までの受入条件を整理。旧版からの引き継ぎ試験は別工程。",
+      "waitReason": "承認済みの専用Windows Sandboxを確保できていない。一連の操作と実機受入は未確認。",
+      "nextAction": "隔離した専用環境でダブルクリック、取消、設定保存、単一起動、トレイから管理画面、終了・再起動を確認。",
+      "dependencies": [],
+      "evidence": [
+        {
+          "label": "追加依頼・現行の到達点",
+          "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md#追加依頼と現行の到達点"
+        },
+        {
+          "label": "別工程：Windows引き継ぎ試験 #165",
+          "url": "https://github.com/g-kari/devsecops-console/pull/165"
         }
       ],
       "plannedStart": null,
@@ -1396,17 +1462,21 @@
       "phase": "将来計画 / K310",
       "status": "waiting",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T21:39:34Z",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
       "lastProgressAt": "2026-11-13T20:55:04Z",
       "activityAt": null,
       "latestAchievement": "OWASPを監査基準、Cloudflareを監査手順とする初期設計とA–E計画をIssue #91に登録。Phase A全体は未完。",
       "waitReason": "今回は設計整理のみ。既存の開発優先順位は変更せず、実装・監査実行・CI変更・配備は行わない。",
-      "nextAction": "基準版・ライセンス・隔離能力・予算・Finding identity・状態変換・証拠保持の残契約をレビュー。",
+      "nextAction": "OWASP全体の計画とは分けて、Xpsdの到達性トリアージを連携候補として評価する。対象コミット・範囲・根拠が付く結果の取込契約を、合成データから確認する。",
       "dependencies": [],
       "evidence": [
         {
           "label": "設計Issue #91 / K310",
           "url": "https://github.com/g-kari/devsecops-console/issues/91"
+        },
+        {
+          "label": "OWASP Xpsd（候補・未統合）",
+          "url": "https://github.com/OWASP/Xpsd"
         }
       ],
       "plannedStart": null,
@@ -1492,12 +1562,12 @@
       "phase": "将来計画 / K310",
       "status": "waiting",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T21:39:34Z",
+      "lastCheckedAt": "2026-12-15T18:10:47Z",
       "lastProgressAt": null,
       "activityAt": null,
       "latestAchievement": "計画のみ。OWASP/ASVS分類、監査履歴・差分、検証状態・証跡を表示する将来工程。",
       "waitReason": "Phase C/Dと既存UI・Web認可・scope契約に依存。Dashboardは未実装。",
-      "nextAction": "未実施・失敗・partial・unknownと正常ゼロ件を分け、既存Findings/Overviewへ接続する計画。",
+      "nextAction": "OWASP系の確認結果を別ダッシュボードだけに閉じ込めず、資産・Findingの詳細から証拠へ戻れるようにする。未実施・対象外・失敗・未確認・範囲内の正常ゼロ件を区別する。",
       "dependencies": [
         "K310-C",
         "K310-D",
@@ -1913,6 +1983,12 @@
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-15T18:40:03Z",
+      "type": "Dependabotの設定別集計を統合",
+      "text": "PR #188で同設定・別設定・設定情報なしの記録を区別。管理画面・APIへの接続、正式配布は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/188"
+    },
     {
       "at": "2026-12-15T09:04:12Z",
       "type": "Dependabot取得履歴の照合を統合・検証",
@@ -2502,16 +2578,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43592972728/attempts/1"
     },
     {
-      "at": "2026-11-14T11:04:40Z",
-      "type": "再検証",
-      "text": "PR #96統合後main d93601b9のCheckは初回CJK font guard失敗の証拠を保持し、同一SHAの失敗jobのみ1回再試行してattempt 2で全6job成功。初回はブラウザー受入が未実行で、PNG欠落は二次的な結果。再試行成功だけをfont原因修正とは扱わない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43586822023/attempts/2"
-    },
-    {
-      "at": "2026-12-15T09:04:12Z",
+      "at": "2026-12-15T18:40:03Z",
       "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/bef15379828aa83c5b0c405939e8bcc6649fc937/docs/site-roadmap.json"
+      "text": "表示上限で外した履歴と従来の保存版は、この更新前の固定版から確認できます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/a060a063a7e928874bf6e72e8f4313c46a3d5417/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
