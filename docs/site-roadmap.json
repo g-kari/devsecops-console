@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-15T18:10:47Z",
+  "checkedAt": "2026-12-15T18:46:38Z",
   "publishedSnapshotAt": "2026-12-09T01:42:59Z",
-  "lastSubstantiveProgressAt": "2026-12-15T09:04:12Z",
-  "lastSubstantiveProgressLabel": "Dependabot設定対象と取得履歴の照合を統合。mainのCheck 6件・Trial 9件が成功",
-  "lastCodeMergeAt": "2026-12-15T08:48:57Z",
-  "mainSha": "a060a063a7e928874bf6e72e8f4313c46a3d5417",
+  "lastSubstantiveProgressAt": "2026-12-15T18:40:03Z",
+  "lastSubstantiveProgressLabel": "Dependabotの収集記録を設定一致・別設定・設定情報なしに分ける内部集計を統合",
+  "lastCodeMergeAt": "2026-12-15T18:40:03Z",
+  "mainSha": "e44742da8f7c7fbf417440bac02226e6d963f8ad",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全33工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
   "currentFocus": "次は「どの資産に、なぜ今、何をするか」が分かる画面。CVEの深刻度・実際の構成と到達性・検証証拠を分け、AI翻訳と要約は原文への補助にする。Findingsの対応判断画面は試作段階。正式配布は v0.6.1 のまま。",
@@ -44,19 +44,19 @@
       "draft": false
     },
     {
-      "number": 188,
-      "title": "feat(store): Dependabotの収集を設定の一致で分けて集計",
-      "url": "https://github.com/g-kari/devsecops-console/pull/188",
-      "headSha": "e79afc0acbd01189bc8ac3579820d4d7df214ebc",
+      "number": 208,
+      "title": "feat(web): Finding詳細で対応の根拠と未確認を分ける",
+      "url": "https://github.com/g-kari/devsecops-console/pull/208",
+      "headSha": "20fb995213ef9e6d7d1e5938ed04796fa15b268c",
       "state": "open",
       "draft": false
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "main a060a063 の Check と Trial artifacts は成功。試験起動・試験用梱包であり、正式配布や利用者端末での動作確認ではありません。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49513961131",
-    "checkedAt": "2026-12-15T18:10:47Z"
+    "status": "pending",
+    "label": "main e44742da：Check 成功、Trial 実行中。正式配布や利用者端末での動作確認ではありません。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49617680578",
+    "checkedAt": "2026-12-15T18:46:38Z"
   },
   "rows": [
     {
@@ -1032,12 +1032,12 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "風見一姫（収集履歴・集計と回帰テスト）",
-      "lastCheckedAt": "2026-12-10T03:02:01.301Z",
-      "lastProgressAt": "2026-12-10T03:01:12Z",
+      "lastCheckedAt": "2026-12-15T18:46:38Z",
+      "lastProgressAt": "2026-12-15T18:40:03Z",
       "activityAt": "2026-12-10T03:01:12Z",
-      "latestAchievement": "#184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。 #189を統合。取得を飛ばした対象や重要度で絞った結果を、条件なしで全件取得できた0件と区別し、残っている検出を誤って解消にしない。合成SQLiteとPRの最終CIで確認。",
+      "latestAchievement": "PR #188で、確認済みの設定期間に絞り、Dependabotの収集記録を同設定・別設定・設定情報なしに区別する内部集計を統合。実際の収集が途切れなかったことを証明する変更ではありません。 #184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。 #189を統合。取得を飛ばした対象や重要度で絞った結果を、条件なしで全件取得できた0件と区別し、残っている検出を誤って解消にしない。合成SQLiteとPRの最終CIで確認。",
       "waitReason": "設定別集計 #188 は未マージ。実DBへの適用・本番動作、索引の移行時間、過去記録の補修、正式版収録は未確認。",
-      "nextAction": "設定別集計 #188 の独立レビューと最終CIを照合。実データを変更する前に索引追加の移行負荷を別に確認する。",
+      "nextAction": "実際の設定履歴を別に検証し、権限制御された読み取り経路から確認できるようにする。収集の空白・設定不明を埋めない。",
       "dependencies": [
         "K269",
         "K276",
@@ -1095,6 +1095,18 @@
         {
           "label": "#189 最終 Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48459108236"
+        },
+        {
+          "label": "設定別の内部集計 PR #188",
+          "url": "https://github.com/g-kari/devsecops-console/pull/188"
+        },
+        {
+          "label": "統合コミット",
+          "url": "https://github.com/g-kari/devsecops-console/commit/e44742da8f7c7fbf417440bac02226e6d963f8ad"
+        },
+        {
+          "label": "統合後 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49617680574"
         }
       ],
       "plannedStart": null,
@@ -1972,6 +1984,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-15T18:40:03Z",
+      "type": "Dependabotの設定別集計を統合",
+      "text": "PR #188で同設定・別設定・設定情報なしの記録を区別。管理画面・APIへの接続、正式配布は未実施。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/188"
+    },
+    {
       "at": "2026-12-15T09:04:12Z",
       "type": "Dependabot取得履歴の照合を統合・検証",
       "text": "PR #204をmain bef15379に統合し、同じコミットでCheck 6件・Trial 9件が成功。内部処理のみ。API・画面接続と正式配布は未実施。",
@@ -2560,16 +2578,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43592972728/attempts/1"
     },
     {
-      "at": "2026-11-14T11:04:40Z",
-      "type": "再検証",
-      "text": "PR #96統合後main d93601b9のCheckは初回CJK font guard失敗の証拠を保持し、同一SHAの失敗jobのみ1回再試行してattempt 2で全6job成功。初回はブラウザー受入が未実行で、PNG欠落は二次的な結果。再試行成功だけをfont原因修正とは扱わない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43586822023/attempts/2"
-    },
-    {
-      "at": "2026-12-15T09:04:12Z",
+      "at": "2026-12-15T18:40:03Z",
       "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と以前の保存版は、更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/bef15379828aa83c5b0c405939e8bcc6649fc937/docs/site-roadmap.json"
+      "text": "表示上限で外した履歴と従来の保存版は、この更新前の固定版から確認できます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/a060a063a7e928874bf6e72e8f4313c46a3d5417/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
