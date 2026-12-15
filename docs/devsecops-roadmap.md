@@ -1,8 +1,26 @@
 # DevSecOps Console: 全体仕様と実装ロードマップ
 
-基準日: 2026-11-12。対象リポジトリ: [g-kari/devsecops-console](https://github.com/g-kari/devsecops-console)。コードの到達点は Overview/Assets の PR #53、更新保存層の PR #70–76、同一 controller 内の限定復旧の PR #77、品質 gate の PR #81、GoReleaser 契約修復の PR #83 を含む main `a6d5e18710bca70a842dc23aaf6904c512c06448` のスナップショット。マージ済みコード、個別の検証結果、正式リリースへの収録は別に確認する。
+実装履歴の基準日: 2026-11-12。最新の追加要件は下の「追加依頼と現行の到達点」を参照。対象リポジトリ: [g-kari/devsecops-console](https://github.com/g-kari/devsecops-console)。コードの到達点は Overview/Assets の PR #53、更新保存層の PR #70–76、同一 controller 内の限定復旧の PR #77、品質 gate の PR #81、GoReleaser 契約修復の PR #83 を含む main `a6d5e18710bca70a842dc23aaf6904c512c06448` のスナップショット。マージ済みコード、個別の検証結果、正式リリースへの収録は別に確認する。
 
 本書は [アーキテクチャ設計 v1.0 のロードマップ](https://devsecops-architecture-ggg.mail590137.chatgpt.site/#roadmap) を、実装済みの範囲と残る製品要件に分けた仕様である。画面統合と GitHub 接続認証は全体の一部であり、それだけで DevSecOps 対応の完了とはしない。以降の「必要」「合格条件」は未実装部分の要求を含む。予定の API 名や状態は、既存契約と区別して記す。
+
+## 追加依頼と現行の到達点
+
+2026-12-16（日本時間）時点。現状の正本は [公開ロードマップ](site-roadmap.json) と [公開画面](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/) を参照。以下の基準日スナップショットは当時の履歴として保持する。[正式版 v0.6.1](https://github.com/g-kari/devsecops-console/releases/tag/v0.6.1)、main への統合、試作、実環境で使える状態を区別する。
+
+| 追加・変更した要件 | 現状 | 次の受入条件 |
+| --- | --- | --- |
+| 対応判断画面（K400・K274） | 操作試作を確認。本体は読み取り中心の既存 Findings と参考試算。 | 一覧は「対象資産・勧める対応・今やる理由・未確認事項」。詳細で元の検出・収集範囲・時刻・状態・関連 PR を確認できる。検出ツール同士を比較する専用画面は作らない。 |
+| CVEと実構成、監査結果の区別（K274・K310） | CVE・KEV・EPSSの参照経路はある。実際の構成や監査証拠を統合した判断は未実装。 | 深刻度・悪用観測・資産の版や設定・露出・到達性・検査結果を別欄にする。未検査、範囲外、失敗、正常ゼロ件を区別し、情報不足は点数で埋めない。構成不備、WAF、SBOMや監査指摘などCVEのない項目も扱える。 |
+| OWASP系の検証証拠（K310） | A〜Eの監査基盤は設計段階。[Xpsd](https://github.com/OWASP/Xpsd) はソースに基づく到達性の判断を補助する候補で、DevSecOpsへの接続は未確認。 | まず既存の報告や合成結果を読み取り専用で受け入れ、対象資産・版またはコミット・検査範囲・実行時刻・根拠を出す。静的な到達性の推定や、検査で再現できなかった結果は、侵害の証明にも安全の保証にも使わない。 |
+| AI翻訳と要約・互換接続 | [Hermes Proxy](hermes-proxy-evaluator.md) 経由の OpenAI 互換 Chat Completions は既存の Dependabot 評価向け。任意プロバイダー接続と、共通 Findings の翻訳・要約は未確認。 | 原文と出典を残し、AI生成部分・生成日時・モデルを明示する。CVE番号、版、否定表現、未確認を変えない。要約は優先度、解消、承認を自動確定しない。別の互換サービスやOpenAPI仕様書は現行対応と混同しない。 |
+| ログの機微情報保護（embargo） | [embargo](https://github.com/nao1215/embargo) はログ等のマスキング候補。採用・統合は未確認。 | 合成値で構造化ログや診断のマスクと判断に必要な情報の保持を検証。ログのマスクと、AIに渡す入力を絞る契約は別に確認する。 |
+| Windows初回起動（K390） | 初回設定・タスクトレイの実機検証は専用環境待ち。[#165](https://github.com/g-kari/devsecops-console/pull/165) の旧版データ引き継ぎとは別。 | ダブルクリック→初回設定（取消なら保存・起動なし）→単一起動→トレイから管理画面→終了・再起動を隔離環境で確認。 |
+| デモ動画とREADME | READMEへの掲載と動画の完成は未確認。 | 合成データによる「検出を見る→対応理由を読む→証拠を開く」を見せ、READMEから辿れるようにする。実データ、鍵、内部URLは使わない。 |
+
+### 対応理由の見せ方
+
+例えば同じ CVE が2資産に出ても、公開サイトでは「対象版・外部公開が確認済み。修正版を適用」、検証環境では「対象版だが露出は未確認。構成を確認」と出し分ける。表示するのは判断の根拠で、CVE が付いたことや AI のコメントだけで侵害されたとは判断しない。開発版の更新と Hermes による正式配布・実端末更新は別工程とする。
 
 ## 1. 目的、利用者、完了の定義
 
@@ -187,9 +205,9 @@ Phase 1 の終了条件: 上記の共通 read/coverage、継続収集の失敗�
 
 合格条件: 条件 schema/version、空・不正・廃止 filter、更新・削除・競合、Back/Forward/reload を検証する。実行時刻・証拠の鮮度・件数範囲を示し、KEV 欠落を陰性や安全と扱わない。保存場所・所有者 scope を実装前に定め、利用者をまたぐ共有を既定にしない。server-side 保存を選ぶ場合は Web 認可契約を前提とする。秘密値や raw payload を保存条件・名前・URL に含めない。自動通知・定期実行・公開リンクは別工程とする。
 
-#### Dependabot と Trivy の比較
+#### 同一 CVE の影響対象と出典の確認（K299）
 
-元 Finding/Asset、source-native ID、repository/commit または image digest/対象 path、package identity/version、CVE、観測時刻、収集 scope/完全性を並べ、共通点・差分・比較不能な理由を示す。既存の same-CVE 関連 API は参考関連として再利用し、厳密な対象一致と区別する。
+検出ツールを選んで比べる専用画面は作らず、資産・Finding 詳細に検出の根拠をまとめる。元 Finding/Asset、source-native ID、repository/commit または image digest/対象 path、package identity/version、CVE、観測時刻、収集 scope/完全性を並べ、共通点・差分・比較不能な理由を示す。既存の same-CVE 関連 API は参考関連として再利用し、厳密な対象一致と区別する。
 
 合格条件: 同じ CVE でも別 Asset・環境・版・時刻の観測を同一状態と扱わない。片方に無いだけで解消・未検出・製品の優劣を断定しない。部分取得、未 scan、古い観測、identity 不一致を合成 fixture で区別し、根拠が不足する組合せは比較不能とする。元 Finding/履歴を統合・削除せず、読取専用・件数/入力上限を検証する。collector/scanner 実行や一括 triage は含めない。
 
@@ -199,7 +217,7 @@ Phase 1 の終了条件: 上記の共通 read/coverage、継続収集の失敗�
 
 合格条件: baseline、変更した条件、model/profile/assessment version、as_of、理由・不足情報・差分を表示し、同じ snapshot から CLI/API で再現できる。公開範囲や資産重要度等の仮定と保存済み観測/判断を区別し、モデルに存在しない入力効果を推測しない。別 Asset の assessment、期限切れ・矛盾・欠落入力を検証する。試算だけで永続 risk、実期限、通知抑止、triage/解消を変更しない。
 
-着手順は、既存の読取契約を使える範囲から小さく切り出す。保存検索の所有者 scope、比較の対象一致、候補集約の根拠、試算の入力契約を先に確定し、各案の合成受入と実画面検証を別に記録する。
+着手順は、既存の読取契約を使える範囲から小さく切り出す。保存検索の所有者 scope、出典間の対象一致、候補集約の根拠、試算の入力契約を先に確定し、各案の合成受入と実画面検証を別に記録する。
 
 ## 6. Phase 2: AWS の形式別取り込みと同期
 
