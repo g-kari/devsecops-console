@@ -2,6 +2,25 @@
 <div class="finding-topline"><a href="/findings">← Findings</a><a href="/api/v1/findings/{{.Detail.Finding.ID}}" class="btn btn-ghost btn-sm interactive-scale">この Finding の JSON</a></div>
 <header class="finding-page-heading"><div><p class="finding-caption">{{.Detail.Finding.Source}} / {{.Detail.Finding.SourceFindingID}}</p><h1>{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else if .Detail.Finding.VulnerabilityID}}{{.Detail.Finding.VulnerabilityID}}{{else}}Finding 詳細{{end}}</h1><p class="finding-caption">Finding ID: {{.Detail.Finding.ID}}</p></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
 <p class="finding-notice">この画面は読み取り専用です。同じ CVE の Finding も検出元ごとの記録を保持し、承認状態には変換しません。</p>
+<section class="card" aria-labelledby="finding-action-heading">
+  <h2 id="finding-action-heading">この資産で次に確認すること</h2>
+  {{if and (eq .Detail.Finding.Category "vulnerability") .Detail.Finding.PackageName}}
+  {{if .Detail.Finding.FixedVersion}}
+  <p>実際に配備されている版を確認し、検出元が示す修正版 <strong>{{.Detail.Finding.FixedVersion}}</strong> と照合してください。</p>
+  {{else}}
+  <p>この記録に修正版の情報はありません。対象資産の版や設定を確認し、下の証拠と照合してください。</p>
+  {{end}}
+  {{else}}
+  <p>検出元の記録で、何を、どの範囲で、いつ確認したかを見てください。</p>
+  {{end}}
+  <dl class="finding-facts">
+    <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
+    <div><dt>実際の配備・公開範囲</dt><dd>未確認。検出元が記録した版・資産属性だけでは判断しません。</dd></div>
+    <div><dt>到達性・監査結果</dt><dd>未確認。この画面では対象資産の検査結果を照合していません。</dd></div>
+    <div><dt>AI翻訳・要約</dt><dd>未提供。この画面では検出元の記録を表示します。</dd></div>
+  </dl>
+  {{if .Detail.Observations}}<a href="#observations-heading">検出元の証拠を見る</a>{{end}}
+</section>
 <div class="finding-detail-grid">
   <section class="card" aria-labelledby="finding-object-heading"><h2 id="finding-object-heading">Finding</h2><dl class="finding-facts">
     <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}}</dd></div>

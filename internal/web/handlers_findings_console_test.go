@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -154,6 +155,50 @@ func TestNativeConsoleDetailShowsIndependentEvidenceAndRelatedLinks(t *testing.T
 	}
 	if after := nativeSnapshot(t, db); after != before {
 		t.Fatal("native detail or related reads changed source/triage/evidence/legacy state")
+	}
+}
+
+func TestNativeConsoleActionContextDoesNotInferRealImpact(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	missing := seedConsoleDependabot(t, db, "no-confirmed-fix", 41, "CVE-2099-0041")
+	fixed, _ := seedConsoleTrivy(t, db)
+	detail, err := db.GetFindingDetail(context.Background(), fixed)
+	if err != nil || detail.Finding.FixedVersion == "" {
+		t.Fatalf("synthetic fixed finding required: %+v, %v", detail, err)
+	}
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	runID := "00000000-0000-8000-8000-000000000097"
+	secret, err := adapter.ParseSecretScanningJSON(strings.NewReader(`[{"number":7,"state":"open","secret_type":"synthetic_example","secret":null}]`), adapter.SecretScanningOptions{Repository: "example/no-cve", RunID: runID, ObservedAt: at})
+	if err != nil || len(secret) != 1 {
+		t.Fatalf("synthetic secret metadata required: %v", err)
+	}
+	run := model.IngestRun{ID: runID, Connector: "github_secret_scanning", Scope: "example/no-cve", StartedAt: at, FinishedAt: &at, Result: "success", Coverage: "partial", Cursor: "sha256:" + strings.Repeat("a", 64)}
+	if _, err := db.ImportSecurityFindings(context.Background(), run, secret); err != nil {
+		t.Fatal(err)
+	}
+	before := nativeSnapshot(t, db)
+	for _, tc := range []struct{ id, want, omit string }{
+		{missing, "この記録に修正版の情報はありません", "検出元が示す修正版"},
+		{fixed, "検出元が示す修正版 <strong>" + html.EscapeString(detail.Finding.FixedVersion), "この記録に修正版の情報はありません"},
+		{secret[0].Finding.ID, "何を、どの範囲で、いつ確認したか", "修正版"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+tc.id, http.StatusOK)
+		index := strings.Index(body, `<section class="card" aria-labelledby="finding-action-heading">`)
+		if index < 0 {
+			t.Fatal("missing action section")
+		}
+		section, _, _ := strings.Cut(body[index:], "</section>")
+		for _, label := range []string{tc.want, "この資産で次に確認すること", "実環境への影響とは別", "実際の配備・公開範囲</dt><dd>未確認", "到達性・監査結果</dt><dd>未確認", "AI翻訳・要約</dt><dd>未提供", `href="#observations-heading"`} {
+			if !strings.Contains(section, label) {
+				t.Errorf("action section missing %q", label)
+			}
+		}
+		if strings.Contains(section, tc.omit) {
+			t.Errorf("action section included opposite state %q", tc.omit)
+		}
+	}
+	if nativeSnapshot(t, db) != before {
+		t.Fatal("action context changed stored evidence or state")
 	}
 }
 
