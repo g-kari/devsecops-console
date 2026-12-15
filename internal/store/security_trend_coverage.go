@@ -45,6 +45,13 @@ SELECT started_at,finished_at,result,coverage
  WHERE connector=? AND scope=? AND started_at>=? AND started_at<?
  LIMIT ?`
 
+const queryAttributedTrendCoverageSQL = `
+SELECT r.started_at,r.finished_at,r.result,r.coverage,f.fingerprint
+  FROM ingest_runs r
+  LEFT JOIN dependabot_attempt_scope f ON f.ingest_run_id=r.id
+ WHERE r.connector=? AND r.scope=? AND r.started_at>=? AND r.started_at<?
+ LIMIT ?`
+
 // QueryTrendCoverage reads scalar receipt metadata for starts in [start, end).
 // Runs finishing at or after end count as incomplete, even if now successful.
 // Callers must supply a known historical window and expected scope; this method
@@ -72,6 +79,17 @@ func validTrendWindow(start, end time.Time) bool {
 }
 
 func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connector, scope string, start, end time.Time) (TrendCoverageEvidence, error) {
+	result, err := readTrendReceiptEvidence(ctx, reader, connector, scope, start, end, "")
+	return result.matching, err
+}
+
+type trendReceiptEvidence struct {
+	matching        TrendCoverageEvidence
+	unattributed    int
+	differentConfig int
+}
+
+func readTrendReceiptEvidence(ctx context.Context, reader trendCoverageReader, connector, scope string, start, end time.Time, fingerprint string) (trendReceiptEvidence, error) {
 	// Optional fractional seconds can sort before their bare Z timestamp.
 	// The indexed query accepts whole-second candidates, then Go filters exactly.
 	const secondPrefix = "2006-01-02T15:04:05."
@@ -86,42 +104,63 @@ func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connecto
 	// Every candidate is either a receipt inside the window or a boundary
 	// row (malformed rows are errors). This bound returns a sentinel row
 	// whenever either budget is exceeded without scanning an unlimited set.
-	rows, err := reader.QueryContext(ctx, queryTrendCoverageSQL, connector, scope,
+	query := queryTrendCoverageSQL
+	if fingerprint != "" {
+		query = queryAttributedTrendCoverageSQL
+	}
+	rows, err := reader.QueryContext(ctx, query, connector, scope,
 		start.Format(secondPrefix), upper.Format(secondPrefix), maxTrendCoverageRows+boundaryBudget+1)
 	if err != nil {
-		return TrendCoverageEvidence{}, fmt.Errorf("収集記録取得失敗: %w", err)
+		return trendReceiptEvidence{}, fmt.Errorf("収集記録取得失敗: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	evidence := TrendCoverageEvidence{State: TrendCoverageNoEvidence}
+	result := trendReceiptEvidence{matching: TrendCoverageEvidence{State: TrendCoverageNoEvidence}}
+	evidence := &result.matching
 	inside, outside := 0, 0
 	for rows.Next() {
-		var started, result, coverage string
-		var finished sql.NullString
-		if err := rows.Scan(&started, &finished, &result, &coverage); err != nil {
-			return TrendCoverageEvidence{}, fmt.Errorf("収集記録読込失敗: %w", err)
+		var started, outcome, coverage string
+		var finished, stamp sql.NullString
+		var scanErr error
+		if fingerprint == "" {
+			scanErr = rows.Scan(&started, &finished, &outcome, &coverage)
+		} else {
+			scanErr = rows.Scan(&started, &finished, &outcome, &coverage, &stamp)
+		}
+		if scanErr != nil {
+			return trendReceiptEvidence{}, fmt.Errorf("収集記録読込失敗: %w", scanErr)
 		}
 		at, err := connectorStatusTime(started)
 		if err != nil {
-			return TrendCoverageEvidence{}, fmt.Errorf("収集記録開始時刻: %w", err)
+			return trendReceiptEvidence{}, fmt.Errorf("収集記録開始時刻: %w", err)
 		}
 		if at.Before(start) || !at.Before(end) {
 			outside++
 			if outside > boundaryBudget {
-				return TrendCoverageEvidence{State: TrendCoverageTruncated}, nil
+				return trendReceiptEvidence{matching: TrendCoverageEvidence{State: TrendCoverageTruncated}}, nil
 			}
 			continue
 		}
 		inside++
 		if inside > maxTrendCoverageRows {
-			return TrendCoverageEvidence{State: TrendCoverageTruncated}, nil
+			return trendReceiptEvidence{matching: TrendCoverageEvidence{State: TrendCoverageTruncated}}, nil
 		}
-		if err := evidence.countReceipt(at, end, finished, result, coverage); err != nil {
-			return TrendCoverageEvidence{}, fmt.Errorf("収集記録分類失敗: %w", err)
+		// The budget covers all same-scope rows. Do not make SQLite search
+		// unbounded history merely because the expected fingerprint is rare.
+		if fingerprint != "" && !stamp.Valid {
+			result.unattributed++
+			continue
+		}
+		if fingerprint != "" && stamp.String != fingerprint {
+			result.differentConfig++
+			continue
+		}
+		if err := evidence.countReceipt(at, end, finished, outcome, coverage); err != nil {
+			return trendReceiptEvidence{}, fmt.Errorf("収集記録分類失敗: %w", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return TrendCoverageEvidence{}, fmt.Errorf("収集記録走査失敗: %w", err)
+		return trendReceiptEvidence{}, fmt.Errorf("収集記録走査失敗: %w", err)
 	}
 	switch {
 	case evidence.FullReceipts == 0 && (evidence.PartialReceipts > 0 || evidence.IncompleteReceipts > 0):
@@ -131,7 +170,7 @@ func readTrendCoverage(ctx context.Context, reader trendCoverageReader, connecto
 	case evidence.FullReceipts > 0:
 		evidence.State = TrendCoverageFullReceiptsOnly
 	}
-	return evidence, nil
+	return result, nil
 }
 
 func (e *TrendCoverageEvidence) countReceipt(start, end time.Time, finished sql.NullString, result, coverage string) error {
