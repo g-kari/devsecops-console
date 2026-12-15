@@ -10,7 +10,7 @@ GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価
 
 ## 開発ロードマップ
 
-[追加要件と現在の対応範囲](docs/devsecops-roadmap.md#追加依頼と現行の到達点) · [進捗・待ち理由・検証記録](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/)
+[対応判断画面の仕様と受入例](docs/findings-ui-spec.md) · [追加要件と現在の対応範囲](docs/devsecops-roadmap.md#追加依頼と現行の到達点) · [進捗・待ち理由・検証記録](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/)
 
 次の Findings 画面は検出ツールの比較ではなく、**資産ごとに何をなぜ対応するか**を先に表示する方針です。既存機能、試作、今後の対応は上のロードマップで分けています。
 
