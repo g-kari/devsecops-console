@@ -73,11 +73,11 @@ func TestQuerySourceTrendEvidenceOverflowHasNoPartialCounts(t *testing.T) {
 	}
 }
 
-func TestQuerySourceTrendEvidenceUsesExistingEntityTimeIndex(t *testing.T) {
+func TestQuerySourceTrendEvidenceUsesSourceActorTimeIndex(t *testing.T) {
 	s := New()
 	t.Cleanup(func() { _ = s.Close() })
 	rows, err := s.db.Query("EXPLAIN QUERY PLAN "+querySourceTrendEvidenceSQL,
-		"finding", "2026-12-09T01:00:00.", "2026-12-09T02:00:00.", maxSourceTrendEvidenceRows+1)
+		"finding", "source", "2026-12-09T01:00:00.", "2026-12-09T02:00:00.", maxSourceTrendEvidenceRows+1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestQuerySourceTrendEvidenceUsesExistingEntityTimeIndex(t *testing.T) {
 		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(detail, "events_entity_lookup") && strings.Contains(detail, "entity_id=?") && strings.Contains(detail, "timestamp>?") && strings.Contains(detail, "timestamp<?") {
+		if strings.Contains(detail, "events_source_trend_lookup") && strings.Contains(detail, "entity_id=?") && strings.Contains(detail, "actor=?") && strings.Contains(detail, "timestamp>?") && strings.Contains(detail, "timestamp<?") {
 			indexed = true
 		}
 	}
@@ -97,6 +97,6 @@ func TestQuerySourceTrendEvidenceUsesExistingEntityTimeIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !indexed {
-		t.Fatal("expected entity and timestamp range lookup")
+		t.Fatal("expected finding, reporting source and timestamp range lookup")
 	}
 }

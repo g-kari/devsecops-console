@@ -657,28 +657,39 @@ func makeFetchHandler(cfg *config.Config, ghClient github.Client, s *store.Store
 			return nil
 		}
 		// 対応済みアラートのクリーンアップ: fetch 結果に含まれないものは GitHub 側で close 済み
-		openByRepo := make(map[string][]int) // "owner/repo" → [numbers]
+		// The store resolves missing numbers case-insensitively. Build one
+		// open-number set for that same identity so a differently spelled
+		// target never starts a second, empty resolution pass.
+		type repositoryAlerts struct {
+			name    string
+			numbers []int
+		}
+		openByRepo := make(map[string]*repositoryAlerts)
+		includeRepo := func(name string) *repositoryAlerts {
+			key := strings.ToLower(name)
+			entry := openByRepo[key]
+			if entry == nil {
+				entry = &repositoryAlerts{name: name}
+				openByRepo[key] = entry
+			}
+			return entry
+		}
 		for _, alert := range alerts {
-			key := alert.Owner + "/" + alert.Repo
-			openByRepo[key] = append(openByRepo[key], alert.Number)
+			entry := includeRepo(alert.Owner + "/" + alert.Repo)
+			entry.numbers = append(entry.numbers, alert.Number)
 		}
 		// target.Repo 指定時は空結果でもそのリポをクリーンアップ対象に含める
 		if target.Repo != "" {
-			key := target.Owner + "/" + target.Repo
-			if _, ok := openByRepo[key]; !ok {
-				openByRepo[key] = nil
-			}
+			includeRepo(target.Owner + "/" + target.Repo)
 		} else {
 			// org レベルターゲット: DB に存在するすべてのリポを対象に含める（全解決済みリポの漏れ防止）
 			for _, repo := range s.ListReposByOwner(target.Owner) {
-				key := target.Owner + "/" + repo
-				if _, ok := openByRepo[key]; !ok {
-					openByRepo[key] = nil
-				}
+				includeRepo(target.Owner + "/" + repo)
 			}
 		}
 		slog.Debug("クリーンアップ対象リポ", "count", len(openByRepo))
-		for key, numbers := range openByRepo {
+		for _, entry := range openByRepo {
+			key, numbers := entry.name, entry.numbers
 			parts := strings.SplitN(key, "/", 2)
 			if len(parts) != 2 {
 				continue
