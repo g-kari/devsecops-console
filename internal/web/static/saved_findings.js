@@ -7,7 +7,10 @@
   const extra = ['severity', 'source', 'source_status', 'asset_id', 'cve', 'limit'];
   const keys = ['q', 'task', 'environment', 'view', ...extra];
   const unsafe = /(:\/\/|[{}<>=?]|bearer\s|-----BEGIN|(?:password|secret|token|authorization|api[_-]?key)\s*:|gh[pousr]_|github_pat_|lin_api_|xox[baprs]-|sk-[a-z0-9_-]{15,})/i;
-  let saved = null;
+  const saved = new Map();
+  const picker = element('picker');
+  const nameInput = element('name');
+  const name = () => nameInput.value.trim().normalize('NFC');
   let pending;
 
   function cancel() {
@@ -18,23 +21,56 @@
     status.textContent = '';
   }
 
+  function updateSaveLabel() {
+    element('save').textContent = picker.value && picker.value === name()
+      ? '保存条件を上書き' : '条件を一時保存';
+  }
+
   function describe() {
-    element('save').textContent = saved ? '保存条件を上書き' : '条件を一時保存';
-    element('recall').disabled = element('clear').disabled = !saved;
-    element('label').textContent = saved
-      ? '保存中の項目　' + keys.filter(k => saved[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
-      : '保存した条件はありません。';
+    const selected = saved.get(picker.value);
+    element('recall').disabled = element('clear').disabled = !selected;
+    element('label').textContent = selected
+      ? '保存中の項目　' + keys.filter(k => selected[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
+      : saved.size ? 'この画面に' + saved.size + '件保存中です。' : '保存した条件はありません。';
+    updateSaveLabel();
+  }
+
+  function refreshPicker(selected = '') {
+    const options = ['', ...saved.keys()].map(key => {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = key || '新しい条件';
+      return option;
+    });
+    picker.replaceChildren(...options);
+    picker.value = selected;
+    picker.disabled = !saved.size;
+    nameInput.value = selected;
+    describe();
   }
 
   function reset() {
     cancel();
     form.reset();
     element('extra').open = false;
+    refreshPicker();
   }
 
   function discard() {
-    saved = null;
+    saved.clear();
     reset();
+  }
+
+  function restore() {
+    const selected = saved.get(picker.value);
+    if (!selected) {
+      reset();
+      return;
+    }
+    cancel();
+    nameInput.value = picker.value;
+    for (const key of keys) element(key).value = selected[key];
+    element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
     describe();
   }
 
@@ -61,6 +97,19 @@
     if (action === 'save' && values.view === 'list' && !keys.some(k => k !== 'limit' && k !== 'view' && values[k])) {
       status.textContent = '保存する条件を1つ以上選んでください。';
       return;
+    }
+    const key = name();
+    if (action === 'save') {
+      if (!key || key.length > 60 || unsafe.test(key) || /[\x00-\x1f\x7f]/.test(key)) {
+        status.textContent = '秘密情報やURLを含まない保存名を60文字以内で入力してください。';
+        nameInput.focus();
+        return;
+      }
+      if (saved.has(key) && key !== picker.value) {
+        status.textContent = '同じ保存名があります。別の名前を入力するか、上書きする条件を選んでください。';
+        nameInput.focus();
+        return;
+      }
     }
     const request = new AbortController();
     pending = request;
@@ -92,10 +141,10 @@
       }
       output.replaceChildren(fragment);
       if (action === 'save') {
-        saved = values;
-        describe();
+        saved.set(key, values);
+        refreshPicker(key);
       }
-      status.textContent = (action === 'save' ? 'この画面に1組保存しました。' : '') + element('heading').textContent;
+      status.textContent = (action === 'save' ? 'この画面に保存しました。' : '') + element('heading').textContent;
       if (action === 'page') element('heading').focus();
     } catch {
       if (pending === request) status.textContent = '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
@@ -113,22 +162,23 @@
     search('run');
   });
   form.addEventListener('input', cancel);
+  nameInput.addEventListener('input', updateSaveLabel);
+  picker.addEventListener('change', restore);
   element('save').addEventListener('click', () => search('save'));
   element('reset').addEventListener('click', () => {
     reset();
     element('q').focus();
   });
   element('clear').addEventListener('click', () => {
+    if (!saved.delete(picker.value)) return;
     cancel();
-    saved = null;
-    describe();
+    refreshPicker();
     status.textContent = '保存条件を削除しました。入力はそのままです。';
     element('save').focus();
   });
   element('recall').addEventListener('click', () => {
-    if (!saved) return;
-    for (const key of keys) element(key).value = saved[key];
-    element('extra').open = extra.some(k => k === 'limit' ? saved[k] !== '50' : saved[k]);
+    if (!saved.has(picker.value)) return;
+    restore();
     search('recall');
   });
   output.addEventListener('click', event => {

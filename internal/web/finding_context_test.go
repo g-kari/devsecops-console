@@ -100,6 +100,12 @@ func TestDeploymentEditorFromQueueAndDecision(t *testing.T) {
 		t.Fatal("share names only")
 	}
 	asset := nativeConsoleRequest(t, srv, http.MethodGet, "/assets/"+data[id][0].AssetID, http.StatusOK)
+	listAssets := nativeConsoleRequest(t, srv, http.MethodGet, "/assets", http.StatusOK)
+	for _, page := range []string{asset, listAssets} {
+		if !strings.Contains(page, "#asset-findings") || !strings.Contains(page, "案件ごとに環境を確認・入力") {
+			t.Fatal("asset without source environment should link to its deployments")
+		}
+	}
 	if !strings.Contains(asset, "1.2&lt;test&gt;") {
 		t.Fatal("asset finding lost its local deployment")
 	}
