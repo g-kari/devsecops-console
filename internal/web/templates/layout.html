@@ -1103,7 +1103,7 @@
       padding: .875rem .75rem; gap: .75rem; justify-content: space-between;
       border-block-end: 1px solid var(--color-border); font-weight: 650; text-decoration: none;
     }
-    .fc-link::after, .fc-board:not([data-depth="1"]) .fc-queue h3 a::after {
+    .fc-link::after {
       content: ""; flex: none; width: .5rem; height: .5rem;
       border-block-start: 2px solid; border-inline-end: 2px solid; transform: rotate(45deg);
       margin: .45rem .25rem .45rem auto;
@@ -1121,6 +1121,40 @@
     .fc-pane .finding-facts > div { grid-template-columns: 1fr; gap: .25rem; }
     .fc-pane .finding-facts dd { margin: 0; overflow-wrap: anywhere; }
     .fc-pane .table-wrap { max-width: 100%; }
+    /* Put the distinguishing fields first, using the navigation's type family.
+       Keep long original titles in the native record disclosure. */
+    .finding-list .finding-item {
+      --identity: minmax(0, min(22%, 18rem));
+      column-gap: 1.25rem; row-gap: 2px;
+      font: 1rem/1.55 var(--font); padding-block: 14px 6px;
+    }
+    .finding-list .finding-item:hover { background-color: var(--color-surface); }
+    .finding-list .finding-item h3 { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.55; }
+    main .finding-list .finding-item-main h3 a {
+      display: flex; align-items: center; gap: .75rem; min-height: 44px; text-decoration: none;
+    }
+    .finding-labels { display: grid; gap: 4px; min-width: 0; flex: 1; }
+    .finding-subject, .finding-guidance {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .875rem; min-width: 0;
+    }
+    .finding-subject > *, .finding-guidance > * { min-width: 0; overflow-wrap: anywhere; }
+    .finding-subject { font-variant-numeric: tabular-nums; }
+    .finding-subject strong { font-size: 1.125rem; line-height: 1.45; font-weight: 700; }
+    .finding-reference, .finding-why, .finding-item .finding-env, .finding-item .finding-record-title {
+      font-size: .9375rem; color: var(--color-muted); font-weight: 500;
+    }
+    .finding-task { font-size: 1rem; font-weight: 600; }
+    .finding-task::after {
+      content: ""; display: inline-block; width: .4em; height: .4em; border-block-start: 2px solid;
+      border-inline-end: 2px solid; transform: rotate(45deg); margin-inline: .5em .25em; vertical-align: .1em;
+    }
+    .finding-item-main a:is(:hover, :focus-visible) .finding-task { text-decoration: underline; text-underline-offset: .2em; }
+    .finding-list .finding-asset-link { text-decoration-color: var(--color-control); font-weight: 600; }
+    .finding-list .finding-status { font-size: .9375rem; font-weight: 500; }
+    .finding-list .finding-record-label { font-size: .9375rem; font-weight: 600; align-self: center; }
+    .finding-list .finding-origin > summary { min-height: 36px; align-items: center; column-gap: 1.25rem; }
+    .finding-source-note { margin-block: .25rem .75rem; font-size: 1rem; }
+    .finding-source-note p + p { margin-top: .375rem; color: var(--color-muted); }
     .fc-queue, .fc-fact { container-type: inline-size; }
     @container (max-width: 48rem) {
       .fc-pane .finding-item { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: 1rem .75rem .375rem; }
@@ -1144,16 +1178,11 @@
       .fc-pane .finding-origin .finding-record-title { font-size: .875rem; }
       .fc-pane .finding-item-main p { font-size: .9375rem; }
       .fc-pane .finding-asset-link { overflow-wrap: anywhere; min-width: 0; }
-      /* A narrow queue beside a decision keeps the item identity and status in view.
-         Expanding its record restores the full title and reasoning inline. */
-      .fc-board:not([data-depth="1"]) .finding-item { gap: .125rem; padding-block: .75rem .25rem; }
-      .fc-board:not([data-depth="1"]) .finding-item:not(:has(.finding-origin[open])) .finding-item-main p { display: none; }
-      .fc-board:not([data-depth="1"]) .finding-origin > summary {
-        grid-template-columns: auto minmax(0, 1fr); gap: .625rem; align-items: center; min-height: 44px;
-      }
-      .fc-board:not([data-depth="1"]) .finding-origin:not([open]) .finding-record-title {
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      }
+      .fc-queue .finding-item { gap: .375rem; padding: 1rem .5rem .375rem; }
+      .fc-queue .finding-subject, .fc-queue .finding-guidance { column-gap: .625rem; }
+      .fc-queue .finding-origin > summary { display: flex; align-items: center; gap: .25rem .75rem; min-height: 44px; flex-wrap: wrap; }
+      .fc-queue .finding-record-title { font-variant-numeric: tabular-nums; }
+      .fc-queue .finding-identity { flex-flow: row wrap; }
     }
     @container (max-width: 21rem) {
       .fc-pane .finding-work-filters .finding-query-line { margin: 0; }

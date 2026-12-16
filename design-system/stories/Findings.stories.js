@@ -54,21 +54,33 @@ function evidence(row) {
 }
 
 function entry(row) {
+  const [name, version, , fixed] = row.version.split(' ');
+  const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
   return `<li><article class="finding-item">
     <div class="finding-identity">
       <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}</a>
       <span class="finding-env">${row.environment}</span>
     </div>
     <div class="finding-item-main">
-      <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">${row.task}<span class="assistive">（${row.title}）</span></a></h3>
-      <p>${row.reason}</p>
+      <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
+        <span class="finding-labels">
+          <span class="finding-subject">
+            <strong>${name}</strong>
+            ${version ? '<span>検出時の版 ' + version + '</span>' : ''}
+            ${fixed ? '<span>修正版 ' + fixed + '</span>' : ''}
+            ${row.cve ? '<span class="finding-reference">' + row.cve + '</span>' : ''}
+          </span>
+          <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
+        </span>
+      </a></h3>
     </div>
     <div class="finding-status">
       <span class="badge badge-${row.severity}"><span class="assistive">深刻度 </span>${severity[row.severity]}</span>
       <span>${statuses[row.status]}</span>
     </div>
     <details class="finding-origin">
-      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${[row.title, row.cve, row.version].filter(Boolean).join(' · ')}</span></summary>
+      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span></summary>
+      <div class="finding-source-note"><p>${row.title}</p><p>${row.reason}</p></div>
       ${evidence(row)}
     </details>
   </article></li>`;
@@ -387,6 +399,9 @@ export const Queue = {
     await userEvent.click(canvas.getByText('指標と記録'));
     await expect(canvas.getByText('dependabot-A01')).toBeVisible();
     const task = canvas.getByRole('link', { name: /配備版と修正版を照合/ });
+    await expect(task).toHaveTextContent('quartz');
+    await expect(task).toHaveTextContent('修正版 3.2.4');
+    await expect(task).toHaveTextContent('CVE-2099-0001');
     await userEvent.click(task);
     await expect(canvas.getByRole('heading', { name: '決済 API の依存関係' })).toBeVisible();
     await userEvent.click(canvas.getByRole('link', { name: '対応一覧へ戻る' }));

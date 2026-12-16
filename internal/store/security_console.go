@@ -28,13 +28,42 @@ type SecurityOverview struct {
 	Severe                                                                          []FindingView
 }
 
+// lockSummaryRead lets an HTTP deadline interrupt a wait behind a writer.
+// A regular RLock cannot be canceled, even after the client has disconnected.
+func (s *Store) lockSummaryRead(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.mu.TryRLock() {
+		return nil
+	}
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if s.mu.TryRLock() {
+				return nil
+			}
+		}
+	}
+}
+
+func overviewSourcesSQL() string {
+	return `SELECT COALESCE((SELECT o.source FROM observations o WHERE o.finding_id=f.id ORDER BY ` + securityTimeDescending("o.observed_at") + `,o.id DESC LIMIT 1),'unknown') AS source,COUNT(*) FROM findings f GROUP BY source ORDER BY source COLLATE BINARY LIMIT 65`
+}
+
 // QuerySecurityOverview reads global scalar aggregates and at most eight active
 // severe findings in one snapshot. Severity ordering is not a priority score.
 func (s *Store) QuerySecurityOverview(ctx context.Context, asOf time.Time) (SecurityOverview, error) {
 	if !securityTime(asOf) || !securityTime(asOf.UTC()) {
 		return SecurityOverview{}, fmt.Errorf("invalid overview time")
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return SecurityOverview{}, fmt.Errorf("wait for overview: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -50,7 +79,7 @@ func (s *Store) QuerySecurityOverview(ctx context.Context, asOf time.Time) (Secu
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("count overview assets: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT COALESCE((SELECT o.source FROM observations o WHERE o.finding_id=f.id ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1),'unknown') AS source,COUNT(*) FROM findings f GROUP BY source ORDER BY source COLLATE BINARY LIMIT 65`)
+	rows, err := tx.QueryContext(ctx, overviewSourcesSQL())
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("query overview sources: %w", err)
 	}

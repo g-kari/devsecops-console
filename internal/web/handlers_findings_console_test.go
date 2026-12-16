@@ -377,3 +377,32 @@ func TestNativeConsoleTemplateUsesScopedResponsiveTokensAndProductionHandler(t *
 		t.Fatal("empty detail template failed")
 	}
 }
+
+func TestFindingQueueDistinguishesPackagesBeforeLongSourceTitles(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for n, pkg := range []string{"example-one", "example-two"} {
+		alert := model.Alert{
+			Owner: "example", Repo: "portal", Number: n + 1, State: "open", Summary: "Long original advisory for " + pkg,
+			PackageName: pkg, FixedIn: "4.5.6", CVEID: fmt.Sprintf("CVE-2099-%04d", n+1), Severity: model.SeverityHigh, CreatedAt: time.Now().UTC(),
+		}
+		if _, err := db.SaveObservedWithError(context.Background(), &model.AlertRecord{Alert: alert}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings", http.StatusOK)
+	rows := strings.Split(body, `<article class="finding-item">`)[1:]
+	if len(rows) != 2 {
+		t.Fatalf("unexpected row count %d", len(rows))
+	}
+	for _, row := range rows {
+		brief, details, ok := strings.Cut(row, `<details class="finding-origin">`)
+		for _, want := range []string{"<strong>example-", "修正版 4.5.6", "CVE-2099-", "配備版と修正版を照合", "配備状況は未確認"} {
+			if !strings.Contains(brief, want) {
+				t.Errorf("missing row distinction %q", want)
+			}
+		}
+		if !ok || strings.Contains(brief, "Long original advisory") || !strings.Contains(details, "Long original advisory") {
+			t.Fatal("long original title should be available in the record disclosure")
+		}
+	}
+}

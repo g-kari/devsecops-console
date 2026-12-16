@@ -125,7 +125,9 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 	if (query.Source != "" && !validSource(query.Source)) || (query.Scope != "" && (!securityField(query.Scope, true, 256) || strings.TrimSpace(query.Scope) != query.Scope)) || !securityTime(query.AsOf) || !securityTime(query.AsOf.UTC()) {
 		return ConnectorStatusPage{}, fmt.Errorf("invalid connector query")
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return ConnectorStatusPage{}, fmt.Errorf("wait for connector summary: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

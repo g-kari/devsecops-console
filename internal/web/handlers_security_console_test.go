@@ -323,3 +323,20 @@ func TestSharedConsoleLegacyHandlersKeepProductionDataShapesSSEAndCSRF(t *testin
 		t.Fatal("legacy log SSE routing changed")
 	}
 }
+
+func TestOverviewReportsTimingsAndHandlesExpiredRead(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	w := findingsAPIRequest(t, srv, http.MethodGet, "/security", http.StatusOK)
+	timings := strings.Join(w.Header().Values("Server-Timing"), ",")
+	if !strings.Contains(timings, "overview;dur=") || !strings.Contains(timings, "collections;dur=") {
+		t.Fatalf("missing summary timings: %s", timings)
+	}
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	w = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/security", nil))
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "概要を再読み込み") || strings.Contains(w.Body.String(), "Active Findings") {
+		t.Fatalf("expected explicit retry without fabricated totals, status=%d", w.Code)
+	}
+}
