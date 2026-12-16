@@ -1,6 +1,6 @@
 # DevSecOps Console
 
-[製品紹介・操作例](https://devsecops-console.0g0.workers.dev/) · [GitHub App で監視](docs/github-auth-context.md) · [AI 接続先を追加](docs/ai-summary.md) · [Windows 自動起動](docs/windows-startup.md)
+[製品紹介・操作例](https://devsecops-console.0g0.workers.dev/) · [GitHub App で監視](docs/github-auth-context.md) · [AI の一次整理と接続先](docs/ai-summary.md) · [Linear 連携](docs/linear.md) · [Windows 自動起動](docs/windows-startup.md)
 
 GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価、Claude/Codex CLIまたはHermes ProxyによるAI評価、Slack/Discord通知、承認後のPRマージを提供するGoアプリケーション。
 
@@ -13,6 +13,8 @@ GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価
 共通セキュリティ基盤は [Phase 0](docs/security-phase0.md)、Trivy JSONのoffline取込と読み取り専用Findings APIは [Phase 1の最初の実装](docs/security-phase1.md) を参照してください。GitHub Code Scanning JSONのoffline取込は [Phase 1の次の実装](docs/security-code-scanning.md) を参照してください。Secret Scanningの秘密値を含まないoffline metadata取込は [Phase 1の第三の実装](docs/security-secret-scanning.md) を参照してください。EPSS/KEVのoffline証拠付加は [Phase 1の第四の実装](docs/security-enrichment.md) を参照してください。出典ID・native ID検索・同一CVEの関連Finding APIは [Phase 1の第五の実装](docs/security-correlation.md) を参照してください。既存Dependabotの承認・評価・通知フローは維持します。
 
 ## 30秒デモ
+
+[画面例と確認手順](docs/console-acceptance.md)では、対応一覧で案件を選び、右側で保存済みの AI 評価を読み、実際の配備状況を照合する流れを紹介します。
 
 [![デモ：同じCVEのDependabotとTrivyの検出を並べて確認](docs/media/devsecops-console-demo.png)](docs/media/devsecops-console-demo.mp4)
 
