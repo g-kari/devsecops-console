@@ -13,7 +13,7 @@ import (
 func (s *Server) withFindingScope(r *http.Request) *http.Request {
 	path := r.URL.Path
 	editor := strings.HasPrefix(path, "/settings/finding-context/")
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && !(editor && r.Method == http.MethodPost) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && (!editor || r.Method != http.MethodPost) {
 		return r
 	}
 	if !editor && path != "/security" && path != "/assets" && !strings.HasPrefix(path, "/assets/") &&
