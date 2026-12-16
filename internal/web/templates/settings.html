@@ -16,25 +16,25 @@
   <div id="settings-links">
     <div>
       <strong>表示と監視</strong>
-      <a href="#appearance" data-terms="ライト ダーク モード テーマ">表示・配色</a>
-      <a href="#monitor-targets" data-terms="所有者 監視ターゲット 除外 GitHub リポジトリ">監視対象</a>
+      <a href="#appearance" data-terms="端末に合わせる ライト ダーク モード テーマ 配色を保存">表示・配色</a>
+      <a href="#monitor-targets" data-terms="所有者 監視ターゲット 除外リポジトリ名 GitHub リポジトリ名 組織全体">監視対象</a>
       {{if .Repositories}}<a href="#observed-repos" data-terms="監視中 対象外">取得済みリポジトリ</a>{{end}}
-      <a href="#rss-feeds" data-terms="フィード 配信元 レポート 定期取得 更新間隔 最大件数 保存期間">RSS・Atom</a>
-      <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認 却下 取得 重要度 直近活動フィルタ">監視間隔・ログ</a>
+      <a href="#rss-feeds" data-terms="フィード名 RSS / Atom URL 配信元 レポート 定期取得 更新間隔 最大件数 / フィード 保存期間（日）">RSS・Atom</a>
+      <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認/却下機能 取得する重要度 直近活動フィルタ">監視間隔・ログ</a>
     </div>
     <div>
       <strong>通知と承認</strong>
-      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度">通知の間隔・条件</a>
-      <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token 許可 ユーザー">Slack・承認者</a>
+      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度">通知の間隔・条件</a>
+      <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する">Slack・承認者</a>
       <a href="#discord-settings" data-terms="通知先 Webhook URL">Discord</a>
     </div>
     <div>
       <strong>AIと実行環境</strong>
-      <a href="#ai-evaluation" data-terms="評価エンジン 自動評価 モデル Model Codex Claude Hermes Proxy 重要度">AI評価</a>
+      <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度">AI評価</a>
       {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth" data-terms="ログイン">Codex 認証</a>{{end}}
-      <a href="#cli-paths" data-terms="コマンド gh">CLI のパス</a>
-      {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 隔離 イメージ メモリ CPU タイムアウト Docker Podman サンドボックス">実行環境</a>{{end}}
-      <a href="#settings-save" data-terms="リセット">保存・取り消し</a>
+      <a href="#cli-paths" data-terms="コマンド gh パス claude パス codex パス">CLI のパス</a>
+      {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 実行方式 隔離 イメージ Claude用 Codex用 メモリ制限 CPU制限 タイムアウト Docker Podman サンドボックス">実行環境</a>{{end}}
+      <a href="#settings-save" data-terms="リセット 設定を保存 変更を取り消す">保存・取り消し</a>
     </div>
   </div>
 </nav>
