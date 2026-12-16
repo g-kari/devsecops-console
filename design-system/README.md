@@ -1,0 +1,64 @@
+# DevSecOps Console デザインシステム
+
+Go の Web 画面と同じ CSS を読み込み、配色、文字、フォーム、一覧などを Storybook で確認できます。サンプルには架空のデータを使います。アプリの起動や外部サービスへの接続は不要です。
+
+## 起動
+
+[Storybook の動作要件](https://storybook.js.org/docs/get-started/install)に合わせて Node.js 24 LTS と npm 10 以上を使います。リポジトリのルートから実行してください。
+
+```sh
+cd design-system
+npm ci
+npm run storybook
+```
+
+[ローカルの Storybook](http://127.0.0.1:6006/) を開きます。Go の配布物に Node.js や Storybook は含まれません。
+
+## 確認の流れ
+
+1. **基礎 → 配色と文字** で、本文、補足、入力欄、操作、警告の見分けやすさを確認します。ツールバーの配色を「端末に合わせる」「ライト」「ダーク」に切り替えます。
+2. **部品** でフォーカス、選択、無効、エラーなどの状態を確認します。Tab と Shift+Tab で操作順を確認し、色を消してもラベルや記号で状態を区別できるかを見ます。
+3. **画面例** で表示幅を 320、390、768、1440px に切り替えます。文字を拡大したときに、説明や主要な操作が見切れないかを確認します。
+4. **Accessibility** パネルで axe の検査結果を確認します。自動判定できなかった項目、読み上げ順、入力エラーからの復帰は手動で確認してください。
+
+[配色ツールバー](https://storybook.js.org/docs/essentials/toolbars-and-globals)・[表示幅](https://storybook.js.org/docs/essentials/viewport)・[アクセシビリティ検査](https://storybook.js.org/docs/writing-tests/accessibility-testing) の詳細は Storybook の公式資料にあります。
+
+## 変更するとき
+
+- 共通の色・文字・間隔・部品のスタイルは [本体の layout.html](../internal/web/templates/layout.html) で管理します。`.storybook/preview.js` が先頭の `<style>` を使います。プレビューでは固定サイドバーの余白だけを調整します。
+- 承認者の入力例は [settings.html](../internal/web/templates/settings.html) の `initMembers` をビルド時に取り込みます。`stories/members-plugin.js` が初期化関数を取得できない場合、ビルドは失敗します。保存処理や外部サービスには接続しません。
+- `stories/*.stories.js` に通常状態、空、長い値、失敗など必要な状態を追加します。日本語のタイトルと一意の英数字 ID を付けます。操作できる例には `play` で期待する挙動を記述します。
+- 入力値や Controls の値を表示するときは DOM の `textContent` または `value` を使います。本番データや認証情報は使用しません。
+
+## 配色のテストとビルド
+
+`design-system` ディレクトリで実行します。
+
+```sh
+npm test
+npm run storybook -- --smoke-test --ci
+npm run build-storybook
+```
+
+`npm test` は本体の配色変数を読み取り、ライトとダークで[通常の文字](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)が 4.5:1 以上、[入力欄の輪郭やフォーカス表示](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)が 3:1 以上かを調べます。背景や状態を追加したときは `test/contrast.test.js` に該当する色の組み合わせを追加してください。
+
+`--smoke-test` で開発サーバーの起動を確認し、`npm run build-storybook` で静的ファイルを `storybook-static/` に出力します。生成物は Git の管理対象外です。これらのコマンドではブラウザ上の `play` や axe の検査を実行しません。実際に重なり合う色、拡大表示、キーボード操作は各ストーリーで確認します。
+
+## ブラウザでの自動テスト
+
+[Storybook の Vitest アドオン](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon)を使って全ストーリーをライトとダークで実行します。操作例の `play` が失敗した場合や [axe が違反を検出した場合](https://storybook.js.org/docs/writing-tests/accessibility-testing)はテストが失敗します。Storybook の開発サーバーを別途起動する必要はありません。
+
+既に Chrome がある Linux 環境では、`design-system` で次のように実行します。
+
+```sh
+CHROME_PATH="$(command -v google-chrome)" npm run test:stories
+```
+
+Playwright の Chromium を使う場合は、初回にブラウザをインストールします。
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:stories
+```
+
+各テーマの対象ファイルを調べるには `npx vitest list --filesOnly` を使います。このコマンドだけではブラウザテストは実行されません。
