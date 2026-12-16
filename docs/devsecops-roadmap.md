@@ -385,3 +385,4 @@ GitHub credential context は collector/updater/action がどの GitHub principa
 - K287 は [設定対象と収集の照合](configured-coverage.md) まで。組織全体の母数と直近未取得の理由は推定しない。
 - K297・K299 は修正候補の照合と出典の表示まで。PR の送信や再検査は別工程。K298 は [画面内の一時保存](saved-findings.md) まで。
 - 設定から OpenAPI 記述を表示・保存できる。参照 API のうち一覧・詳細・関連の 3 操作に限定する。AI 接続先の設定とは独立している。
+- K400・K274 は未入力の環境・配備版・公開範囲から [手入力画面](findings-ui-spec.md) を開き、同じ資産の環境候補と検出ごとの情報を区別する。実環境への反映確認や優先度への自動加点は行わない。
