@@ -46,7 +46,7 @@ func TestSettingsDirectoryLinksReachRenderedGroups(t *testing.T) {
 				}
 			}
 			for id, visible := range map[string]bool{
-				"appearance": true, "monitor-targets": true, "rss-feeds": true,
+				"github-app": true, "startup": true, "settings-all": true, "appearance": true, "monitor-targets": true, "rss-feeds": true,
 				"poll-settings": true, "notification-settings": true, "slack-settings": true, "discord-settings": true,
 				"ai-evaluation": true, "cli-paths": true, "settings-save": true,
 				"codex-auth": provider == "codex", "sandbox-settings": provider != "hermes",
@@ -56,5 +56,40 @@ func TestSettingsDirectoryLinksReachRenderedGroups(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSettingsListFiltersAndForms(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	res := httptest.NewRecorder()
+	srv.handleSettings(res, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	body := res.Body.String()
+	if res.Code != http.StatusOK {
+		t.Fatalf("settings response status %d", res.Code)
+	}
+	for _, key := range []string{"targets", "feeds"} {
+		for _, fragment := range []string{
+			`for="filter-` + key + `"`, `id="filter-` + key + `"`,
+			`aria-controls="list-` + key + `"`, `id="list-` + key + `"`,
+		} {
+			if strings.Count(body, fragment) != 1 {
+				t.Errorf("missing or duplicate %s", fragment)
+			}
+		}
+	}
+	for _, pair := range [][2]string{
+		{`action="/settings/targets/add"`, `id="list-targets"`},
+		{`action="/settings/rss/add"`, `id="list-feeds"`},
+	} {
+		before, _, found := strings.Cut(body, pair[1])
+		if !found || !strings.Contains(before, pair[0]) {
+			t.Errorf("expected %s before %s", pair[0], pair[1])
+		}
+	}
+	_, after, _ := strings.Cut(body, `action="/settings" class="settings-general">`)
+	shared, _, ok := strings.Cut(after, "</form>")
+	if !ok || !strings.Contains(shared, `id="settings-save"`) || !strings.Contains(shared, `id="slack-settings"`) ||
+		!strings.Contains(shared, `id="ai-evaluation"`) || strings.Contains(shared, `type="search"`) {
+		t.Error("shared settings must still submit together without local filters")
 	}
 }
