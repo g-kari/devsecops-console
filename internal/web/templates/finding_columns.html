@@ -29,6 +29,7 @@
     </dl>
     <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
+    <a class="fc-link" id="open-linear" href="#linear">Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</a>
     <a class="fc-link" id="open-events" href="#events">対応履歴</a>
     <a class="fc-link" id="open-related" href="#related">同じ CVE の記録</a>
     <div class="fc-tools">
@@ -67,6 +68,12 @@
     <p>実環境での到達性と監査結果は未確認です。以下は検出元の観測記録です。</p>
     {{template "nativeObservations" .}}
   </section>
+  <section class="fc-pane fc-fact" id="linear" tabindex="-1" aria-label="Linear の課題">
+    <div class="fc-tools"><a href="#open-linear">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    <h2>Linear の課題</h2>
+    {{template "nativeLinear" .}}
+  </section>
   <section class="fc-pane fc-fact" id="events" tabindex="-1" aria-label="対応履歴">
     <div class="fc-tools"><a href="#open-events">対応判断へ戻る</a></div>
     {{template "fcIdentity" .}}
@@ -88,3 +95,38 @@
 
 {{define "fcIdentity"}}<p class="fc-meta">{{findingOrUnknown .Detail.Asset.Environment}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
+
+{{define "nativeLinear"}}
+{{if .Linear}}
+  <p>最後に確認した状態です。Linear で完了しても、この案件の解消にはなりません。</p>
+  {{range .Linear}}
+  <h3>{{.Issue.Team.Key}}</h3>
+  {{if and .Issue.Identifier .Issue.Link}}
+    <a class="fc-link" rel="noreferrer noopener" href="/findings/{{$.Detail.Finding.ID}}/linear/{{.Issue.Team.ID}}">{{.Issue.Identifier}} を Linear で開く</a>
+    <dl class="fc-facts">
+      <div><dt>状態</dt><dd>{{.Issue.State.Name}}</dd></div>
+      <div><dt>確認日時（UTC）</dt><dd>{{findingTime .RecordedAt}}</dd></div>
+    </dl>
+  {{else}}
+    <p class="finding-notice">起票結果が未確認です。再送せず、保存済みの Issue ID で照合してください。</p>
+  {{end}}
+  <details class="finding-context">
+    <summary>状態を照合するコマンド</summary>
+    <p>本体のコマンド名に続けて指定します。</p>
+    <code>linear sync --finding {{$.Detail.Finding.ID}} --team {{.Issue.Team.ID}}</code>
+  </details>
+  {{end}}
+{{else}}
+  <p>関連付けた Issue はありません。</p>
+{{end}}
+<details class="finding-context"{{if not .Linear}} open{{end}}>
+  <summary>チームごとに Issue を関連付ける</summary>
+  <p>端末で本体のコマンド名に続けて実行します。環境変数 LINEAR_API_KEY と LINEAR_TEAM_ID を設定し、必要に応じて --db で本体の DB を指定してください。</p>
+  <h3>既存の Issue を使う</h3>
+  <p>例の DEV-42 を対象の番号に置き換えます。</p>
+  <code>linear link --finding {{.Detail.Finding.ID}} --issue DEV-42</code>
+  <h3>新規起票の内容を確認する</h3>
+  <code>linear preview --finding {{.Detail.Finding.ID}}</code>
+  <p>確認だけでは作成されません。出力された送信先と内容を確認してから、作成に進んでください。</p>
+</details>
+{{end}}

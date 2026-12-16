@@ -59,6 +59,7 @@ type nativeFindingsPage struct {
 }
 
 type nativeFindingDetailPage struct {
+	Linear      []store.LinearLink
 	Queue       *nativeFindingsPage
 	PrevItem    string
 	NextItem    string
@@ -81,6 +82,7 @@ type nativeFindingDetailPage struct {
 func (s *Server) registerFindingsConsole(mux *http.ServeMux) {
 	mux.HandleFunc("GET /findings", s.handleNativeFindings)
 	mux.HandleFunc("GET /findings/{id}", s.handleNativeFindingDetail)
+	mux.HandleFunc("GET /findings/{id}/linear/{team}", s.openLinearIssue)
 	mux.HandleFunc("GET /findings/", func(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusNotFound)
 	})
@@ -305,6 +307,11 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 	data := nativeFindingDetailPage{
 		Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related,
 		Rows: nativeFindingRows(related.FindingPage), BackURL: back, Step: findingNextStep(detail.Finding.Finding),
+	}
+	data.Linear, err = s.store.LinearLinks(r.Context(), id)
+	if err != nil {
+		s.nativeFindingReadError(w, r, "linear_links", err)
+		return
 	}
 	data.RelatedURL = "/api/v1/findings/" + id + "/related?" + values.Encode()
 	if list != "" {

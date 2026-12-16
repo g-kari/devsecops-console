@@ -1110,6 +1110,7 @@
     }
     .fc-link:hover { background: var(--color-surface); }
     .fc-link + .fc-tools { margin-block-start: 1rem; }
+    .finding-context code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
     .fc-facts { margin-block: .625rem 1rem; }
     .fc-facts > div {
       display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
@@ -1170,7 +1171,7 @@
     .fc-link[aria-current], .fc-board:has(#versions:target, #original:target) #open-versions,
     .fc-board:has(#original:target) #open-original, .fc-board:has(#related:target) #open-related,
     .fc-board:has(#audit:target) #open-audit, .fc-board:has(#events:target) #open-events,
-    .fc-board:has(#summary:target) #open-summary {
+    .fc-board:has(#linear:target) #open-linear, .fc-board:has(#summary:target) #open-summary {
       background: var(--color-surface); box-shadow: inset 4px 0 var(--color-text);
     }
     .fc-board .finding-item:has(h3 a:target) { padding-inline-start: .875rem; }

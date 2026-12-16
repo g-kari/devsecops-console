@@ -26,6 +26,10 @@
   </details>
   {{if .Detail.Observations}}<a href="#observations-heading">検出元の証拠を見る</a>{{end}}
 </section>
+<details class="card finding-context">
+  <summary>Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</summary>
+  {{template "nativeLinear" .}}
+</details>
 <div class="finding-detail-grid">
 {{template "nativeRecord" .}}
   <section class="card" aria-labelledby="finding-asset-heading"><div class="section-heading"><h2 id="finding-asset-heading">資産</h2><a href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a></div><dl class="finding-facts">

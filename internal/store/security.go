@@ -37,6 +37,9 @@ var dependabotAttemptScopeSchema string
 //go:embed migrations/008_source_trend_lookup.sql
 var sourceTrendLookupSchema string
 
+//go:embed migrations/009_linear_links.sql
+var linearLinksSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -137,6 +140,9 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, linearLinksSchema); err != nil {
+		return fmt.Errorf("Linear 参照 migration: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("security migration確定失敗: %w", err)
