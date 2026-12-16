@@ -99,11 +99,35 @@ func TestDeploymentEditorFromQueueAndDecision(t *testing.T) {
 	if !strings.Contains(sibling, "本番") || strings.Contains(sibling, "1.2&lt;test&gt;") {
 		t.Fatal("share names only")
 	}
+	asset := nativeConsoleRequest(t, srv, http.MethodGet, "/assets/"+data[id][0].AssetID, http.StatusOK)
+	if !strings.Contains(asset, "1.2&lt;test&gt;") {
+		t.Fatal("asset finding lost its local deployment")
+	}
 	results := savedResults(t, srv, url.Values{"environment": {"本番"}}.Encode(), http.StatusOK)
 	if !strings.Contains(results, "検索結果 1件") {
 		t.Fatal("environment filter must match the recorded finding only")
 	}
+	longName := strings.Repeat("本", 64)
+	fields.Set("environment", longName)
+	post(path, fields, http.StatusSeeOther)
+	results = savedResults(t, srv, url.Values{"environment": {longName}}.Encode(), http.StatusOK)
+	if !strings.Contains(results, "検索結果 1件") {
+		t.Fatal("a 64-character saved name must be searchable")
+	}
 	if nativeSnapshot(t, db) != before {
 		t.Fatal("manual entries changed source state")
+	}
+}
+
+func TestDeploymentReasonReflectsManualVersion(t *testing.T) {
+	for _, task := range []string{"配備版と修正版を照合", "利用中の版を確認"} {
+		step := findingStep{Task: task, Reason: "配備状況は未確認"}
+		if step.withDeployment(deploymentView{}) != step {
+			t.Fatal("unknown version changed the reason")
+		}
+		updated := step.withDeployment(deploymentView{HasVersion: true})
+		if !strings.Contains(updated.Reason, "手入力") || updated.Task != task {
+			t.Errorf("inconsistent guidance for %q", task)
+		}
 	}
 }

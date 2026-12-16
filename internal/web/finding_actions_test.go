@@ -39,6 +39,10 @@ func TestFindingActionsReadOnlyPage(t *testing.T) {
 	if strings.Contains(page, imported) || strings.Contains(page, first) == strings.Contains(page, second) {
 		t.Fatal("expected exactly one filtered record")
 	}
+	focus := nativeConsoleRequest(t, srv, http.MethodGet, route+"?limit=50&view=focus", http.StatusOK)
+	if !strings.Contains(focus, "表示中の記録 1件") || !strings.Contains(focus, "limit=50&amp;offset=1&amp;view=focus") {
+		t.Fatal("focus must page by one while retaining the original page size")
+	}
 	page = nativeConsoleRequest(t, srv, http.MethodGet, route+"?cve=cve-2099-0001", http.StatusOK)
 	for _, want := range []string{first, second, imported, html.EscapeString(nativeID), "example/service:1", "console-synthetic", "先頭との違い", "#events"} {
 		if !strings.Contains(page, want) {
@@ -126,5 +130,22 @@ func TestFindingActionsRequireIdenticalBoundTargets(t *testing.T) {
 	result := buildFindingActions([]store.ActionEvidence{item, peer}, findingListState{}, at)
 	if result.Candidates != 0 || len(result.Groups) != 2 {
 		t.Fatal("resolved and accepted records must remain visible outside update candidates")
+	}
+}
+
+func TestActionRecordedPathRetainsAttribution(t *testing.T) {
+	var item store.ActionEvidence
+	item.Source, item.Category = "dependabot", "vulnerability"
+	item.VulnerabilityID, item.PackageName, item.PackageEcosystem = "CVE-2099-0001", "demo", "npm"
+	item.CanonicalKey = `["CVE-2099-0001","npm","demo","app/lock"]`
+	other := item
+	other.Source = "trivy"
+	other.CanonicalKey = `["CVE-2099-0001","npm","demo","other/lock"]`
+	if recordedActionPath(item) != "app/lock" || !strings.Contains(actionDifferences(item, other), "パス") {
+		t.Fatal("lost path difference")
+	}
+	other.PackageName = "unrelated"
+	if recordedActionPath(other) != "" {
+		t.Fatal("path from another package")
 	}
 }

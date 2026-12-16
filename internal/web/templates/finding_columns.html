@@ -19,7 +19,7 @@
     <h2>{{.Step.Task}}</h2>
     <p class="fc-meta">{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else}}{{.Detail.Finding.ID}}{{end}}</p>
     <h3>次にすること</h3>
-    <p>{{if and .Context.HasVersion (eq .Step.Task "配備版と修正版を照合")}}手入力した配備版と、検出元が示す修正版を環境ごとに照合してください。{{else}}{{.Step.Reason}}{{end}}</p>
+    <p>{{.Step.Reason}}</p>
     <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
     <h3>判断の根拠</h3>
     <dl class="fc-facts">
@@ -99,7 +99,7 @@
 </div>
 {{end}}
 
-{{define "fcIdentity"}}<p class="fc-meta">{{if .Context.Names}}{{.Context.Names}}{{else}}<a href="{{.Context.EditURL}}">環境を入力</a>{{end}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
+{{define "fcIdentity"}}<p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
 
 {{define "nativeLinear"}}
@@ -139,6 +139,12 @@
 {{end}}
 
 {{define "deploymentFacts"}}
+  {{if not .Entries}}
+    <dl class="fc-facts">
+      <div><dt>実際の配備版</dt><dd><a href="{{.VersionsURL}}#version">配備版を入力</a></dd></div>
+      <div><dt>公開範囲</dt><dd><a href="{{.VersionsURL}}#exposure">公開範囲を入力</a></dd></div>
+    </dl>
+  {{end}}
   {{range .Entries}}
     <h3>{{.Environment}}（手入力）</h3>
     <dl class="fc-facts">
@@ -146,5 +152,5 @@
       <div><dt>公開範囲</dt><dd>{{if eq .Exposure "public"}}インターネット公開{{else if eq .Exposure "internal"}}内部のみ{{else if eq .Exposure "private"}}非公開{{else}}<a href="{{$.VersionsURL}}#exposure-{{.Revision}}">公開範囲を入力</a>{{end}}</dd></div>
     </dl>
   {{end}}
-  <a class="deployment-edit" href="{{.VersionsURL}}">{{if .Entries}}環境を編集・追加{{else if .Names}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>
+  {{if .Entries}}<a class="deployment-edit" href="{{.VersionsURL}}">環境を編集・追加</a>{{else if not .Names}}<a class="deployment-edit" href="{{.VersionsURL}}#environment">環境を入力</a>{{end}}
 {{end}}

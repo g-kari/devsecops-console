@@ -323,6 +323,7 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.Context = newDeploymentView(id, detail.Asset.Environment, contexts[id], list, "decision")
+	data.Step = data.Step.withDeployment(data.Context)
 	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
 		s.nativeFindingReadError(w, r, "related_context", err)
 		return

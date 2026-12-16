@@ -5,7 +5,7 @@
 <nav class="finding-jumps" aria-label="詳細の目次"><a href="#finding-object-heading">検出記録</a><a href="#finding-asset-heading">資産</a><a href="#related">同じ CVE</a><a href="#observations-heading">証拠</a><a href="#events-heading">履歴</a></nav>
 <section class="card" aria-labelledby="finding-action-heading">
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
-  <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{if and .Context.HasVersion (eq .Step.Task "配備版と修正版を照合")}}環境ごとに記録した版を確認してください。{{else}}{{.Step.Reason}}{{end}}</span></p>
+  <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
   <p class="finding-target">対象資産 <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a>{{with .Detail.Asset.Environment}} ／ 検出元の環境 {{.}}{{end}}</p>
   <div id="deployment">{{template "deploymentFacts" .Context}}</div>
   {{if and (eq .Detail.Finding.Category "vulnerability") .Detail.Finding.PackageName}}

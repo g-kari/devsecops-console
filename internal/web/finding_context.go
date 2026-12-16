@@ -80,6 +80,7 @@ func (s *Server) applyDeploymentRows(r *http.Request, rows []nativeFindingRow, l
 			panel = "queue"
 		}
 		row.Context = newDeploymentView(row.ID, row.AssetEnvironment, contexts[row.ID], list, panel)
+		row.Step = row.Step.withDeployment(row.Context)
 	}
 	return nil
 }

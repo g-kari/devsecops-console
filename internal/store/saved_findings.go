@@ -3,27 +3,40 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
-	"time"
-
-	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"strings"
 )
 
-// QuerySavedFindings applies environment and optional task matching before
-// paging. The caller supplies the same pure task predicate used by the UI.
-// Only one page of matches is retained, and only those rows need enrichment.
-func (s *Store) QuerySavedFindings(ctx context.Context, q FindingQuery, environment string, match func(model.Finding) bool) (FindingPage, error) {
-	if environment == "" && match == nil {
+// SavedTask is the position of a task in the console's savedTasks list.
+// Zero means no task filter. Never persist these presentation indexes.
+type SavedTask int
+
+const (
+	AllTasks SavedTask = iota
+	CheckFix
+	CheckVersion
+	CheckScope
+	CheckDecision
+	CheckResolution
+	CheckSuppression
+	CheckSource
+)
+
+// QuerySavedFindings filters before counting and paging. Only the selected
+// page is decoded and enriched, including when task and environment are set.
+func (s *Store) QuerySavedFindings(ctx context.Context, q FindingQuery, environment string, task SavedTask) (FindingPage, error) {
+	if environment == "" && task == AllTasks {
 		return s.QueryFindingsPage(ctx, q)
 	}
 	if err := validateFindingQuery(q); err != nil {
 		return FindingPage{}, fmt.Errorf("validate saved search: %w", err)
 	}
-	if !validSecurityQueryText(environment, 128) {
-		return FindingPage{}, fmt.Errorf("invalid environment")
+	if !validSecurityQueryText(environment, 256) || task < AllTasks || task > CheckSource {
+		return FindingPage{}, fmt.Errorf("invalid search refinement")
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return FindingPage{}, fmt.Errorf("wait for search: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -31,59 +44,28 @@ func (s *Store) QuerySavedFindings(ctx context.Context, q FindingQuery, environm
 	}
 	defer func() { _ = tx.Rollback() }()
 	where, args := findingQuerySQL(q)
+	var clauses []string
+	if where != "" {
+		clauses = append(clauses, strings.TrimPrefix(where, " WHERE "))
+	}
 	if environment != "" {
-		if where == "" {
-			where = " WHERE "
-		} else {
-			where += " AND "
-		}
-		where += "(a.environment=? OR EXISTS (SELECT 1 FROM finding_contexts c WHERE c.finding_id=f.id AND c.asset_id=a.id AND c.environment=?))"
+		clauses = append(clauses, "(a.environment=? OR EXISTS (SELECT 1 FROM finding_contexts c WHERE c.finding_id=f.id AND c.asset_id=a.id AND c.environment=?))")
 		args = append(args, environment, environment)
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT f.body_json FROM findings AS f JOIN assets AS a ON a.id=f.asset_id"+where+
-		" ORDER BY "+securityTimeDescending("f.last_seen")+", f.id ASC", args...)
+	if task != AllTasks {
+		clauses = append(clauses, `(CASE
+			WHEN f.source_status='resolved' THEN ?
+			WHEN f.source_status='suppressed' THEN ?
+			WHEN f.source_status<>'active' THEN ?
+			WHEN f.triage_status IN ('closed','risk_accepted') THEN ?
+			WHEN f.category='vulnerability' AND COALESCE(json_extract(f.body_json,'$.package_name'),'')<>'' THEN
+				CASE WHEN COALESCE(json_extract(f.body_json,'$.fixed_version'),'')<>'' THEN ? ELSE ? END
+			ELSE ? END)=?`)
+		args = append(args, CheckResolution, CheckSuppression, CheckSource, CheckDecision, CheckFix, CheckVersion, CheckScope, task)
+	}
+	page, err := readFilteredFindingPage(ctx, tx, q, " WHERE "+strings.Join(clauses, " AND "), args)
 	if err != nil {
-		return FindingPage{}, fmt.Errorf("query saved search: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	page := FindingPage{Limit: q.Limit, Offset: q.Offset}
-	found := make([]model.Finding, 0, q.Limit)
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			return FindingPage{}, fmt.Errorf("read search candidate: %w", err)
-		}
-		keep := page.Total >= q.Offset && len(found) < q.Limit
-		var f model.Finding
-		if keep || match != nil {
-			if err := json.Unmarshal(raw, &f); err != nil {
-				return FindingPage{}, fmt.Errorf("decode search candidate: %w", err)
-			}
-		}
-		if match != nil && !match(f) {
-			continue
-		}
-		if keep {
-			found = append(found, f)
-		}
-		page.Total++
-	}
-	if err := rows.Err(); err != nil {
-		return FindingPage{}, fmt.Errorf("iterate search candidates: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return FindingPage{}, fmt.Errorf("close search candidates: %w", err)
-	}
-	for _, f := range found {
-		view, err := projectFinding(ctx, tx, f, q.Source)
-		if err != nil {
-			return FindingPage{}, fmt.Errorf("project search result: %w", err)
-		}
-		page.Items = append(page.Items, view)
-	}
-	page.Enrichments, err = readFindingEnrichments(ctx, tx, found, time.Now().UTC())
-	if err != nil {
-		return FindingPage{}, fmt.Errorf("read search evidence: %w", err)
+		return FindingPage{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return FindingPage{}, fmt.Errorf("finish search: %w", err)

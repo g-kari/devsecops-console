@@ -346,6 +346,10 @@ func readFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, exclud
 		where += "f.id<>?"
 		args = append(args, excludedID)
 	}
+	return readFilteredFindingPage(ctx, tx, query, where, args)
+}
+
+func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, where string, args []any) (FindingPage, error) {
 	from := ` FROM findings AS f JOIN assets AS a ON a.id=f.asset_id` + where
 	page := FindingPage{Items: make([]FindingView, 0), Limit: query.Limit, Offset: query.Offset}
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&page.Total); err != nil {
