@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,5 +51,44 @@ func TestLinearReservationChecksSnapshotAndSerializesAttempts(t *testing.T) {
 	}
 	if err := s.RefreshLinear(ctx, f.ID, prior, receipt, actor); err == nil {
 		t.Fatal("accepted stale refresh")
+	}
+}
+
+func TestOpenLinearStoreDoesNotMigrateOrWriteOnPreview(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unrelated.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if _, err := raw.Exec("CREATE TABLE unrelated(id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := OpenLinearStore(path, false); err == nil {
+		_ = s.Close()
+		t.Fatal("other application DB accepted")
+	}
+	var count int
+	if err := raw.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("unrelated DB was changed: %d %v", count, err)
+	}
+
+	path = filepath.Join(t.TempDir(), "console database.db")
+	app, err := NewWithPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, ro := range []bool{true, false} {
+		s, err := OpenLinearStore(path, ro)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		if _, err := s.db.Exec("UPDATE linear_links SET revision=revision"); (err != nil) != ro {
+			t.Fatalf("unexpected write result for readOnly=%t: %v", ro, err)
+		}
 	}
 }

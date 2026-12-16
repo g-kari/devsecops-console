@@ -158,3 +158,38 @@ func TestLinearLostResponseSurvivesRestartAndReconcilesWithoutResolving(t *testi
 		t.Fatalf("missing audit: %+v", d.Events)
 	}
 }
+
+func TestLinearRetryRequiresFreshApprovalAndKeepsReservedUUID(t *testing.T) {
+	db := store.New()
+	t.Cleanup(func() { _ = db.Close() })
+	id := seedLinearFinding(t, db)
+	ctx := context.Background()
+	a := &linearFake{lost: true}
+	o := approvedLinear(t, db, a, id)
+	if _, err := runLinear(ctx, db, a, o); err == nil {
+		t.Fatal("expected uncertain result")
+	}
+	reserved := a.saved.ID
+	a.saved = linear.Issue{}
+	o.retryID = reserved
+	if _, err := runLinear(ctx, db, a, o); err == nil || a.created != 1 {
+		t.Fatal("reused original approval")
+	}
+	o.action, o.approve = "preview", ""
+	result, err := runLinear(ctx, db, a, o)
+	if err != nil || !strings.Contains(result, reserved) {
+		t.Fatalf("preview: %q %v", result, err)
+	}
+	_, code, ok := strings.Cut(result, "--approve ")
+	if !ok {
+		t.Fatal("no retry approval")
+	}
+	o.action, o.approve = "create", code
+	a.lost = false
+	if _, err := runLinear(ctx, db, a, o); err != nil || a.saved.ID != reserved || a.created != 2 {
+		t.Fatalf("explicit retry: %v", err)
+	}
+	if _, err := runLinear(ctx, db, a, o); err == nil || a.created != 2 {
+		t.Fatal("reused retry after confirmation")
+	}
+}

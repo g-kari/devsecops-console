@@ -6,11 +6,44 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/linear"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
+
+// OpenLinearStore opens an existing console database without creating or
+// migrating tables. The regular application owns schema upgrades.
+func OpenLinearStore(path string, readOnly bool) (*Store, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve Linear DB: %w", err)
+	}
+	name := filepath.ToSlash(abs)
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name
+	}
+	uri := url.URL{Scheme: "file", Path: name, RawQuery: "mode=rw"}
+	if readOnly {
+		uri.RawQuery = "mode=ro"
+	}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, fmt.Errorf("open Linear DB: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	var count int
+	err = db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table'
+		AND name IN ('app_migrations','findings','assets','events','linear_links')`).Scan(&count)
+	if err != nil || count != 5 {
+		_ = db.Close()
+		return nil, errors.New("対応する DB を確認できません。対象のパスと更新後の本体の初回起動を確認してください")
+	}
+	return &Store{db: db}, nil
+}
 
 // LinearLink is a team-scoped receipt. An empty identifier requires reconciliation.
 type LinearLink struct {
@@ -63,6 +96,26 @@ func (s *Store) ReserveLinear(ctx context.Context, finding model.Finding, team l
 	return id, nil
 }
 
+// RetryLinear reuses a previously reserved UUID after explicit review.
+// The revision prevents replaying a retry approval or racing a confirmed sync.
+func (s *Store) RetryLinear(ctx context.Context, finding model.Finding, prior LinearLink, actor, approval string) error {
+	i := prior.Issue
+	if !linear.UUID(i.ID) || !linear.UUID(i.Team.ID) || !linear.UUID(actor) || i.Identifier != "" || len(approval) != 64 {
+		return errors.New("invalid Linear retry")
+	}
+	body, err := json.Marshal(finding)
+	if err != nil {
+		return fmt.Errorf("prepare Linear retry: %w", err)
+	}
+	return s.writeLinear(ctx, finding.ID, actor, "linear.retry", approval, i, func(tx *sql.Tx, at string) (sql.Result, error) {
+		return tx.ExecContext(ctx, `UPDATE linear_links SET recorded_at=?,revision=revision+1
+			WHERE finding_id=? AND team_id=? AND issue_id=? AND identifier='' AND revision=?
+			AND EXISTS (SELECT 1 FROM findings WHERE id=? AND body_json=? AND source_status='active'
+			AND triage_status NOT IN ('closed','risk_accepted'))`,
+			at, finding.ID, i.Team.ID, i.ID, prior.Revision, finding.ID, string(body))
+	})
+}
+
 // LinkLinear associates a verified, existing issue without modifying it.
 func (s *Store) LinkLinear(ctx context.Context, finding model.Finding, issue linear.Issue, actor string) error {
 	if !issue.Matches(issue.Team.ID, issue.ID) {
@@ -95,7 +148,7 @@ func (s *Store) insertLinear(ctx context.Context, finding model.Finding, i linea
 // RefreshLinear saves a verified receipt only if no more recent sync won the race.
 func (s *Store) RefreshLinear(ctx context.Context, findingID string, prior LinearLink, i linear.Issue, actor string) error {
 	if !linear.UUID(actor) || !i.Matches(prior.Issue.Team.ID, prior.Issue.ID) {
-		return errors.New("Linear issue or team changed")
+		return errors.New("unexpected Linear issue or team")
 	}
 	kind := "linear.synced"
 	if prior.Issue.Identifier == "" {
@@ -131,7 +184,7 @@ func (s *Store) writeLinear(ctx context.Context, findingID, actor, kind, before 
 	}
 	id, err := securityID()
 	if err != nil {
-		return fmt.Errorf("Linear event ID: %w", err)
+		return fmt.Errorf("generate Linear event ID: %w", err)
 	}
 	e := model.Event{
 		ID: id, EntityID: findingID, Actor: "linear:" + actor, Timestamp: now, EventType: kind,

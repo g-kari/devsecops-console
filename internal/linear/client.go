@@ -104,27 +104,27 @@ type response struct {
 func (c *Client) call(ctx context.Context, query string, vars map[string]any) (response, error) {
 	data, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
-		return response{}, fmt.Errorf("Linear request: %w", err)
+		return response{}, fmt.Errorf("prepare Linear request: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
 	if err != nil {
-		return response{}, fmt.Errorf("Linear request: %w", err)
+		return response{}, fmt.Errorf("prepare Linear request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", c.key)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return response{}, errors.New("Linear との通信に失敗しました")
+		return response{}, errors.New("接続先の Linear と通信できません")
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return response{}, fmt.Errorf("Linear HTTP %d", res.StatusCode)
+		return response{}, fmt.Errorf("応答エラー (Linear HTTP %d)", res.StatusCode)
 	}
 	const limit = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	var result response
 	if err != nil || len(body) > limit || json.Unmarshal(body, &result) != nil || len(result.Errors) != 0 {
-		return response{}, errors.New("Linear の応答を確認できません。権限と対象を確認してください")
+		return response{}, errors.New("正常な応答を確認できません。権限と対象を確認してください")
 	}
 	return result, nil
 }
@@ -136,7 +136,7 @@ func (c *Client) Destination(ctx context.Context, team string) (string, Team, er
 		return "", Team{}, err
 	}
 	if !UUID(r.Data.Viewer.ID) || !UUID(team) || r.Data.Team.ID != team || !keyPattern.MatchString(r.Data.Team.Key) {
-		return "", Team{}, errors.New("Linear の利用者またはチームを確認できません")
+		return "", Team{}, errors.New("利用者またはチームを確認できません")
 	}
 	return r.Data.Viewer.ID, r.Data.Team, nil
 }
@@ -146,7 +146,7 @@ const issueFields = `{ id identifier url team { id key } state { name } }`
 // Lookup fetches a saved UUID or a user-selected issue without mutating it.
 func (c *Client) Lookup(ctx context.Context, team, ref string) (string, Issue, error) {
 	if !IssueRef(ref) || !UUID(team) {
-		return "", Issue{}, errors.New("Linear の参照形式が不正です")
+		return "", Issue{}, errors.New("指定した Issue の参照形式が不正です")
 	}
 	r, err := c.call(ctx, `query Lookup($id: String!) { viewer { id } issue(id: $id) `+issueFields+` }`, map[string]any{"id": ref})
 	if err != nil {
@@ -161,7 +161,7 @@ func (c *Client) Lookup(ctx context.Context, team, ref string) (string, Issue, e
 // Create submits exactly one mutation using an already reserved UUID.
 func (c *Client) Create(ctx context.Context, team, id, title, description string) (Issue, error) {
 	if !UUID(id) || !UUID(team) || id[14] != '4' {
-		return Issue{}, errors.New("Linear の作成先または予約 ID が不正です")
+		return Issue{}, errors.New("起票先または予約 ID が不正です")
 	}
 	input := map[string]string{"id": id, "teamId": team, "title": title, "description": description}
 	r, err := c.call(ctx, `mutation Create($input: IssueCreateInput!) { issueCreate(input: $input) { success issue `+issueFields+` } }`, map[string]any{"input": input})
@@ -169,7 +169,7 @@ func (c *Client) Create(ctx context.Context, team, id, title, description string
 		return Issue{}, err
 	}
 	if !r.Data.IssueCreate.Success || !r.Data.IssueCreate.Issue.Matches(team, id) {
-		return Issue{}, errors.New("Linear の起票結果を確認できません")
+		return Issue{}, errors.New("起票結果を確認できません")
 	}
 	return r.Data.IssueCreate.Issue, nil
 }

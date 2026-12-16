@@ -109,6 +109,7 @@
     </dl>
   {{else}}
     <p class="finding-notice">起票結果が未確認です。再送せず、保存済みの Issue ID で照合してください。</p>
+    <p>予約した Issue UUID <code>{{.Issue.ID}}</code></p>
   {{end}}
   <details class="finding-context">
     <summary>状態を照合するコマンド</summary>

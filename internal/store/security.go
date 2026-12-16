@@ -142,7 +142,7 @@ func (s *Store) migrateSecurity() error {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, linearLinksSchema); err != nil {
-		return fmt.Errorf("Linear 参照 migration: %w", err)
+		return fmt.Errorf("migrate Linear links: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("security migration確定失敗: %w", err)
