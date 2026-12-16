@@ -1,0 +1,51 @@
+{{define "content"}}
+<header class="finding-page-heading overview-page-heading">
+  <h1>設定対象と収集記録</h1>
+  <div class="page-actions">
+    <a class="btn btn-ghost interactive-scale" href="/integrations">収集記録へ戻る</a>
+    <a class="btn btn-ghost interactive-scale" href="/settings/repositories">監視設定</a>
+  </div>
+</header>
+<p class="finding-notice">Dependabot の監視設定と、リポジトリ名が完全に一致する最新の保存記録を照合します。外部への接続や収集は行いません。</p>
+{{if .Notice}}<p class="msg msg-error" role="status">{{.Notice}}</p>{{end}}
+{{if .OwnerWide}}<p class="finding-notice">オーナー単位の設定があります。配下の全リポジトリ数は不明です。個別に指定された対象だけを表示します。</p>{{end}}
+<section aria-labelledby="configured-heading">
+  <div class="section-heading finding-list-header">
+    <h2 id="configured-heading">個別指定 {{.Explicit}} 件{{if .Explicit}} ／ 要確認 {{.Review}} 件{{end}}</h2>
+    {{if .Explicit}}<a href="{{.ToggleURL}}">{{if .ReviewOnly}}すべて表示{{else}}要確認だけ表示{{end}}</a>{{end}}
+  </div>
+  <p class="console-result-meta">設定の版 {{.Revision}} ／ 評価時点（UTC）{{findingTime .AsOf}} ／ <a href="/integrations/coverage">現在時刻で再表示</a></p>
+  {{if .Rows}}
+  <ul class="console-record-list">
+    {{range .Rows}}
+    <li>
+      <h3>{{.Scope}}</h3>
+      <p class="finding-jumps">
+        <span class="badge {{if .Failed}}badge-error{{else if .Review}}badge-warn{{else}}badge-info{{end}}">{{.Label}}</span>
+        {{if .Old}}<span class="badge badge-warn">古い記録</span>{{end}}
+        {{if .HistoryURL}}<span class="finding-caption">{{findingTime .RecordedAt}}</span>
+        <a href="{{.HistoryURL}}" aria-label="{{.Scope}} の最新の試行と最後の成功を見る">試行と最後の成功</a>{{end}}
+      </p>
+      {{if .Reason}}<p>{{.Reason}}</p>{{end}}
+      {{if .Old}}<p>設定した収集間隔を超えています。次の収集記録があるか確認してください。</p>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="finding-empty">{{if not .Explicit}}除外設定を適用した後、個別指定の対象はありません。{{else if not .Matching}}要確認に該当する個別指定の対象はありません。{{else}}このページには対象がありません。{{end}}</p>
+  {{end}}
+  {{if or .NextURL .PreviousURL}}
+  <nav class="pagination" aria-label="設定対象のページ">
+    {{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}
+    {{if .Rows}}<span class="pagination-info">{{.Matching}} 件中 {{.First}}〜{{.Last}} 件</span>{{end}}
+    {{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}
+  </nav>
+  {{end}}
+</section>
+<details class="finding-context">
+  <summary>判定の根拠と分からないこと</summary>
+  <p>表示時刻はすべて UTC です。完了時刻がない場合は開始時刻を表示します。{{if gt .Interval 0}}評価時点までの経過時間が現在の収集間隔（{{.Interval}}）を超えた記録に「古い記録」と表示します。{{else}}収集間隔が未設定のため、記録の古さは判定していません。{{end}}</p>
+  <p>取得失敗、一部取得、古い記録、照合や完了を確認できない対象を要確認に含めます。記録の古さだけではサービスの稼働状況を判断できません。</p>
+  <p>「全範囲の成功記録」は当時の収集処理が残した結果です。現在の設定での検査完了や正常な検出ゼロ件を証明しません。収集率は算出していません。</p>
+</details>
+{{end}}

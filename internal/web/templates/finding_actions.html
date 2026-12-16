@@ -1,0 +1,62 @@
+{{define "content"}}
+<header class="finding-page-heading finding-work-heading">
+  <h1>{{.Title}}{{with .Query.CVEID}} <span class="finding-count">{{.}}</span>{{end}}</h1>
+  <a href="{{.BackURL}}">対応一覧へ戻る</a>
+</header>
+{{if or .Query.Search .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID}}
+<div class="finding-applied">
+  {{with .Query.Search}}<span>検索「{{.}}」</span>{{end}}
+  {{with .Query.Source}}<span>検出元 {{.}}</span>{{end}}
+  {{with .Query.Severity}}<span>深刻度 {{.}}</span>{{end}}
+  {{with .Query.SourceStatus}}<span>{{template "nativeSourceStatus" .}}</span>{{end}}
+  {{with .Query.AssetID}}<span>資産 {{.}}</span>{{end}}
+  <a href="/findings/actions">すべて解除</a>
+</div>
+{{end}}
+<p class="finding-target">このページの更新候補 <strong>{{.Candidates}}件</strong> ／ 表示中の記録 {{.Count}}件 ／ 条件に合う記録 全{{.Total}}件</p>
+{{if .Query.CVEID}}<p class="finding-section-note">同じ CVE の記録です。先頭の記録と資産・環境・版・観測時刻を照合できます。記録がない場合も解消や未検出とは判断できません。</p>{{end}}
+<details class="finding-target">
+  <summary>更新候補の数え方</summary>
+  <p>検出中で修正版が記録されたパッケージのうち、記録版と修正版が同じもの、対応終了・リスク受容済みのものを除いて数えます。現在の配備状況や更新可否は未確認です。</p>
+  <p>同じ資産・環境・イメージ・パス・パッケージ・版・修正版・収集記録と観測時刻が揃う場合だけ、このページ内でまとめます。部分取得や7日を超える観測は個別に表示します。</p>
+</details>
+{{range .Groups}}
+<section class="card">
+  <div class="finding-next"><h2>{{if .Candidate}}更新候補　{{end}}{{.Heading}}</h2>{{if gt (len .Rows) 1}}<span>同じ更新対象の記録 {{len .Rows}}件</span>{{end}}</div>
+  {{range .Rows}}
+  <article class="finding-target">
+    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a> · 環境 {{findingOrUnknown .AssetEnvironment}}</h3>
+    <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}</p>
+    {{if eq .Category "vulnerability"}}<p>{{findingOrUnknown .PackageEcosystem}} / {{findingOrUnknown .PackageName}}　記録版 {{findingOrUnknown .InstalledVersion}}　修正版 {{findingOrUnknown .FixedVersion}}</p>{{end}}
+    {{with .Difference}}<p><strong>{{.}}</strong></p>{{end}}
+    {{with .Notes}}<p class="finding-section-note">同一対象としての照合不可　{{.}}</p>{{end}}
+    <details{{if $.Query.CVEID}} open{{end}}>
+      <summary>出典と根拠 · 観測 {{findingTime .ObservedAt}}</summary>
+      <dl class="finding-facts">
+        <div><dt>対象パス</dt><dd>{{findingOrUnknown .FilePath}}</dd></div>
+        <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .SourceFindingID}}</dd></div>
+        <div><dt>収集範囲</dt><dd>{{findingOrUnknown .Scope}}</dd></div>
+        <div><dt>結果・完全性</dt><dd>{{findingOrUnknown .Result}} · {{findingOrUnknown .Coverage}}</dd></div>
+        <div><dt>収集 ID</dt><dd>{{findingOrUnknown .RunID}}</dd></div>
+        <div><dt>資産 ID</dt><dd>{{.AssetID}}</dd></div>
+        <div><dt>記録 ID</dt><dd>{{.ID}}</dd></div>
+        <div><dt>対応状況</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
+      </dl>
+    </details>
+    <nav class="finding-jumps" aria-label="記録 {{.ID}}">
+      <a href="{{.DetailURL}}">詳細</a>
+      <a href="{{.DetailURL}}#events">対応履歴</a>
+      {{with .CVEURL}}<a href="{{.}}">同じ CVE の全資産</a>{{end}}
+    </nav>
+  </article>
+  {{end}}
+</section>
+{{else}}
+<p class="finding-empty">このページに該当する記録はありません。<a href="/findings/actions">先頭ページに戻る</a></p>
+{{end}}
+<nav class="pagination" aria-label="修正候補のページ">
+  {{if .PreviousURL}}<a class="btn btn-ghost interactive-scale" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}
+  <span class="pagination-info">表示中 {{.Count}}件 ／ 全{{.Total}}件</span>
+  {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">次へ</a>{{end}}
+</nav>
+{{end}}
