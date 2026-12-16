@@ -8,6 +8,14 @@ GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価
 
 共通セキュリティ基盤は [Phase 0](docs/security-phase0.md)、Trivy JSONのoffline取込と読み取り専用Findings APIは [Phase 1の最初の実装](docs/security-phase1.md) を参照してください。GitHub Code Scanning JSONのoffline取込は [Phase 1の次の実装](docs/security-code-scanning.md) を参照してください。Secret Scanningの秘密値を含まないoffline metadata取込は [Phase 1の第三の実装](docs/security-secret-scanning.md) を参照してください。EPSS/KEVのoffline証拠付加は [Phase 1の第四の実装](docs/security-enrichment.md) を参照してください。出典ID・native ID検索・同一CVEの関連Finding APIは [Phase 1の第五の実装](docs/security-correlation.md) を参照してください。既存Dependabotの承認・評価・通知フローは維持します。
 
+## 30秒デモ
+
+[![デモ：同じCVEのDependabotとTrivyの検出を並べて確認](docs/media/devsecops-console-demo.png)](docs/media/devsecops-console-demo.mp4)
+
+[デモ動画（MP4・30秒・無音）を開く](docs/media/devsecops-console-demo.mp4)。合成データを使った画面イメージです。配布版の実機収録ではありません。
+
+動画では、重大な検出を絞り込み、同じCVEの記録でも検出元・対象・証拠は別々に確認します。最後に、レビュー済みでも解消済みとは限らず、修正後の再確認が残ることを示します。
+
 ## 開発ロードマップ
 
 [対応判断画面の仕様と受入例](docs/findings-ui-spec.md) · [追加要件と現在の対応範囲](docs/devsecops-roadmap.md#追加依頼と現行の到達点) · [進捗・待ち理由・検証記録](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/)
