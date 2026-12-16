@@ -45,7 +45,11 @@
 <section class="finding-results" aria-labelledby="findings-heading">
   <div class="section-heading finding-list-header">
     <h2 id="findings-heading">{{if eq .Query.View "focus"}}1件ずつ確認{{else if eq .Query.View "action"}}作業別{{else if eq .Query.View "asset"}}資産別{{else if eq .Query.View "environment"}}環境別{{else if eq .Query.View "cve"}}CVE別{{else}}次に確認すること{{end}}</h2>
-    <a href="{{.StatusURL}}">{{if .Query.SourceStatus}}全状態を表示{{else}}検出中のみ{{end}}</a>
+    <div class="page-actions">
+      <a href="{{.ActionsURL}}">修正候補</a>
+      <a href="/findings/saved">保存検索</a>
+      <a href="{{.StatusURL}}">{{if .Query.SourceStatus}}全状態を表示{{else}}検出中のみ{{end}}</a>
+    </div>
   </div>
   {{if .Groups}}
     <p class="finding-section-note">このページの記録を分類しています。</p>

@@ -54,7 +54,7 @@ func TestLinearReservationChecksSnapshotAndSerializesAttempts(t *testing.T) {
 	}
 }
 
-func TestOpenLinearStoreDoesNotMigrateOrWriteOnPreview(t *testing.T) {
+func TestOpenConsoleStoreDoesNotMigrateOrWriteOnPreview(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "unrelated.db")
 	raw, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -64,7 +64,7 @@ func TestOpenLinearStoreDoesNotMigrateOrWriteOnPreview(t *testing.T) {
 	if _, err := raw.Exec("CREATE TABLE unrelated(id INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := OpenLinearStore(path, false); err == nil {
+	if s, err := OpenConsoleStore(path, false); err == nil {
 		_ = s.Close()
 		t.Fatal("other application DB accepted")
 	}
@@ -82,7 +82,7 @@ func TestOpenLinearStoreDoesNotMigrateOrWriteOnPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ro := range []bool{true, false} {
-		s, err := OpenLinearStore(path, ro)
+		s, err := OpenConsoleStore(path, ro)
 		if err != nil {
 			t.Fatal(err)
 		}

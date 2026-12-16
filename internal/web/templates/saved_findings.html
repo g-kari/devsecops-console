@@ -1,0 +1,53 @@
+{{define "content"}}
+<header class="finding-page-heading finding-work-heading">
+  <h1>保存検索</h1>
+  <a href="/findings">対応一覧に戻る</a>
+</header>
+<p id="saved-hint">検索条件をこの画面で1組だけ保持します。画面を離れるか、再読み込みすると消えます。</p>
+<p class="finding-section-note">再検索時には最新の保存記録を読みます。秘密情報やログ原文は入力しないでください。</p>
+<noscript>一時保存には JavaScript が必要です。対応一覧は JavaScript なしで検索できます。</noscript>
+<form id="saved-form" autocomplete="off" class="finding-work-filters" aria-label="検索条件" aria-describedby="saved-hint">
+  <div class="finding-filter-grid">
+    <div class="field"><label for="saved-q">検索語</label><input id="saved-q" type="text" maxlength="256" placeholder="資産名・パッケージ・CVE など"></div>
+    <div class="field"><label for="saved-task">作業の種類</label><select id="saved-task"><option value="">すべて</option>{{range .Tasks}}<option>{{.}}</option>{{end}}</select></div>
+    <div class="field"><label for="saved-environment">環境</label><input id="saved-environment" type="text" maxlength="128" placeholder="記録上の環境名と完全一致"></div>
+    <div class="field"><label for="saved-view">観点</label>
+      <select id="saved-view">
+        <option value="list">最終検出順</option><option value="action">作業別</option><option value="asset">資産別</option>
+        <option value="environment">環境別</option><option value="cve">CVE別</option><option value="focus">1件ずつ</option>
+      </select>
+    </div>
+  </div>
+  <details class="finding-context" id="saved-extra">
+    <summary>検出元・状態・深刻度などで絞り込む</summary>
+    <div class="finding-filter-grid">
+      <div class="field"><label for="saved-source">検出元</label><input id="saved-source" type="text" maxlength="64" placeholder="すべて"></div>
+      <div class="field"><label for="saved-source_status">検出元の状態</label><select id="saved-source_status">
+        <option value="">すべて</option><option value="active">検出中</option><option value="resolved">検出元で解決</option>
+        <option value="suppressed">抑制中</option><option value="unknown">不明</option>
+      </select></div>
+      <div class="field"><label for="saved-severity">深刻度</label><select id="saved-severity">
+        <option value="">すべて</option><option value="critical">重大</option><option value="high">高</option><option value="medium">中</option>
+        <option value="low">低</option><option value="unknown">不明</option>
+      </select></div>
+      <div class="field"><label for="saved-asset_id">資産 ID</label><input id="saved-asset_id" type="text" maxlength="128" placeholder="完全一致"></div>
+      <div class="field"><label for="saved-cve">CVE</label><input id="saved-cve" type="text" maxlength="28" placeholder="CVE-2099-0001"></div>
+      <div class="field"><label for="saved-limit">1ページの件数</label><input id="saved-limit" type="number" required min="1" max="200" value="50"></div>
+    </div>
+    <p class="field-hint">「1件ずつ」では表示を1件に固定します。優先度と担当は未連携のため条件に含みません。</p>
+  </details>
+  <div class="finding-filter-actions">
+    <button class="btn btn-primary interactive-scale" type="submit" id="saved-run" disabled>検索</button>
+    <button class="btn btn-ghost interactive-scale" type="button" id="saved-save" disabled>条件を一時保存</button>
+    <button class="btn btn-ghost interactive-scale" type="button" id="saved-reset" disabled>入力をリセット</button>
+  </div>
+</form>
+<div class="finding-filter-actions">
+  <button class="btn btn-ghost interactive-scale" type="button" id="saved-recall" disabled>保存条件で再検索</button>
+  <button class="btn btn-ghost interactive-scale" type="button" id="saved-clear" disabled>保存条件を削除</button>
+</div>
+<p class="finding-section-note" id="saved-label">保存した条件はありません。</p>
+<p id="saved-message" role="status" aria-live="polite" aria-atomic="true"></p>
+<div id="saved-output"></div>
+<script defer src="/findings/saved.js"></script>
+{{end}}

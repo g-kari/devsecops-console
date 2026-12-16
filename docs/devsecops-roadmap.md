@@ -15,7 +15,7 @@
 | 対応判断画面（K400・K274） | 検出詳細（PR #208）に続き、一覧・作業・資産・環境・CVE・1件ずつの6表示、検索条件の保持、次の確認内容と根拠を追加。対応一覧から判断、根拠、元の記録へ右に開き、表示幅に応じて直近の1〜3列を表示。選択行への復帰とページ内の前後移動に対応。配備版・監査結果は未確認、AI要約・和訳は未提供と明示。「検出中のみ」の絞り込み、一覧内の指標表示、設定項目の検索に対応。[Storybook](../design-system/README.md) で本体の配色・部品・複数の承認者の編集を確認できる。担当・期限の連携、実環境の判定、正式配布は別工程。 | 本番への影響・緊急確認・環境を基に今すぐ／今日中／計画対応を分け、区分内では期限順（未設定は最後）とする。一覧は「対象資産・勧める対応・今やる理由・未確認事項」。詳細で元の検出・収集範囲・時刻・状態・関連 PR を確認できる。検出ツール同士を比較する専用画面は作らない。 |
 | CVEと実構成、監査結果の区別（K274・K310） | CVE・KEV・EPSSの参照経路はある。実際の構成や監査証拠を統合した判断は未実装。 | 深刻度・悪用観測・資産の版や設定・露出・到達性・検査結果を別欄にする。未検査、範囲外、失敗、正常ゼロ件を区別し、情報不足は点数で埋めない。構成不備、WAF、SBOMや監査指摘などCVEのない項目も扱える。 |
 | OWASP系の検証証拠（K310） | A〜Eの監査基盤は設計段階。[Xpsd](https://github.com/OWASP/Xpsd) の既存報告をコード上の到達性の判断材料に採用。DevSecOps への接続は未確認。 | 既存の SARIF 報告や合成結果を読み取り専用で受け入れ、対象資産・版またはコミット・検査範囲・実行時刻・根拠を出す。静的な到達性の推定や、検査で再現できなかった結果は、侵害の証明にも安全の保証にも使わない。 |
-| AI翻訳と要約・互換接続 | [Hermes Proxy](hermes-proxy-evaluator.md) 経由の OpenAI 互換 Chat Completions は既存の Dependabot 評価向け。任意プロバイダー接続と、共通 Findings の翻訳・要約は未確認。 | 原文と出典を残し、AI生成部分・生成日時・モデルを明示する。CVE番号、版、否定表現、未確認を変えない。要約は優先度、解消、承認を自動確定しない。手動翻訳と要約の入力は公開原文・識別番号・対象版に限定する。 |
+| AI翻訳と要約・互換接続 | [Hermes Proxy](hermes-proxy-evaluator.md) 経由の OpenAI 互換 Chat Completions は既存の Dependabot 評価向け。[手動の和訳・要約](ai-summary.md) は Hermes と汎用の互換接続から選択。Web への登録と自動生成は未実装。 | 原文と出典を残し、AI生成部分・生成日時・モデルを明示する。CVE番号、版、否定表現、未確認を変えない。要約は優先度、解消、承認を自動確定しない。手動翻訳と要約の入力は公開原文・識別番号・対象版に限定する。 |
 | 接続設定と API 仕様 | 既存の Hermes 専用接続と汎用接続を区別する。 | 汎用 OpenAI 互換接続はモデル一覧だけで接続を確認。自動評価は初期オフ、失敗時は既存設定を維持。別画面で参照用 GET 3件の OpenAPI 3.1 JSON を表示・保存し、外部仕様書は読み込まない。 |
 | ログの機微情報保護（embargo） | [embargo](https://github.com/nao1215/embargo) は初版のログ保護に使用する方針。製品への統合は未確認。 | 合成値で構造化ログや診断のマスクと判断に必要な情報の保持を検証。マスク後のログも AI 入力には含めない。 |
 | Windows初回起動（K390） | 初回設定・タスクトレイの実機検証は専用環境待ち。[#165](https://github.com/g-kari/devsecops-console/pull/165) の旧版データ引き継ぎとは別。 | ダブルクリック→初回設定（取消なら保存・起動なし）→単一起動→トレイから管理画面→終了・再起動を隔離環境で確認。 |
@@ -378,3 +378,10 @@ GitHub credential context は collector/updater/action がどの GitHub principa
 - [ASFF](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-findings-format.html)、[Security Hub OCSF](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-ocsf.html)、[GuardDuty EventBridge](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html)、[OCSF](https://ocsf.io/) は Phase 2 の形式別設計の根拠であり、サービス契約・権限・採用の証明ではない。
 
 本仕様の追加はドキュメント変更のみであり、既存環境の接続、実データ取得、scanner 実行、認証・権限変更、外部通知、料金発生、migration、deploy を実施するものではない。
+
+### 追加した操作と残る範囲
+
+- K276・K277・K280 は [ローカル案件](cases.md) の担当、期限、複数対象、判断履歴と期限付き例外の記録まで。承認者を認証する仕組み、外部通知、自動承認は含まない。
+- K287 は [設定対象と収集の照合](configured-coverage.md) まで。組織全体の母数と直近未取得の理由は推定しない。
+- K297・K299 は修正候補の照合と出典の表示まで。PR の送信や再検査は別工程。K298 は [画面内の一時保存](saved-findings.md) まで。
+- 設定から OpenAPI 記述を表示・保存できる。参照 API のうち一覧・詳細・関連の 3 操作に限定する。AI 接続先の設定とは独立している。

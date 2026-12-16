@@ -15,12 +15,12 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
 
-// OpenLinearStore opens an existing console database without creating or
+// OpenConsoleStore opens an existing console database without creating or
 // migrating tables. The regular application owns schema upgrades.
-func OpenLinearStore(path string, readOnly bool) (*Store, error) {
+func OpenConsoleStore(path string, readOnly bool) (*Store, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve Linear DB: %w", err)
+		return nil, fmt.Errorf("resolve console DB: %w", err)
 	}
 	name := filepath.ToSlash(abs)
 	if !strings.HasPrefix(name, "/") {
@@ -32,13 +32,13 @@ func OpenLinearStore(path string, readOnly bool) (*Store, error) {
 	}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
-		return nil, fmt.Errorf("open Linear DB: %w", err)
+		return nil, fmt.Errorf("open console DB: %w", err)
 	}
 	db.SetMaxOpenConns(1)
 	var count int
 	err = db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table'
-		AND name IN ('app_migrations','findings','assets','events','linear_links')`).Scan(&count)
-	if err != nil || count != 5 {
+		AND name IN ('app_migrations','findings','assets','events','linear_links','investigation_revisions','investigation_members')`).Scan(&count)
+	if err != nil || count != 7 {
 		_ = db.Close()
 		return nil, errors.New("対応する DB を確認できません。対象のパスと更新後の本体の初回起動を確認してください")
 	}

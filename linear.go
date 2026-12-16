@@ -64,7 +64,7 @@ func runLinearCLI(args []string, out io.Writer) error {
 	if fi, err := os.Stat(*dbPath); err != nil || !fi.Mode().IsRegular() {
 		return errors.New("--db には本体で使用中の SQLite ファイルを指定してください")
 	}
-	db, err := store.OpenLinearStore(*dbPath, o.action == "preview")
+	db, err := store.OpenConsoleStore(*dbPath, o.action == "preview")
 	if err != nil {
 		return fmt.Errorf("対象の DB を開けません: %w", err)
 	}

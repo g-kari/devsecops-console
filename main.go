@@ -24,6 +24,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/setup"
 	"github.com/g-kari/dependabot-alert-notice/internal/slack"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/summary"
 	"github.com/g-kari/dependabot-alert-notice/internal/tui"
 	"github.com/g-kari/dependabot-alert-notice/internal/updater"
 	"github.com/g-kari/dependabot-alert-notice/internal/web"
@@ -32,6 +33,20 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "ai" {
+		if err := summary.Run(context.Background(), os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "case" {
+		if err := runCaseCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "linear" {
 		if err := runLinearCLI(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)

@@ -30,6 +30,7 @@
     <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
     <a class="fc-link" id="open-linear" href="#linear">Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</a>
+    {{template "nativeInvestigations" .}}
     <a class="fc-link" id="open-events" href="#events">対応履歴</a>
     <a class="fc-link" id="open-related" href="#related">同じ CVE の記録</a>
     <div class="fc-tools">
@@ -58,6 +59,12 @@
     {{template "fcIdentity" .}}
     <h2>AI要約・和訳</h2>
     <p>この画面では要約・和訳は未提供です。</p>
+    <p>公開資料の翻訳と要約は端末で実行できます。結果は端末に表示し、検出内容をここから送信することはありません。</p>
+    <details class="finding-context"><summary>手動で翻訳する手順</summary>
+      <p>接続先を設定し、本体のコマンドに続けて実行してください。公開を確認した資料だけを指定します。</p>
+      <p><code>ai models --provider compatible</code></p>
+      <p><code>ai generate --provider compatible --model MODEL_ID --public &lt; public.json</code></p>
+    </details>
     <h3>検出元のタイトル</h3>
     <p>{{findingOrUnknown .Detail.Finding.Title}}</p>
   </section>

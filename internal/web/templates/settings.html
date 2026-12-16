@@ -2,6 +2,14 @@
 <div class="settings-page">
 <header class="settings-heading">
   <h1>設定</h1>
+  <details class="finding-context">
+    <summary>参照 API の仕様</summary>
+    <p>対応一覧、詳細、関連する検出記録の 3 操作を掲載しています。</p>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="/api/v1/openapi.json">OpenAPI 3.1 を表示</a>
+      <a class="btn btn-ghost" href="/api/v1/openapi.json?download=1" download="devsecops-read-api.json">JSON を保存</a>
+    </div>
+  </details>
   <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テスト</a>
 </header>
 {{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}

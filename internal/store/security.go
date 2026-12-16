@@ -147,6 +147,9 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, investigationSchema); err != nil {
+		return fmt.Errorf("migrate investigations: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, linearLinksSchema); err != nil {
 		return fmt.Errorf("migrate Linear links: %w", err)
 	}

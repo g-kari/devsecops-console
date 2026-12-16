@@ -1,0 +1,688 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DevSecOps Console 参照用 API",
+    "version": "1.0.0",
+    "description": "コンソールと同じアクセス制限が適用されます。クエリはエンコード後に最大 4096 バイトです。未定義の名前と同じ名前の複数指定は受け付けません。"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/findings": {
+      "get": {
+        "operationId": "listFindings",
+        "summary": "検出を検索する",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "資産名や件名などの部分一致検索。制御文字を除く UTF-8 で最大 256 バイト。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "検出元の識別子。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "重大度。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "source_status",
+            "in": "query",
+            "description": "検出元での状態。省略時はすべての状態を含みます。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "resolved",
+                "suppressed",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "資産 ID。制御文字を除く UTF-8 で最大 128 バイト。",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "cve",
+            "in": "query",
+            "description": "明示された CVE ID との完全一致検索。前後の空白を除いて大文字に変換します。年は 1999 年以降の 4 桁、連番は 4〜19 桁。制御文字を除く UTF-8 で最大 28 バイト。",
+            "schema": {
+              "type": "string",
+              "examples": [
+                "CVE-2099-0001"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "取得件数。半角数字のみ。",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "先頭から読み飛ばす件数。半角数字のみ。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "最終検出の新しい順。同時刻の場合は ID 昇順。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/findings/{id}": {
+      "get": {
+        "operationId": "getFinding",
+        "summary": "検出の詳細と履歴を取得する",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "検出一覧の id。",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "観測とイベントはそれぞれ直近 200 件までを古い順に返します。過去の記録を省略した場合は対応する truncated フラグが true になります。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/assets": {
+      "get": {
+        "operationId": "listAssets",
+        "summary": "資産一覧を取得する",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "取得件数。半角数字のみ。",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "先頭から読み飛ばす件数。半角数字のみ。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "資産 ID 昇順。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "InvalidQuery": {
+        "description": "指定できない条件、値の重複または長さ超過。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "const": "invalid_query"
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "検出 ID の形式が不正、または該当する検出がありません。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "const": "not_found"
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "データの取得または応答の生成に失敗しました。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "const": "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "FindingPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "maxItems": 200
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "ページ分割前の該当件数。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "enrichments": {
+            "type": "object",
+            "description": "検出 ID をキーにした補足情報。情報がない場合は省略。",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FindingEnrichment"
+            }
+          }
+        }
+      },
+      "FindingDetail": {
+        "type": "object",
+        "required": [
+          "finding",
+          "asset",
+          "observations",
+          "events",
+          "observations_truncated",
+          "events_truncated"
+        ],
+        "properties": {
+          "finding": {
+            "$ref": "#/components/schemas/Finding"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "maxItems": 200
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "maxItems": 200
+          },
+          "observations_truncated": {
+            "type": "boolean"
+          },
+          "events_truncated": {
+            "type": "boolean"
+          },
+          "enrichment": {
+            "$ref": "#/components/schemas/FindingEnrichment"
+          }
+        }
+      },
+      "AssetPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            },
+            "maxItems": 200
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "ページ分割前の該当件数。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "asset_id",
+          "canonical_key",
+          "severity",
+          "triage_status",
+          "source_status",
+          "first_seen",
+          "last_seen"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "canonical_key": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ]
+          },
+          "triage_status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "triaged",
+              "in_progress",
+              "risk_accepted",
+              "closed"
+            ]
+          },
+          "source_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "resolved",
+              "suppressed",
+              "unknown"
+            ]
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_finding_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "vulnerability_id": {
+            "type": "string"
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "package_ecosystem": {
+            "type": "string"
+          },
+          "installed_version": {
+            "type": "string"
+          },
+          "fixed_version": {
+            "type": "string"
+          },
+          "secret_type": {
+            "type": "string"
+          },
+          "secret_resolution": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "start_line": {
+            "type": "integer"
+          }
+        }
+      },
+      "Asset": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "provider",
+          "account",
+          "region",
+          "native_id",
+          "environment",
+          "criticality"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "native_id": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "criticality": {
+            "type": "string"
+          }
+        }
+      },
+      "Observation": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "account",
+          "source_finding_id",
+          "finding_id",
+          "ingest_run_id",
+          "raw_ref",
+          "fingerprint",
+          "observed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "source_finding_id": {
+            "type": "string"
+          },
+          "finding_id": {
+            "type": "string"
+          },
+          "ingest_run_id": {
+            "type": "string"
+          },
+          "raw_ref": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "entity_id",
+          "event_type",
+          "actor",
+          "timestamp",
+          "before_ref",
+          "after_ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before_ref": {
+            "type": "string"
+          },
+          "after_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "FindingEnrichment": {
+        "type": "object",
+        "required": [
+          "cve_id"
+        ],
+        "properties": {
+          "cve_id": {
+            "type": "string"
+          },
+          "epss": {
+            "$ref": "#/components/schemas/SecurityEnrichmentEvidence"
+          },
+          "kev": {
+            "$ref": "#/components/schemas/SecurityEnrichmentEvidence"
+          }
+        }
+      },
+      "SecurityEnrichmentEvidence": {
+        "type": "object",
+        "required": [
+          "source",
+          "version",
+          "run_id",
+          "raw_ref",
+          "published_at",
+          "observed_at",
+          "fresh"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "raw_ref": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "epss": {
+            "type": "number"
+          },
+          "percentile": {
+            "type": "number"
+          },
+          "kev": {
+            "type": "boolean"
+          },
+          "kev_date_added": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}
