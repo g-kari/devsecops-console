@@ -25,8 +25,10 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
-	EPSS nativeFindingSignal
-	KEV  nativeFindingSignal
+	DetailURL string
+	Step      findingStep
+	EPSS      nativeFindingSignal
+	KEV       nativeFindingSignal
 }
 
 type nativeSourceCount struct {
@@ -35,23 +37,27 @@ type nativeSourceCount struct {
 }
 
 type nativeFindingsPage struct {
-	Title       string
-	Query       store.FindingQuery
-	Page        store.FindingPage
-	Rows        []nativeFindingRow
-	Sources     []nativeSourceCount
-	Active      int
-	Resolved    int
-	First       int
-	Last        int
-	PreviousURL string
-	NextURL     string
-	APIURL      string
+	Title        string
+	Query        findingListState
+	SwitchFields url.Values
+	Groups       []findingGroup
+	Page         store.FindingPage
+	Rows         []nativeFindingRow
+	Sources      []nativeSourceCount
+	Active       int
+	Resolved     int
+	First        int
+	Last         int
+	PreviousURL  string
+	NextURL      string
+	APIURL       string
 }
 
 type nativeFindingDetailPage struct {
 	Title       string
 	Detail      store.FindingDetail
+	BackURL     string
+	Step        findingStep
 	EPSS        nativeFindingSignal
 	KEV         nativeFindingSignal
 	Related     store.RelatedFindingPage
@@ -149,10 +155,14 @@ func (s *Server) handleNativeFindings(w http.ResponseWriter, r *http.Request) {
 	if !s.nativeFindingsGET(w, r) {
 		return
 	}
-	query, err := parseNativeFindingsQuery(r.URL.RawQuery)
+	state, err := parseFindingList(r.URL.RawQuery)
 	if err != nil {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
+	}
+	query := state.FindingQuery
+	if state.View == "focus" {
+		query.Limit = 1
 	}
 	page, err := s.store.QueryFindingsPage(r.Context(), query)
 	if err != nil {
@@ -160,9 +170,16 @@ func (s *Server) handleNativeFindings(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusInternalServerError)
 		return
 	}
-	data := nativeFindingsPage{Title: "Findings", Query: query, Page: page, Rows: nativeFindingRows(page)}
+	data := nativeFindingsPage{
+		Title: "対応一覧 | Findings", Query: state, Page: page, Rows: nativeFindingRows(page),
+		SwitchFields: nativeFindingQueryValues(state.FindingQuery),
+	}
+	if r.URL.RawQuery != "" {
+		attachFindingList(data.Rows, state.values().Encode())
+	}
+	data.Groups = groupFindingRows(data.Rows, state.View)
 	data.APIURL = "/api/v1/findings?" + nativeFindingQueryValues(query).Encode()
-	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings", nativeFindingQueryValues(query), page.Total, page.Limit, page.Offset)
+	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings", state.values(), page.Total, page.Limit, page.Offset)
 	if len(page.Items) > 0 {
 		data.First, data.Last = page.Offset+1, page.Offset+len(page.Items)
 	}
@@ -196,10 +213,22 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		s.nativeFindingsError(w, r, http.StatusNotFound)
 		return
 	}
-	values, err := parseFindingsAPIValues(r.URL.RawQuery, "limit", "offset")
+	values, err := parseFindingsAPIValues(r.URL.RawQuery, "limit", "offset", "list")
 	if err != nil {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
+	}
+	// The return context is a validated list query, never an arbitrary URL.
+	back, list := "/findings", ""
+	if values.Has("list") {
+		state, err := parseFindingList(values.Get("list"))
+		if err != nil {
+			s.nativeFindingsError(w, r, http.StatusBadRequest)
+			return
+		}
+		list = state.values().Encode()
+		back += "?" + list
+		values.Del("list")
 	}
 	if !values.Has("limit") {
 		values.Set("limit", "20")
@@ -220,8 +249,15 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	epss, kev := nativeFindingSignals(detail.Enrichment)
-	data := nativeFindingDetailPage{Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related, Rows: nativeFindingRows(related.FindingPage)}
+	data := nativeFindingDetailPage{
+		Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related,
+		Rows: nativeFindingRows(related.FindingPage), BackURL: back, Step: findingNextStep(detail.Finding.Finding),
+	}
 	data.RelatedURL = "/api/v1/findings/" + id + "/related?" + values.Encode()
+	if list != "" {
+		values.Set("list", list)
+		attachFindingList(data.Rows, list)
+	}
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/"+id, values, related.Total, limit, offset)
 	if data.PreviousURL != "" {
 		data.PreviousURL += "#related"
@@ -246,7 +282,10 @@ func nativeFindingRows(page store.FindingPage) []nativeFindingRow {
 	for _, item := range page.Items {
 		enrichment := page.Enrichments[item.ID]
 		epss, kev := nativeFindingSignals(&enrichment)
-		rows = append(rows, nativeFindingRow{item, epss, kev})
+		rows = append(rows, nativeFindingRow{
+			FindingView: item, EPSS: epss, KEV: kev,
+			DetailURL: "/findings/" + url.PathEscape(item.ID), Step: findingNextStep(item.Finding),
+		})
 	}
 	return rows
 }
@@ -305,7 +344,7 @@ func nativeFindingSeverityClass(severity model.Severity) string {
 // with a successful status. All evidence remains html/template-escaped text.
 func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
 	nativeFindingsHeaders(w)
-	funcs := consoleTemplateFuncs(page)
+	funcs := pageTemplateFuncs(page, r)
 	nativeFuncs := map[string]any{
 		"findingTime": nativeFindingTime, "findingSeverityClass": nativeFindingSeverityClass,
 		"findingOrUnknown": func(value string) string {

@@ -190,7 +190,7 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 	if page*pageSize < result.Total {
 		nextURL = pageURL(page + 1)
 	}
-	s.render(w, "vulnerability_report.html", reportData{
+	s.render(w, r, "vulnerability_report.html", reportData{
 		Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,

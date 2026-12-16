@@ -137,8 +137,9 @@ var templateFuncs = template.FuncMap{
 
 // render はlayout.html + 指定ページテンプレートをペアでパースして実行する。
 // 全ページを一度にParseすると{{define "content"}}が上書きされるため、ページごとに個別にパースする。
-func (s *Server) render(w http.ResponseWriter, page string, data any) {
-	tmpl, err := template.New("").Funcs(consoleTemplateFuncs(page)).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
+func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, data any) {
+	w.Header().Add("Vary", "Cookie")
+	tmpl, err := template.New("").Funcs(pageTemplateFuncs(page, r)).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
 	if err != nil {
 		slog.Error("テンプレートパース失敗", "page", page, "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -169,6 +170,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /settings", s.handleSettings)
 	mux.HandleFunc("GET /settings/repositories", s.handleSettings)
 	mux.HandleFunc("POST /settings", s.handleSettingsSave)
+	mux.HandleFunc("POST /settings/appearance", handleAppearance)
 	mux.HandleFunc("POST /settings/targets/add", s.handleTargetAdd)
 	mux.HandleFunc("POST /settings/targets/{i}/delete", s.handleTargetDelete)
 	mux.HandleFunc("POST /settings/targets/{i}/excludes/add", s.handleExcludeAdd)
@@ -176,6 +178,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/repositories/exclude", s.handleRepositoryExclude)
 	mux.HandleFunc("POST /settings/repositories/include", s.handleRepositoryInclude)
 	mux.HandleFunc("POST /settings/rss/add", s.handleRSSAdd)
+	mux.HandleFunc("POST /settings/rss/{i}/edit", s.handleRSSEdit)
 	mux.HandleFunc("POST /settings/rss/config", s.handleRSSConfig)
 	mux.HandleFunc("POST /settings/rss/{i}/toggle", s.handleRSSToggle)
 	mux.HandleFunc("POST /settings/rss/{i}/delete", s.handleRSSDelete)

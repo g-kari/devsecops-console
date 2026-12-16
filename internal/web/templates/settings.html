@@ -1,49 +1,132 @@
 {{define "content"}}
-{{if .Repositories}}
-<div class="card">
-  <h2>取得済みリポジトリ</h2>
-  <p class="text-muted">対象外にしても既存アラートと評価履歴は保持されます。</p>
-  <div class="table-wrap"><table><thead><tr><th>リポジトリ</th><th>保存アラート</th><th>状態</th><th>操作</th></tr></thead><tbody>
-  {{range .Repositories}}<tr>
-    <td><code>{{.Owner}}/{{.Repo}}</code></td><td>{{.AlertCount}}</td>
-    <td>{{if not .Configured}}監視設定なし{{else if .Excluded}}対象外{{else}}監視中{{end}}</td>
-    <td>{{if not .Configured}}<span class="text-muted">対象設定を追加してください</span>{{else if .Excluded}}
-      <form method="POST" action="/settings/repositories/include" class="inline-form"><input type="hidden" name="owner" value="{{.Owner}}"><input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit">監視を再開</button></form>
-      {{else}}<form method="POST" action="/settings/repositories/exclude" class="inline-form"><input type="hidden" name="owner" value="{{.Owner}}"><input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit">対象外にする</button></form>{{end}}
-    </td>
-  </tr>{{end}}
-  </tbody></table></div>
-</div>
-{{end}}
 <h1>設定</h1>
+{{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}
+{{if .Flash}}<div class="msg msg-success" role="status">{{.Flash}}</div>{{end}}
+<nav class="settings-jump" aria-label="設定項目">
+  <a href="#appearance">表示</a>
+  <a href="#monitor-targets">監視対象</a>
+  {{if .Repositories}}<a href="#observed-repos">取得済み</a>{{end}}
+  <a href="#rss-feeds">RSS・Atom</a>
+  <a href="#poll-settings">監視間隔・ログ</a>
+  <a href="#notification-settings">通知</a>
+  <a href="#slack-settings">Slack</a>
+  <a href="#discord-settings">Discord</a>
+  <a href="#cli-paths">CLI</a>
+  {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth">Codex 認証</a>{{end}}
+  <a href="#ai-evaluation">AI評価</a>
+  {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings">実行環境</a>{{end}}
+  <a href="#settings-save">保存へ</a>
+</nav>
+<section class="card" id="appearance" aria-labelledby="appearance-title">
+  <h2 id="appearance-title">表示</h2>
+  <form method="POST" action="/settings/appearance" class="appearance-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label for="console-theme">配色</label>
+    <select name="theme" id="console-theme" aria-describedby="appearance-hint">
+      <option value="auto"{{if eq consoleTheme "auto"}} selected{{end}}>端末に合わせる</option>
+      <option value="light"{{if eq consoleTheme "light"}} selected{{end}}>ライト</option>
+      <option value="dark"{{if eq consoleTheme "dark"}} selected{{end}}>ダーク</option>
+    </select>
+    <button type="submit" class="btn btn-primary interactive-scale">配色を保存</button>
+  </form>
+  <p class="field-hint" id="appearance-hint">このブラウザの全画面に適用します。ほかの設定は一緒に保存されません。</p>
+</section>
 
-{{if .Error}}
-<div class="msg msg-error">{{.Error}}</div>
-{{end}}
-{{if .Flash}}
-<div class="msg msg-success">{{.Flash}}</div>
+<section class="card" id="monitor-targets">
+  <h2>監視ターゲット <span class="badge badge-info">{{len .Config.Targets}}件</span></h2>
+  <p class="field-hint">所有者ごとにリポジトリを登録できます。組織全体を監視する場合は、除外するリポジトリを追加できます。</p>
+  <ul class="settings-list">
+    {{range $i, $t := .Config.Targets}}
+    <li class="settings-entry">
+      <div>
+        <strong>{{$t.Owner}} / {{if $t.Repo}}{{$t.Repo}}{{else}}組織全体{{end}}</strong>
+        {{if or $t.Excludes (not $t.Repo)}}
+        <p class="field-hint">除外リポジトリ　{{len $t.Excludes}}件</p>
+        <div class="settings-actions">
+          {{range $j, $ex := $t.Excludes}}
+          <form method="POST" action="/settings/targets/{{$i}}/excludes/{{$j}}/delete">
+            <span class="badge badge-pending">{{$ex}}</span>
+            <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{$t.Owner}} / {{$ex}} の除外を解除">除外を解除</button>
+          </form>
+          {{end}}
+        </div>
+        {{end}}
+        {{if not $t.Repo}}
+        <form method="POST" action="/settings/targets/{{$i}}/excludes/add" class="form-row">
+          <div class="field"><label for="exclude-{{$i}}">{{$t.Owner}} の除外リポジトリ名</label><input type="text" name="repo" id="exclude-{{$i}}" placeholder="例: archive" required></div>
+          <button type="submit" class="btn btn-ghost btn-sm">除外を追加</button>
+        </form>
+        {{end}}
+      </div>
+      <div class="settings-actions">
+        <form method="POST" action="/api/poll/target/{{$i}}">
+          <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{$t.Owner}} / {{if $t.Repo}}{{$t.Repo}}{{else}}組織全体{{end}} を今すぐ取得">今すぐ取得</button>
+        </form>
+        <form method="POST" action="/settings/targets/{{$i}}/delete">
+          <button type="submit" class="btn btn-reject btn-sm" aria-label="{{$t.Owner}} / {{if $t.Repo}}{{$t.Repo}}{{else}}組織全体{{end}} を削除">削除</button>
+        </form>
+      </div>
+    </li>
+    {{else}}<li class="text-muted">ターゲットなし</li>{{end}}
+  </ul>
+  <form method="POST" action="/settings/targets/add" class="form-row">
+    <div class="field"><label for="target-owner">所有者（必須）</label><input type="text" id="target-owner" name="owner" placeholder="your-org" required></div>
+    <div class="field"><label for="target-repo">リポジトリ名（空欄で組織全体）</label><input type="text" id="target-repo" name="repo" placeholder="your-repo"></div>
+    <button type="submit" class="btn btn-primary">監視対象を追加</button>
+  </form>
+</section>
+
+{{if .Repositories}}
+<section class="card" id="observed-repos">
+  <h2>取得済みリポジトリ <span class="badge badge-info">{{len .Repositories}}件</span></h2>
+  <p class="field-hint">対象外にしても既存アラートと評価履歴は保持されます。</p>
+  <ul class="settings-list">
+    {{range .Repositories}}
+    <li class="settings-entry">
+      <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span></div>
+      <div class="settings-actions">
+        {{if not .Configured}}<span>監視設定なし</span><a href="#monitor-targets">監視対象を追加</a>
+        {{else if .Excluded}}<span>対象外</span>
+        <form method="POST" action="/settings/repositories/include" class="inline-form"><input type="hidden" name="owner" value="{{.Owner}}"><input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{.Owner}}/{{.Repo}} の監視を再開">監視を再開</button></form>
+        {{else}}<span>監視中</span>
+        <form method="POST" action="/settings/repositories/exclude" class="inline-form"><input type="hidden" name="owner" value="{{.Owner}}"><input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="{{.Owner}}/{{.Repo}} を対象外にする">対象外にする</button></form>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
 {{end}}
 
 <section class="card" id="rss-feeds">
   <div class="section-heading">
-    <div><h2>脆弱性RSS / Atom</h2></div>
+    <h2>脆弱性RSS / Atom <span class="badge badge-info">{{len .Config.RSS.Feeds}}件</span></h2>
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
   </div>
-  <div class="table-wrap"><table>
-    <thead><tr><th>名前</th><th>URL</th><th>状態</th><th>操作</th></tr></thead>
-    <tbody>
-      {{range $i, $feed := .Config.RSS.Feeds}}
-      <tr>
-        <td>{{$feed.Name}}</td><td class="url-cell"><a href="{{$feed.URL}}" target="_blank" rel="noopener noreferrer">{{$feed.URL}}</a></td>
-        <td>{{if $feed.Enabled}}<span class="badge badge-approved">有効</span>{{else}}<span class="badge badge-pending">停止中</span>{{end}}</td>
-        <td class="feed-actions">
-          <form method="POST" action="/settings/rss/{{$i}}/toggle" class="inline-form"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
-          <form method="POST" action="/settings/rss/{{$i}}/delete" class="inline-form"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit">登録解除</button></form>
-        </td>
-      </tr>
-      {{else}}<tr><td colspan="4" class="empty-table">フィードはまだ登録されていません。</td></tr>{{end}}
-    </tbody>
-  </table></div>
+  <ul class="settings-list">
+    {{range $i, $feed := .Config.RSS.Feeds}}
+    <li class="settings-entry">
+      <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
+        <a href="{{$feed.URL}}" target="_blank" rel="noopener noreferrer">{{$feed.URL}}</a>
+      </div>
+      <div class="settings-actions">
+        <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{$feed.Name}} を{{if $feed.Enabled}}停止{{else}}再開{{end}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
+        <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="{{$feed.Name}} の登録解除">登録解除</button></form>
+      </div>
+      <details class="settings-editor">
+        <summary aria-label="{{$feed.Name}} の名前・URLを編集">名前・URLを編集</summary>
+        <form method="POST" action="/settings/rss/{{$i}}/edit" class="form-row">
+          <input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" name="name" value="{{$feed.Name}}" required></div>
+          <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" name="url" value="{{$feed.URL}}" required></div>
+          <button type="submit" class="btn btn-primary">編集を保存</button>
+          <button type="reset" class="btn btn-ghost">取り消す</button>
+        </form>
+      </details>
+    </li>
+    {{else}}<li class="text-muted">フィードはまだ登録されていません。</li>{{end}}
+  </ul>
+  <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
   <form method="POST" action="/settings/rss/add" class="form-row">
     <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field"><label for="rss-name">フィード名</label><input id="rss-name" type="text" name="name" placeholder="例: JPCERT/CC" required></div>
@@ -60,64 +143,6 @@
   </form>
 </section>
 
-{{/* 監視ターゲット */}}
-<div class="card">
-  <h2 style="margin-bottom:16px">監視ターゲット</h2>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Owner</th><th>Repo</th><th>除外リポジトリ</th><th>操作</th></tr>
-      </thead>
-      <tbody>
-        {{range $i, $t := .Config.Targets}}
-        <tr>
-          <td style="font-weight:500">{{$t.Owner}}</td>
-          <td>{{if $t.Repo}}{{$t.Repo}}{{else}}<span style="color:var(--color-muted)">（org全体）</span>{{end}}</td>
-          <td>
-            {{range $j, $ex := $t.Excludes}}
-            <span style="display:inline-flex;align-items:center;gap:4px;margin:2px">
-              <span class="badge badge-pending">{{$ex}}</span>
-              <form method="POST" action="/settings/targets/{{$i}}/excludes/{{$j}}/delete" style="display:inline">
-                <button type="submit" class="btn btn-reject" style="padding:1px 6px;font-size:0.75rem;line-height:1.4">×</button>
-              </form>
-            </span>
-            {{end}}
-            {{if not $t.Repo}}
-            <form method="POST" action="/settings/targets/{{$i}}/excludes/add" style="display:inline-flex;align-items:center;gap:4px;margin-top:4px">
-              <input type="text" name="repo" placeholder="除外するrepo名" style="width:150px;padding:3px 8px;font-size:0.82rem">
-              <button type="submit" class="btn btn-ghost btn-sm">除外を追加</button>
-            </form>
-            {{end}}
-          </td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap">
-            <form method="POST" action="/api/poll/target/{{$i}}">
-              <button type="submit" class="btn btn-ghost" style="padding:3px 10px;font-size:0.78rem">今すぐ取得</button>
-            </form>
-            <form method="POST" action="/settings/targets/{{$i}}/delete">
-              <button type="submit" class="btn btn-reject" style="padding:3px 10px;font-size:0.78rem">削除</button>
-            </form>
-          </td>
-        </tr>
-        {{else}}
-        <tr><td colspan="4" style="text-align:center;color:var(--color-muted)">ターゲットなし</td></tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
-
-  <form method="POST" action="/settings/targets/add" style="margin-top:16px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
-    <div class="field">
-      <label>Owner <span style="color:var(--color-danger)">*</span></label>
-      <input type="text" name="owner" placeholder="your-org" required style="width:180px">
-    </div>
-    <div class="field">
-      <label>Repo <span style="color:var(--color-muted);font-weight:400">（省略でorg全体）</span></label>
-      <input type="text" name="repo" placeholder="your-repo" style="width:180px">
-    </div>
-    <button type="submit" class="btn btn-approve">追加</button>
-  </form>
-</div>
-
 {{/* メイン設定フォーム */}}
 {{if eq .Config.Evaluator.Provider "codex"}}
 <section class="card" id="codex-auth">
@@ -129,26 +154,27 @@
   </div>
 </section>
 {{end}}
-<form method="POST" action="/settings">
+<form method="POST" action="/settings" class="settings-general">
+  <input type="hidden" name="revision" value="{{.Revision}}">
 
-<div class="card">
-  <h2 style="margin-bottom:16px">ポーリング</h2>
+<div class="card" id="poll-settings">
+  <h2>ポーリング</h2>
   <div class="table-wrap">
     <table>
       <tbody>
         <tr>
-          <th style="width:200px">ポーリング間隔</th>
+          <th><label for="poll_interval">ポーリング間隔</label></th>
           <td>
             <div class="input-row">
-              <input type="text" name="poll_interval" value="{{.Config.PollInterval}}" style="width:120px">
+              <input type="text" id="poll_interval" name="poll_interval" value="{{.Config.PollInterval}}">
               <span class="field-hint">例: 30m, 1h, 5m</span>
             </div>
           </td>
         </tr>
         <tr>
-          <th>ログレベル</th>
+          <th><label for="log_level">ログレベル</label></th>
           <td>
-            <select name="log_level" style="width:120px">
+            <select id="log_level" name="log_level">
               <option value="debug" {{if eq .Config.LogLevel "debug"}}selected{{end}}>debug</option>
               <option value="info"  {{if eq .Config.LogLevel "info"}}selected{{end}}>info</option>
               <option value="warn"  {{if eq .Config.LogLevel "warn"}}selected{{end}}>warn</option>
@@ -157,10 +183,10 @@
           </td>
         </tr>
         <tr>
-          <th>承認/却下機能</th>
+          <th><label for="disable_approval">承認/却下機能</label></th>
           <td>
             <div class="input-row">
-              <select name="disable_approval" style="width:160px">
+              <select id="disable_approval" name="disable_approval">
                 <option value="false" {{if not .Config.DisableApproval}}selected{{end}}>有効（デフォルト）</option>
                 <option value="true"  {{if .Config.DisableApproval}}selected{{end}}>無効（閲覧専用）</option>
               </select>
@@ -169,10 +195,10 @@
           </td>
         </tr>
         <tr>
-          <th>取得最低重要度</th>
+          <th><label for="fetch_min_severity">取得最低重要度</label></th>
           <td>
             <div class="input-row">
-              <select name="fetch_min_severity" style="width:160px">
+              <select id="fetch_min_severity" name="fetch_min_severity">
                 <option value=""       {{if eq .Config.FetchMinSeverity ""       }}selected{{end}}>すべて（デフォルト）</option>
                 <option value="medium" {{if eq .Config.FetchMinSeverity "medium" }}selected{{end}}>medium 以上</option>
                 <option value="high"   {{if eq .Config.FetchMinSeverity "high"   }}selected{{end}}>high 以上</option>
@@ -183,10 +209,10 @@
           </td>
         </tr>
         <tr>
-          <th>直近活動フィルタ</th>
+          <th><label for="active_months">直近活動フィルタ</label></th>
           <td>
             <div class="input-row">
-              <select name="active_months" style="width:160px">
+              <select id="active_months" name="active_months">
                 <option value="0"  {{if eq .Config.ActiveMonths 0 }}selected{{end}}>無効（全リポ対象）</option>
                 <option value="3"  {{if eq .Config.ActiveMonths 3 }}selected{{end}}>直近3か月</option>
                 <option value="6"  {{if eq .Config.ActiveMonths 6 }}selected{{end}}>直近6か月</option>
@@ -202,97 +228,8 @@
   </div>
 </div>
 
-<div class="card">
-  <h2 style="margin-bottom:16px">Slack</h2>
-  <div class="table-wrap">
-    <table>
-      <tbody>
-        <tr>
-          <th style="width:200px">チャンネルID</th>
-          <td><input type="text" name="slack_channel_id" value="{{.Config.Slack.ChannelID}}" placeholder="C0123456789" style="width:220px"></td>
-        </tr>
-        <tr>
-          <th>Bot Token</th>
-          <td>
-            {{if .EnvBotToken}}
-            <span class="badge badge-info">環境変数で設定済み</span>
-            {{else}}
-            <input type="password" name="slack_bot_token" placeholder="xoxb-…" style="width:320px">
-            <div class="field-hint-block">{{if .Config.Slack.BotToken}}設定済み（空白のまま保存すると変更なし）{{else}}未設定{{end}}</div>
-            {{end}}
-          </td>
-        </tr>
-        <tr>
-          <th>App Token</th>
-          <td>
-            {{if .EnvAppToken}}
-            <span class="badge badge-info">環境変数で設定済み</span>
-            {{else}}
-            <input type="password" name="slack_app_token" placeholder="xapp-…" style="width:320px">
-            <div class="field-hint-block">{{if .Config.Slack.AppToken}}設定済み（空白のまま保存すると変更なし）{{else}}未設定{{end}}</div>
-            {{end}}
-          </td>
-        </tr>
-        <tr>
-          <th>承認許可ユーザー</th>
-          <td>
-            <input type="text" name="slack_allowed_user_ids" value="{{.AllowedUserIDsStr}}" placeholder="U123456,U789012" style="width:320px">
-            <div class="field-hint-block">空=全員許可。Slack User ID (U...) をカンマ区切りで入力</div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<div class="card">
-  <h2 style="margin-bottom:16px">Discord</h2>
-  <div class="table-wrap">
-    <table>
-      <tbody>
-        <tr>
-          <th style="width:200px">Webhook URL</th>
-          <td>
-            {{if .EnvDiscordWebhook}}
-            <span class="badge badge-info">環境変数で設定済み</span>
-            {{else}}
-            <input type="text" name="discord_webhook_url" value="{{.Config.Discord.WebhookURL}}" placeholder="https://discord.com/api/webhooks/..." style="width:400px">
-            {{end}}
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<div class="card">
-  <h2 style="margin-bottom:16px">CLI のパス</h2>
-  <div class="table-wrap">
-    <table>
-      <tbody>
-        {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}
-        <tr>
-          <th style="width:200px">claude パス</th>
-          <td><input type="text" name="claude_path" value="{{.Config.ClaudePath}}" style="width:280px"></td>
-        </tr>
-        {{end}}
-        {{if eq .Config.Evaluator.Provider "codex"}}
-        <tr>
-          <th>codex パス</th>
-          <td><input type="text" name="codex_path" value="{{.Config.CodexPath}}" style="width:280px"></td>
-        </tr>
-        {{end}}
-        <tr>
-          <th>gh パス</th>
-          <td><input type="text" name="gh_path" value="{{.Config.GhPath}}" style="width:280px"></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<div class="card">
-  <h2 style="margin-bottom:16px">通知設定</h2>
+<div class="card" id="notification-settings">
+  <h2>通知設定</h2>
   <div class="table-wrap">
     <table>
       <tbody>
@@ -301,10 +238,10 @@
           <td><div class="field"><input id="notification_interval" type="text" name="notification_interval" value="{{.Config.NotificationInterval}}"><p class="field-hint">1hで1時間ごとにリポジトリ別の一覧を更新します。変更がない場合は送りません。0sで都度通知に戻せます。</p></div></td>
         </tr>
         <tr>
-          <th style="width:200px">通知最低重要度</th>
+          <th><label for="notify_min_severity">通知最低重要度</label></th>
           <td>
             <div class="input-row">
-              <select name="notify_min_severity" style="width:160px">
+              <select id="notify_min_severity" name="notify_min_severity">
                 <option value="low"      {{if eq .Config.NotifyMinSeverity "low"     }}selected{{end}}>low（すべて）</option>
                 <option value="medium"   {{if eq .Config.NotifyMinSeverity "medium"  }}selected{{end}}>medium 以上</option>
                 <option value="high"     {{if eq .Config.NotifyMinSeverity "high"    }}selected{{end}}>high 以上</option>
@@ -319,27 +256,134 @@
   </div>
 </div>
 
-<div class="card" id="ai-evaluation">
-  <h2 style="margin-bottom:16px">AI評価</h2>
+<div class="card" id="slack-settings">
+  <h2>Slack</h2>
+  <p class="field-hint">SlackとDiscordは併用できます。通知先はそれぞれ1件ずつ設定できます。</p>
   <div class="table-wrap">
     <table>
       <tbody>
-        <tr><th style="width:200px"><label for="eval_provider">評価エンジン</label></th><td><select id="eval_provider" name="eval_provider" aria-describedby="eval-provider-help"><option value="claude" {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}selected{{end}}>Claude CLI</option><option value="codex" {{if eq .Config.Evaluator.Provider "codex"}}selected{{end}}>Codex CLI</option><option value="hermes" {{if eq .Config.Evaluator.Provider "hermes"}}selected{{end}}>Hermes Proxy</option></select><p id="eval-provider-help" class="field-hint">Hermes Proxyを選ぶと、評価対象のアラート情報は選択モデルへ送信されます。Hermes Agentのツールは実行されず、CLIや隔離コンテナも不要です。</p></td></tr>
-        {{if eq .Config.Evaluator.Provider "codex"}}
-        <tr><th>Codex Model</th><td><div class="input-row"><input type="text" name="eval_codex_model" value="{{.Config.Evaluator.CodexModel}}" placeholder="CLIの既定値" maxlength="128" style="width:280px"><span class="field-hint">Codex CLIで使用。</span></div></td></tr>
-        {{end}}
+        <tr>
+          <th><label for="slack_channel_id">チャンネルID</label></th>
+          <td><input type="text" id="slack_channel_id" name="slack_channel_id" value="{{.Config.Slack.ChannelID}}" placeholder="C0123456789"></td>
+        </tr>
+        <tr>
+          <th>{{if .EnvBotToken}}Bot Token{{else}}<label for="slack_bot_token">Bot Token</label>{{end}}</th>
+          <td>
+            {{if .EnvBotToken}}
+            <span class="badge badge-info">環境変数で設定済み</span>
+            {{else}}
+            <input type="password" id="slack_bot_token" name="slack_bot_token" placeholder="xoxb-…">
+            <div class="field-hint-block">{{if .Config.Slack.BotToken}}設定済み（空白のまま保存すると変更なし）{{else}}未設定{{end}}</div>
+            {{end}}
+          </td>
+        </tr>
+        <tr>
+          <th>{{if .EnvAppToken}}App Token{{else}}<label for="slack_app_token">App Token</label>{{end}}</th>
+          <td>
+            {{if .EnvAppToken}}
+            <span class="badge badge-info">環境変数で設定済み</span>
+            {{else}}
+            <input type="password" id="slack_app_token" name="slack_app_token" placeholder="xapp-…">
+            <div class="field-hint-block">{{if .Config.Slack.AppToken}}設定済み（空白のまま保存すると変更なし）{{else}}未設定{{end}}</div>
+            {{end}}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <fieldset class="settings-members">
+    <legend>承認許可ユーザー</legend>
+    <p class="field-hint" id="approver-hint">Slack User IDを1行に1人ずつ入力します。カンマ区切りの貼り付けもできます。同じIDは1人として保存します。</p>
+    <div data-members>
+      {{range .Config.Slack.AllowedUserIDs}}
+      <div class="settings-member">
+        <label>Slack User ID<input type="text" name="slack_allowed_user_ids" value="{{.}}" aria-describedby="approver-hint"></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-remove-member hidden>削除</button>
+      </div>
+      {{end}}
+      <div class="settings-member">
+        <label>Slack User ID<input type="text" name="slack_allowed_user_ids" value="" placeholder="例: U123456" aria-describedby="approver-hint"></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-remove-member hidden>削除</button>
+      </div>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" data-add-member hidden>承認者を追加</button>
+    <p class="field-hint" role="status" data-member-count></p>
+    {{if .Config.Slack.AllowedUserIDs}}
+    <label><input type="checkbox" name="slack_allow_all" value="true">全員に承認を許可する（すべてのIDを削除した場合のみ）</label>
+    {{else}}
+    <p class="field-hint">IDが空のまま保存すると全員に承認を許可します。IDを指定すると指定した人だけが承認できます。</p>
+    {{end}}
+    <noscript>削除は該当する行を空欄にし、追加は空欄にカンマ区切りで入力してください。</noscript>
+  </fieldset>
+</div>
+
+<div class="card" id="discord-settings">
+  <h2>Discord</h2>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr>
+          <th>{{if .EnvDiscordWebhook}}Webhook URL{{else}}<label for="discord_webhook_url">Webhook URL</label>{{end}}</th>
+          <td>
+            {{if .EnvDiscordWebhook}}
+            <span class="badge badge-info">環境変数で設定済み</span>
+            {{else}}
+            <input type="text" id="discord_webhook_url" name="discord_webhook_url" value="{{.Config.Discord.WebhookURL}}" placeholder="https://discord.com/api/webhooks/...">
+            {{end}}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" id="cli-paths">
+  <h2>CLI のパス</h2>
+  <div class="table-wrap">
+    <table>
+      <tbody>
         {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}
-        <tr><th>Claude Model</th><td><div class="input-row"><input type="text" name="eval_claude_model" value="{{.Config.Evaluator.ClaudeModel}}" placeholder="CLIの既定値" maxlength="128" style="width:280px"><span class="field-hint">Claude CLIで使用。</span></div></td></tr>
+        <tr>
+          <th><label for="claude_path">claude パス</label></th>
+          <td><input type="text" id="claude_path" name="claude_path" value="{{.Config.ClaudePath}}"></td>
+        </tr>
         {{end}}
-        {{if eq .Config.Evaluator.Provider "hermes"}}
-        <tr><th><label for="eval_hermes_model">Hermes model</label></th><td><input id="eval_hermes_model" type="text" name="eval_hermes_model" value="{{.Config.Evaluator.HermesModel}}" placeholder="Hermes-4-70B" maxlength="128" style="width:280px"></td></tr>
-        <tr><th><label for="eval_hermes_base_url">Proxy endpoint</label></th><td><input id="eval_hermes_base_url" type="url" name="eval_hermes_base_url" value="{{.Config.Evaluator.HermesBaseURL}}" style="width:320px" aria-describedby="hermes-endpoint-help"><p id="hermes-endpoint-help" class="field-hint">ローカル Hermes Proxy のみ許可。別プロセスで <code>hermes proxy start</code> を起動してください。Codex / Claude CLI と隔離コンテナは不要です。</p></td></tr>
+        {{if eq .Config.Evaluator.Provider "codex"}}
+        <tr>
+          <th><label for="codex_path">codex パス</label></th>
+          <td><input type="text" id="codex_path" name="codex_path" value="{{.Config.CodexPath}}"></td>
+        </tr>
         {{end}}
         <tr>
-          <th style="width:200px">AI自動評価</th>
+          <th><label for="gh_path">gh パス</label></th>
+          <td><input type="text" id="gh_path" name="gh_path" value="{{.Config.GhPath}}"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" id="ai-evaluation">
+  <h2>AI評価</h2>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th><label for="eval_provider">評価エンジン</label></th><td><select id="eval_provider" name="eval_provider" aria-describedby="eval-provider-help"><option value="claude" {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}selected{{end}}>Claude CLI</option><option value="codex" {{if eq .Config.Evaluator.Provider "codex"}}selected{{end}}>Codex CLI</option><option value="hermes" {{if eq .Config.Evaluator.Provider "hermes"}}selected{{end}}>Hermes Proxy</option></select><p id="eval-provider-help" class="field-hint">Hermes Proxyを選ぶと、評価対象のアラート情報は選択モデルへ送信されます。Hermes Agentのツールは実行されず、CLIや隔離コンテナも不要です。</p></td></tr>
+        {{if eq .Config.Evaluator.Provider "codex"}}
+        <tr><th><label for="eval_codex_model">Codex Model</label></th><td><div class="input-row"><input type="text" id="eval_codex_model" name="eval_codex_model" value="{{.Config.Evaluator.CodexModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Codex CLIで使用。</span></div></td></tr>
+        {{end}}
+        {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}
+        <tr><th><label for="eval_claude_model">Claude Model</label></th><td><div class="input-row"><input type="text" id="eval_claude_model" name="eval_claude_model" value="{{.Config.Evaluator.ClaudeModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Claude CLIで使用。</span></div></td></tr>
+        {{end}}
+        {{if eq .Config.Evaluator.Provider "hermes"}}
+        <tr><th><label for="eval_hermes_model">Hermes model</label></th><td><input id="eval_hermes_model" type="text" name="eval_hermes_model" value="{{.Config.Evaluator.HermesModel}}" placeholder="Hermes-4-70B" maxlength="128"></td></tr>
+        <tr><th><label for="eval_hermes_base_url">Proxy endpoint</label></th><td><input id="eval_hermes_base_url" type="url" name="eval_hermes_base_url" value="{{.Config.Evaluator.HermesBaseURL}}" aria-describedby="hermes-endpoint-help"><p id="hermes-endpoint-help" class="field-hint">ローカル Hermes Proxy のみ許可。別プロセスで <code>hermes proxy start</code> を起動してください。Codex / Claude CLI と隔離コンテナは不要です。</p></td></tr>
+        {{end}}
+        <tr>
+          <th><label for="auto_eval">AI自動評価</label></th>
           <td>
             <div class="input-row">
-              <select name="auto_eval" style="width:160px">
+              <select id="auto_eval" name="auto_eval">
                 <option value="false" {{if not .Config.Evaluator.AutoEval}}selected{{end}}>無効（デフォルト）</option>
                 <option value="true"  {{if .Config.Evaluator.AutoEval}}selected{{end}}>有効</option>
               </select>
@@ -348,10 +392,10 @@
           </td>
         </tr>
         <tr>
-          <th>評価最低重要度</th>
+          <th><label for="eval_min_severity">評価最低重要度</label></th>
           <td>
             <div class="input-row">
-              <select name="eval_min_severity" style="width:160px">
+              <select id="eval_min_severity" name="eval_min_severity">
                 <option value="low"      {{if eq .Config.Evaluator.MinSeverity "low"     }}selected{{end}}>low（すべて）</option>
                 <option value="medium"   {{if eq .Config.Evaluator.MinSeverity "medium"  }}selected{{end}}>medium 以上</option>
                 <option value="high"     {{if or (eq .Config.Evaluator.MinSeverity "high") (eq .Config.Evaluator.MinSeverity "")}}selected{{end}}>high 以上（デフォルト）</option>
@@ -367,13 +411,13 @@
 </div>
 
 {{if ne .Config.Evaluator.Provider "hermes"}}
-<div class="card">
-  <h2 style="margin-bottom:16px">Evaluator サンドボックス</h2>
+<div class="card" id="sandbox-settings">
+  <h2>Evaluator サンドボックス</h2>
   <div class="table-wrap">
     <table>
       <tbody>
         <tr>
-          <th style="width:200px">AI隔離</th>
+          <th>AI隔離</th>
           <td>
             <label for="sandbox_runtime">実行方式</label>
             <select id="sandbox_runtime" name="sandbox_runtime">
@@ -382,7 +426,8 @@
               <option value="docker" {{if eq .Config.Evaluator.Sandbox.Runtime "docker"}}selected{{end}}>Docker</option>
               <option value="podman" {{if eq .Config.Evaluator.Sandbox.Runtime "podman"}}selected{{end}}>Podman（rootless）</option>
             </select>
-            <select name="sandbox_enabled" style="width:160px">
+            <label for="sandbox_enabled">隔離</label>
+            <select id="sandbox_enabled" name="sandbox_enabled">
               <option value="true"  {{if .Config.Evaluator.Sandbox.Enabled}}selected{{end}}>有効（推奨）</option>
               <option value="false" {{if not .Config.Evaluator.Sandbox.Enabled}}selected{{end}}>無効</option>
             </select>
@@ -390,21 +435,21 @@
         </tr>
         <tr>
           <th>イメージ</th>
-          <td><div class="field"><label>Claude用</label><input type="text" name="sandbox_image" value="{{.Config.Evaluator.Sandbox.Image}}" style="width:280px"></div><div class="field"><label>Codex用</label><input type="text" name="sandbox_codex_image" value="{{.Config.Evaluator.Sandbox.CodexImage}}" style="width:280px"></div></td>
+          <td><div class="field"><label for="sandbox_image">Claude用</label><input id="sandbox_image" type="text" name="sandbox_image" value="{{.Config.Evaluator.Sandbox.Image}}"></div><div class="field"><label for="sandbox_codex_image">Codex用</label><input id="sandbox_codex_image" type="text" name="sandbox_codex_image" value="{{.Config.Evaluator.Sandbox.CodexImage}}"></div></td>
         </tr>
         <tr>
-          <th>メモリ制限</th>
-          <td><input type="text" name="sandbox_memory" value="{{.Config.Evaluator.Sandbox.MemoryLimit}}" style="width:100px"></td>
+          <th><label for="sandbox_memory">メモリ制限</label></th>
+          <td><input type="text" id="sandbox_memory" name="sandbox_memory" value="{{.Config.Evaluator.Sandbox.MemoryLimit}}"></td>
         </tr>
         <tr>
-          <th>CPU制限</th>
-          <td><input type="text" name="sandbox_cpu" value="{{.Config.Evaluator.Sandbox.CPULimit}}" style="width:100px"></td>
+          <th><label for="sandbox_cpu">CPU制限</label></th>
+          <td><input type="text" id="sandbox_cpu" name="sandbox_cpu" value="{{.Config.Evaluator.Sandbox.CPULimit}}"></td>
         </tr>
         <tr>
-          <th>タイムアウト</th>
+          <th><label for="sandbox_timeout">タイムアウト</label></th>
           <td>
             <div class="input-row">
-              <input type="text" name="sandbox_timeout" value="{{.Config.Evaluator.Sandbox.Timeout}}" style="width:100px">
+              <input type="text" id="sandbox_timeout" name="sandbox_timeout" value="{{.Config.Evaluator.Sandbox.Timeout}}">
               <span class="field-hint">例: 60s, 2m</span>
             </div>
           </td>
@@ -415,12 +460,74 @@
 </div>
 {{end}}
 
-<div class="input-row" style="flex-wrap:wrap">
-  <button type="submit" class="btn btn-approve">保存</button>
+<div class="input-row" id="settings-save">
+  <button type="submit" class="btn btn-primary">設定を保存</button>
+  <button type="reset" class="btn btn-ghost">変更を取り消す</button>
   <a href="/settings/connectivity" class="btn btn-ghost">疎通テスト</a>
-  <span class="field-hint">※ 変更は次のポーリングから反映されます</span>
+  <span class="field-hint">監視間隔・通知・CLI・AIの変更はまとめて保存します。次のポーリングから反映されます。</span>
 </div>
 </form>
+<script data-cfasync="false" id="settings-members-js">
+function initMembers(root) {
+  const group = root.querySelector('.settings-members');
+  if (!group) return;
+  const list = group.querySelector('[data-members]');
+  const add = group.querySelector('[data-add-member]');
+  const allowAll = group.querySelector('[name="slack_allow_all"]');
+  const count = group.querySelector('[data-member-count]');
+  const blank = list.lastElementChild.cloneNode(true);
+  blank.querySelector('input').value = '';
+  const refresh = () => {
+    const ids = new Set();
+    const rows = list.querySelectorAll('.settings-member:not([hidden])');
+    rows.forEach((row, index) => {
+      const field = row.querySelector('input');
+      const remove = row.querySelector('[data-remove-member]');
+      field.setAttribute('aria-label', 'Slack User ID ' + (index + 1));
+      field.value.split(',').forEach(value => {
+        if (value.trim()) ids.add(value.trim());
+      });
+      remove.hidden = rows.length === 1 && !field.value;
+      remove.setAttribute('aria-label', (index + 1) + '行目を削除');
+    });
+    if (allowAll) {
+      allowAll.disabled = ids.size > 0;
+      allowAll.required = ids.size === 0;
+      if (ids.size > 0) allowAll.checked = false;
+    }
+    const summary = ids.size ? '指定した承認者 ' + ids.size + '人' :
+      allowAll ? '承認者の指定がありません。全員に許可する場合は確認欄にチェックしてください。' : 'IDの指定なし（全員に許可）';
+    if (count && count.textContent !== summary) count.textContent = summary;
+  };
+  add.hidden = false;
+  add.addEventListener('click', () => {
+    const row = blank.cloneNode(true);
+    row.setAttribute('data-added', '');
+    list.append(row);
+    refresh();
+    row.querySelector('input').focus();
+  });
+  list.addEventListener('input', refresh);
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-member]');
+    if (!button) return;
+    const row = button.closest('.settings-member');
+    row.querySelector('input').value = '';
+    const rows = [...list.querySelectorAll('.settings-member:not([hidden])')];
+    const index = rows.indexOf(row);
+    if (rows.length > 1) row.hidden = true;
+    refresh();
+    (rows[index + 1] || rows[index - 1] || row).querySelector('input').focus();
+  });
+  group.closest('form')?.addEventListener('reset', () => {
+    list.querySelectorAll('[data-added]').forEach(row => row.remove());
+    list.querySelectorAll('.settings-member').forEach(row => { row.hidden = false; });
+    setTimeout(refresh, 0);
+  });
+  refresh();
+}
+initMembers(document);
+</script>
 {{if eq .Config.Evaluator.Provider "codex"}}
 <script>
 (function() {

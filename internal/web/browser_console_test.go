@@ -159,7 +159,7 @@ func TestNativeConsoleBrowserQA(t *testing.T) {
 		{"overview", "primary", "/security", "Active Findings", 200, true, true, "/security", false},
 		{"assets", "primary", "/assets", "Assets", 200, true, true, "/assets", false},
 		{"asset-detail", "primary", "/assets/" + detail.Asset.ID, detail.Asset.NativeID, 200, true, true, "/assets", false},
-		{"findings", "primary", "/findings", "Findings", 200, true, true, "/findings", false},
+		{"findings", "primary", "/findings", "対応一覧", 200, true, true, "/findings", false},
 		{"finding-detail", "primary", "/findings/" + anchor, "CVE-2099-0001", 200, true, true, "/findings", false},
 		{"integrations", "primary", "/integrations?as_of=" + url.QueryEscape(at.Format(time.RFC3339Nano)), "最後の成功 receipt", 200, true, true, "/integrations", false},
 		{"legacy-dashboard", "primary", "/", "Dependabot アラート一覧", 200, true, false, "/", false},

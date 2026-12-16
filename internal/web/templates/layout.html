@@ -1,6 +1,6 @@
 {{define "layout"}}
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="{{consoleTheme}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,38 +8,93 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   {{block "fontResources" .}}<!-- Local system fonts only. -->{{end}}
   <style>
-    /* Material Design 3 color roles. Legacy aliases keep feature templates consistent. */
+    /* Shared with Storybook. System preference follows the OS until explicitly changed. */
     :root {
-      --md-sys-color-primary: #365f9d;
-      --md-sys-color-on-primary: #ffffff;
-      --md-sys-color-primary-container: #d6e3ff;
-      --md-sys-color-on-primary-container: #001b3e;
-      --md-sys-color-secondary-container: #dbe3f2;
-      --md-sys-color-on-secondary-container: #131c2b;
-      --md-sys-color-surface: #faf9ff;
-      --md-sys-color-surface-container-low: #f3f3fa;
-      --md-sys-color-surface-container: #edecf4;
-      --md-sys-color-on-surface: #191b20;
-      --md-sys-color-on-surface-variant: #44474f;
-      --md-sys-color-outline: #747780;
-      --md-sys-color-outline-variant: #c4c6d0;
-      --md-sys-color-error: #ba1a1a;
-      --md-sys-color-on-error: #ffffff;
-      --md-sys-color-error-container: #ffdad6;
-      --md-sys-color-on-error-container: #410002;
+      color-scheme: light;
+      --md-sys-color-surface: #ffffff;
+      --md-sys-color-surface-container-low: #f6f6f6;
+      --md-sys-color-surface-container: #e8e8e8;
+      --md-sys-color-on-surface: #191919;
+      --md-sys-color-on-surface-variant: #545454;
+      --md-sys-color-outline: #767676;
+      --md-sys-color-outline-variant: #d1d1d1;
+      --md-sys-color-error: #ac211d;
+      --md-sys-color-error-container: #ffeded;
+      --color-warning: #804400;
+      --warning-surface: #fff3df;
+      --color-focus: #095acc;
+      --button-hover: #383838;
+      --sidebar-bg: #191919;
+      --sidebar-hover: #333333;
+      --sidebar-text: #d4d4d4;
+      --sidebar-active: #ffffff;
+      --sidebar-focus: #9bc8ff;
+      --md-sys-color-primary: var(--md-sys-color-on-surface);
+      --md-sys-color-on-primary: var(--md-sys-color-surface);
+      --md-sys-color-primary-container: var(--md-sys-color-surface-container-low);
+      --md-sys-color-on-primary-container: var(--md-sys-color-on-surface);
+      --md-sys-color-secondary-container: var(--md-sys-color-surface-container);
+      --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface);
+      --md-sys-color-on-error: var(--md-sys-color-surface);
+      --md-sys-color-on-error-container: var(--md-sys-color-error);
       --color-bg: var(--md-sys-color-surface);
+      --color-surface: var(--md-sys-color-surface-container-low);
       --color-text: var(--md-sys-color-on-surface);
       --color-muted: var(--md-sys-color-on-surface-variant);
       --color-border: var(--md-sys-color-outline-variant);
-      --color-surface: var(--md-sys-color-surface-container-low);
+      --color-control: var(--md-sys-color-outline);
       --color-accent: var(--md-sys-color-primary);
+      --color-link: var(--color-text);
       --color-danger: var(--md-sys-color-error);
-      --font: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, system-ui, sans-serif;
+      --space-1: 0.25rem;
+      --space-2: 0.5rem;
+      --space-3: 0.75rem;
+      --space-4: 1rem;
+      --space-6: 1.5rem;
+      --space-8: 2rem;
+      --font: "Segoe UI", "Yu Gothic UI", "Yu Gothic", Meiryo, "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
       --ease: cubic-bezier(0.2, 0, 0, 1);
-      --transition: background-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
-      --max-w: 1200px;
-      --radius: 24px;
-      --radius-sm: 12px;
+      --transition: background-color 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+      --max-w: 1600px;
+      --radius: 3px;
+      --radius-sm: 3px;
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    /* Use plain colors even on browsers without light-dark(). The contrast
+       test checks that the two dark selectors share the same values. */
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --md-sys-color-surface: #161616;
+      --md-sys-color-surface-container-low: #212121;
+      --md-sys-color-surface-container: #303030;
+      --md-sys-color-on-surface: #f3f3f3;
+      --md-sys-color-on-surface-variant: #bdbdbd;
+      --md-sys-color-outline: #909090;
+      --md-sys-color-outline-variant: #484848;
+      --md-sys-color-error: #ff958e;
+      --md-sys-color-error-container: #431d1b;
+      --color-warning: #ffbd70;
+      --warning-surface: #3a2a14;
+      --color-focus: #83bbff;
+      --button-hover: #d7d7d7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --md-sys-color-surface: #161616;
+        --md-sys-color-surface-container-low: #212121;
+        --md-sys-color-surface-container: #303030;
+        --md-sys-color-on-surface: #f3f3f3;
+        --md-sys-color-on-surface-variant: #bdbdbd;
+        --md-sys-color-outline: #909090;
+        --md-sys-color-outline-variant: #484848;
+        --md-sys-color-error: #ff958e;
+        --md-sys-color-error-container: #431d1b;
+        --color-warning: #ffbd70;
+        --warning-surface: #3a2a14;
+        --color-focus: #83bbff;
+        --button-hover: #d7d7d7;
+      }
     }
 
     /* --- リセット & ベース --- */
@@ -54,10 +109,10 @@
       -webkit-font-smoothing: antialiased;
       min-height: 100vh;
     }
-    a { color: var(--color-accent); text-decoration: none; }
+    a { color: var(--color-link); text-decoration: none; }
     a:hover { text-decoration: underline; }
     button { cursor: pointer; font-family: var(--font); border: none; }
-    :focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 2px; }
+    :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
     /* --- ヘッダー --- */
     #site-header {
@@ -145,9 +200,9 @@
       letter-spacing: 0.02em;
     }
     .badge-critical, .badge-rejected, .badge-error { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
-    .badge-high, .badge-warn { background: #ffddb3; color: #492900; }
-    .badge-medium { background: #f2e2ae; color: #3b2f00; }
-    .badge-low, .badge-approved { background: #c6ecd7; color: #073b25; }
+    .badge-high, .badge-warn { background: var(--warning-surface); color: var(--color-warning); }
+    .badge-medium { background: var(--md-sys-color-surface-container); color: var(--color-text); }
+    .badge-low, .badge-approved { background: var(--color-surface); color: var(--color-text); }
     .badge-pending { background: var(--md-sys-color-surface-container); color: var(--color-muted); }
     .badge-merged, .badge-info { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 
@@ -172,17 +227,17 @@
       background: var(--md-sys-color-primary);
       color: var(--md-sys-color-on-primary);
     }
-    .btn-primary:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 88%, black); text-decoration: none; color: var(--md-sys-color-on-primary); }
+    .btn-primary:hover { background: var(--button-hover); text-decoration: none; color: var(--md-sys-color-on-primary); }
     .btn-approve {
       background: var(--md-sys-color-primary);
       color: var(--md-sys-color-on-primary);
     }
-    .btn-approve:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 88%, black); }
+    .btn-approve:hover { background: var(--button-hover); }
     .btn-reject {
       background: var(--color-danger);
       color: var(--md-sys-color-on-error);
     }
-    .btn-reject:hover { background: #93000a; }
+    .btn-reject:hover { text-decoration: underline; }
     .btn-ghost {
       background: transparent;
       color: var(--color-accent);
@@ -218,7 +273,7 @@
       margin-bottom: 1rem;
     }
     .msg-error { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
-    .msg-success { background: #c6ecd7; color: #073b25; }
+    .msg-success { background: var(--color-surface); color: var(--color-text); }
 
     /* --- ログエントリ --- */
     .log-entry {
@@ -237,7 +292,7 @@
 
     /* --- インタラクション --- */
     .interactive-scale { transition: var(--transition); }
-    .interactive-scale:not(.btn):hover { background: var(--md-sys-color-primary-container); }
+    .interactive-scale:not(.btn, .nav-link):hover { background: var(--md-sys-color-primary-container); }
 
     /* --- ダッシュボードヘッダー --- */
     .dashboard-header {
@@ -334,14 +389,14 @@
     .cve-repos tbody tr { transition: background 0.15s; }
     .cve-repos tbody tr:hover { background: var(--color-surface); }
     .repo-link { font-size: 0.88rem; }
-    .gh-link { font-size: 0.8rem; color: var(--color-muted); margin-left: 4px; opacity: 0.7; text-decoration: none; }
+    .gh-link { font-size: 0.8rem; color: var(--color-muted); margin-left: 4px; text-decoration: underline; }
     .gh-link:hover { opacity: 1; color: var(--color-accent); }
     .action-cell { white-space: nowrap; }
     .action-cell form + form { margin-left: 4px; }
 
     /* --- ボタン小サイズ・無効 --- */
     .btn-sm { min-height: 32px; padding: 4px 12px; font-size: 0.8rem; }
-    .btn-disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+    .btn-disabled { cursor: default; pointer-events: none; }
 
     /* --- 空状態 --- */
     .empty-card { text-align: center; }
@@ -439,7 +494,8 @@
     }
     .toast-msg { flex: 1; }
     .toast-btn {
-      background: rgba(255,255,255,0.18);
+      background: transparent;
+      border: 1px solid currentColor;
       color: inherit;
       padding: 3px 10px;
       border-radius: 4px;
@@ -447,8 +503,8 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .toast-btn:hover { background: rgba(255,255,255,0.32); }
-    .toast-error { background: var(--color-danger); }
+    .toast-btn:hover { text-decoration: underline; }
+    .toast-error { background: var(--color-danger); color: var(--md-sys-color-on-error); }
     .toast-out { animation: toast-out 0.25s var(--ease) forwards; }
     @keyframes toast-in {
       from { transform: translateY(10px); opacity: 0; }
@@ -473,49 +529,16 @@
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
 
-    /* Shared Findings Console palette and shell, including legacy workflows. */
     .findings-console {
-      --md-sys-color-primary: #78ddc2;
-      --md-sys-color-on-primary: #062b24;
-      --md-sys-color-primary-container: #193b38;
-      --md-sys-color-on-primary-container: #b4f3e1;
-      --md-sys-color-secondary-container: #18342f;
-      --md-sys-color-on-secondary-container: #c4f3e7;
-      --md-sys-color-surface: #0b111a;
-      --md-sys-color-surface-container-low: #141e29;
-      --md-sys-color-surface-container: #1b2836;
-      --md-sys-color-on-surface: #e6edf5;
-      --md-sys-color-on-surface-variant: #a4b2c4;
-      --md-sys-color-outline: #62768a;
-      --md-sys-color-outline-variant: #2b3948;
-      --md-sys-color-error: #ffb1ad;
-      --md-sys-color-on-error: #462021;
-      --console-danger-hover: #733746;
-      --md-sys-color-error-container: #482c33;
-      --md-sys-color-on-error-container: #ffc9c6;
-      --color-bg: var(--md-sys-color-surface);
-      --color-text: var(--md-sys-color-on-surface);
-      --color-muted: var(--md-sys-color-on-surface-variant);
-      --color-border: var(--md-sys-color-outline-variant);
-      --color-surface: var(--md-sys-color-surface-container-low);
-      --color-accent: var(--md-sys-color-primary);
-      --color-danger: var(--md-sys-color-error);
-      --finding-sidebar: #0e1520;
-      --finding-high-bg: #46362a;
-      --finding-high-text: #ffd4a3;
-      --finding-medium-bg: #403e28;
-      --finding-medium-text: #eae2a9;
-      --finding-low-bg: #213d35;
-      --finding-low-text: #ade5c9;
-      --radius: 10px;
-      --radius-sm: 6px;
-      color-scheme: dark;
+      font-variant-numeric: tabular-nums;
+      accent-color: var(--color-accent);
+      overflow-wrap: anywhere;
     }
     .finding-skip { position: fixed; left: 16px; top: -100px; z-index: 200; padding: 12px; color: var(--color-text); background: var(--color-surface); }
-    .finding-skip:focus { top: 12px; outline: 3px solid var(--color-accent); outline-offset: 2px; }
-    .finding-sidebar { position: fixed; inset: 0 auto 0 0; width: 236px; padding: 28px 16px 20px; display: flex; flex-direction: column; border-right: 1px solid var(--color-border); background: var(--finding-sidebar); overflow-y: auto; }
+    .finding-skip:focus { top: 12px; outline: 3px solid var(--color-focus); outline-offset: 2px; }
+    .finding-sidebar { position: fixed; inset: 0 auto 0 0; width: 236px; padding: 28px 16px 20px; display: flex; flex-direction: column; border-right: 1px solid var(--color-border); background: var(--sidebar-bg); overflow-y: auto; }
     .finding-brand { display: flex; align-items: center; gap: 12px; margin: 0 10px 42px; color: var(--color-text); font-size: 1.15rem; font-weight: 700; line-height: 1.4; }
-    .finding-brand:hover { text-decoration: none; }
+    .finding-brand, .finding-brand:hover { text-decoration: none; }
     .finding-brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--color-border); border-radius: 9px; color: var(--color-accent); font-size: 1.4rem; }
     .finding-brand-sub { display: block; font-size: .75rem; color: var(--color-muted); font-weight: 400; }
     .finding-nav { display: flex; flex-direction: column; gap: 8px; }
@@ -550,20 +573,11 @@
     .finding-search-field { grid-column: span 2; }
     .finding-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
     .findings-console .btn { border-radius: var(--radius-sm); min-height: 44px; }
-    .btn-primary.interactive-scale:hover,
-    .findings-console .btn-primary:hover,
-    .findings-console .btn-primary:focus-visible {
-      background: var(--md-sys-color-primary);
-      color: var(--md-sys-color-on-primary);
-    }
     .findings-console .btn-reject { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
-    .findings-console .btn-reject:hover { background: var(--console-danger-hover); color: var(--md-sys-color-on-error-container); }
-    .findings-console :is(input,select,textarea):focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+    .findings-console .btn-reject:hover { background: var(--color-danger); color: var(--md-sys-color-on-error); }
+    .findings-console :is(input,select,textarea):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
     .findings-console .btn-sm { min-height: 36px; }
     .findings-console .badge { border-radius: 4px; font-size: 0.75rem; }
-    .findings-console .badge-high { background: var(--finding-high-bg); color: var(--finding-high-text); }
-    .findings-console .badge-medium { background: var(--finding-medium-bg); color: var(--finding-medium-text); }
-    .findings-console .badge-low { background: var(--finding-low-bg); color: var(--finding-low-text); }
     .finding-caption { display: block; color: var(--color-muted); font-size: .77rem; overflow-wrap: anywhere; }
     .finding-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
     .finding-list { list-style: none; }
@@ -652,96 +666,26 @@
       .finding-summary { padding: 14px; }
       .finding-summary .finding-caption { font-size: .75rem; }
     }
-    /* Compact, flat console system: data first, one accent, no decorative tiles. */
-    :root {
-      --md-sys-color-primary: #0f62fe;
-      --md-sys-color-on-primary: #ffffff;
-      --md-sys-color-primary-container: #edf5ff;
-      --md-sys-color-on-primary-container: #001d44;
-      --md-sys-color-secondary-container: #e0e0e0;
-      --md-sys-color-on-secondary-container: #161616;
-      --md-sys-color-surface: #ffffff;
-      --md-sys-color-surface-container-low: #f4f4f4;
-      --md-sys-color-surface-container: #e0e0e0;
-      --md-sys-color-on-surface: #161616;
-      --md-sys-color-on-surface-variant: #525252;
-      --md-sys-color-outline: #8d8d8d;
-      --md-sys-color-outline-variant: #c6c6c6;
-      --md-sys-color-error: #da1e28;
-      --md-sys-color-on-error: #ffffff;
-      --md-sys-color-error-container: #fff1f1;
-      --md-sys-color-on-error-container: #8a1c22;
-      --color-bg: var(--md-sys-color-surface);
-      --color-text: var(--md-sys-color-on-surface);
-      --color-muted: var(--md-sys-color-on-surface-variant);
-      --color-border: var(--md-sys-color-outline-variant);
-      --color-surface: var(--md-sys-color-surface-container-low);
-      --color-accent: var(--md-sys-color-primary);
-      --color-danger: var(--md-sys-color-error);
-      --font: "Segoe UI", "Yu Gothic UI", "Yu Gothic", Meiryo, "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
-      --max-w: 1600px;
-      --radius: 2px;
-      --radius-sm: 2px;
-    }
-    body { font-family: var(--font); font-size: 0.875rem; line-height: 1.5; }
-    small { font-size: 0.75rem; }
-    .findings-console {
-      --md-sys-color-primary: #0f62fe;
-      --md-sys-color-on-primary: #ffffff;
-      --md-sys-color-primary-container: #edf5ff;
-      --md-sys-color-on-primary-container: #001d44;
-      --md-sys-color-secondary-container: #e0e0e0;
-      --md-sys-color-on-secondary-container: #161616;
-      --md-sys-color-surface: #ffffff;
-      --md-sys-color-surface-container-low: #f4f4f4;
-      --md-sys-color-surface-container: #e0e0e0;
-      --md-sys-color-on-surface: #161616;
-      --md-sys-color-on-surface-variant: #525252;
-      --md-sys-color-outline: #8d8d8d;
-      --md-sys-color-outline-variant: #c6c6c6;
-      --md-sys-color-error: #da1e28;
-      --md-sys-color-on-error: #ffffff;
-      --md-sys-color-error-container: #fff1f1;
-      --md-sys-color-on-error-container: #8a1c22;
-      --console-danger-hover: #b81921;
-      --color-bg: var(--md-sys-color-surface);
-      --color-text: var(--md-sys-color-on-surface);
-      --color-muted: var(--md-sys-color-on-surface-variant);
-      --color-border: var(--md-sys-color-outline-variant);
-      --color-surface: var(--md-sys-color-surface-container-low);
-      --color-accent: var(--md-sys-color-primary);
-      --color-danger: var(--md-sys-color-error);
-      --finding-sidebar: #161616;
-      --finding-high-bg: #fff1f1;
-      --finding-high-text: #a2191f;
-      --finding-medium-bg: #fcf4d6;
-      --finding-medium-text: #694e00;
-      --finding-low-bg: #defbe6;
-      --finding-low-text: #0e6027;
-      --radius: 2px;
-      --radius-sm: 2px;
-      color-scheme: light;
-    }
     .container { max-width: var(--max-w); padding: 1rem 1.25rem; }
-    .findings-console .container { max-width: 1600px; margin: 0 0 0 200px; padding: 0 20px 32px; }
+    .findings-console .container { max-width: 1600px; margin: 0 0 0 200px; padding: var(--space-6) var(--space-6) var(--space-8); }
     .card { background: transparent; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; padding: 1rem 0; margin: 0 0 0.75rem; }
     .card h2 { margin-bottom: 0.5rem; }
-    .finding-sidebar { width: 200px; padding: 16px 12px; background: var(--finding-sidebar); border-right: 1px solid #393939; color: #f4f4f4; }
-    .finding-brand { margin: 0 8px 20px; gap: 8px; color: #f4f4f4; font-size: 1.125rem; font-weight: 600; }
-    .finding-brand-mark { width: 28px; height: 28px; border-radius: 2px; color: #78a9ff; }
+    .finding-sidebar { width: 200px; padding: 16px 12px; background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-hover); color: var(--sidebar-active); }
+    .finding-brand { margin: 0 8px 20px; gap: 8px; color: var(--sidebar-active); font-size: 1.125rem; font-weight: 600; }
+    .finding-brand-mark { width: 28px; height: 28px; border-radius: 2px; color: var(--sidebar-active); }
     .finding-brand-sub, .finding-sidebar-note, .finding-sidebar-footer { display: none; }
     .finding-nav { gap: 0; }
-    .finding-nav .nav-link { min-height: 40px; padding: 8px 10px; border-radius: 0; border-bottom: 1px solid #262626; color: #c6c6c6; font-size: 0.875rem; }
-    .finding-nav .nav-link:hover { background: #262626; color: #ffffff; }
-    .finding-nav .nav-link[aria-current] { background: #262626; border-left: 3px solid #78a9ff; color: #ffffff; }
-    .findings-console .btn, .btn { border-radius: 2px; min-height: 36px; padding: 6px 12px; }
+    .finding-nav .nav-link { min-height: 40px; padding: 8px 10px; border-radius: 0; border-bottom: 1px solid var(--sidebar-hover); color: var(--sidebar-text); font-size: 0.875rem; }
+    .finding-nav .nav-link:hover { background: var(--sidebar-hover); color: var(--sidebar-active); }
+    .finding-nav .nav-link[aria-current] { background: var(--sidebar-hover); border-left: 3px solid var(--sidebar-active); color: var(--sidebar-active); }
+    .findings-console .btn, .btn { border-radius: var(--radius); min-height: 40px; padding: 6px var(--space-3); }
     .btn-sm, .findings-console .btn-sm { min-height: 32px; padding: 4px 8px; font-size: 0.75rem; }
     .badge, .findings-console .badge { border-radius: 2px; padding: 2px 6px; font-size: 0.75rem; }
     .finding-topline { min-height: 0; margin: 0 0 0.5rem; border: 0; font-size: 0.75rem; }
     .finding-page-heading { gap: 12px; margin-bottom: 12px; }
     .page-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
     .finding-page-heading h1 { margin: 0; font-size: clamp(1.5rem, 1.25rem + 1vw, 1.75rem); font-weight: 600; line-height: 1.3; }
-    .finding-notice { background: #edf5ff; border: 1px solid #c6c6c6; border-left: 3px solid #0f62fe; border-radius: 0; padding: 8px 12px; margin-bottom: 12px; font-size: 0.875rem; }
+    .finding-notice { background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid var(--color-text); border-radius: 0; padding: 8px 12px; margin-bottom: 12px; font-size: 0.875rem; }
     .finding-overview { gap: 12px; }
     .finding-section-note { max-width: 80ch; margin: 8px 0 12px; font-size: 0.75rem; }
     .finding-summary strong { font-size: 1.5rem; }
@@ -766,7 +710,7 @@
     .cve-list { gap: 0; }
     .cve-group { background: transparent; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; overflow: visible; }
     .cve-summary { gap: 8px; padding: 10px 2px; }
-    .cve-summary:hover { background: #f4f4f4; }
+    .cve-summary:hover { background: var(--color-surface); }
     .cve-group[open] > .cve-summary { border-bottom: 1px solid var(--color-border); }
     .cve-summary-meta { gap: 4px; }
     .cve-repos th, .cve-repos td { padding: 8px 10px; }
@@ -780,7 +724,7 @@
       .finding-brand { margin: 0 0 8px; font-size: 1rem; }
       .finding-nav { flex-direction: row; flex-wrap: wrap; gap: 2px; }
       .finding-nav .nav-link { min-height: 36px; padding: 6px 9px; font-size: 0.75rem; border: 0; }
-      .findings-console .container { margin: 0; padding: 0 16px 24px; }
+      .findings-console .container { margin: 0; padding: var(--space-4) var(--space-4) var(--space-6); }
       .finding-topline { margin-bottom: 8px; }
       .finding-overview { grid-template-columns: 1fr; gap: 0; }
       .finding-detail-grid { grid-template-columns: 1fr; gap: 0; }
@@ -804,44 +748,142 @@
       .findings-console .card .table-wrap table tbody tr:has(> th) > th { padding: 4px 8px 0; background: transparent; color: var(--color-muted); font-size: 0.75rem; white-space: normal; }
       .findings-console .card .table-wrap table tbody tr:has(> th) > td { padding: 4px 8px 8px; }
     }
-    @media (prefers-color-scheme: dark) {
-      .findings-console {
-        --md-sys-color-primary: #78a9ff;
-        --md-sys-color-on-primary: #161616;
-        --md-sys-color-primary-container: #002d9c;
-        --md-sys-color-on-primary-container: #d0e2ff;
-        --md-sys-color-secondary-container: #393939;
-        --md-sys-color-on-secondary-container: #f4f4f4;
-        --md-sys-color-surface: #161616;
-        --md-sys-color-surface-container-low: #262626;
-        --md-sys-color-surface-container: #393939;
-        --md-sys-color-on-surface: #f4f4f4;
-        --md-sys-color-on-surface-variant: #c6c6c6;
-        --md-sys-color-outline: #8d8d8d;
-        --md-sys-color-outline-variant: #525252;
-        --md-sys-color-error: #ffb3b8;
-        --md-sys-color-on-error: #690005;
-        --md-sys-color-error-container: #93000a;
-        --md-sys-color-on-error-container: #ffdad6;
-        --console-danger-hover: #ffdad6;
-        --color-bg: #161616;
-        --color-text: #f4f4f4;
-        --color-muted: #c6c6c6;
-        --color-border: #525252;
-        --color-surface: #262626;
-        --color-accent: #78a9ff;
-        --color-danger: #ffb3b8;
-        --finding-high-bg: #491217;
-        --finding-high-text: #ffb3b8;
-        --finding-medium-bg: #3a2f00;
-        --finding-medium-text: #f1c21b;
-        --finding-low-bg: #0e2f17;
-        --finding-low-text: #42be65;
-        color-scheme: dark;
-      }
-      .finding-notice { background: #1c2b40; border-color: #525252; border-left-color: #78a9ff; }
-      .cve-summary:hover { background: #262626; }
-      .findings-console .btn-reject:hover { background: #ffdad6; color: #690005; }
+
+    /* 操作の状態は色以外でも区別する。 */
+    main a:not(.btn, .view-tab) { text-decoration: underline; text-underline-offset: 0.2em; }
+    main a:not(.btn, .view-tab):hover { text-decoration-thickness: 2px; }
+    .finding-sidebar { --color-focus: var(--sidebar-focus); }
+    .finding-sidebar .nav-link[aria-current] { font-weight: 700; }
+    .finding-sidebar .finding-brand-mark { border-color: currentColor; }
+    .findings-console .btn:disabled, .btn-disabled {
+      color: var(--color-muted);
+      background: var(--color-surface);
+      border: 1px dashed var(--color-control);
+      opacity: 1;
+      cursor: not-allowed;
+    }
+    .findings-console ::placeholder { color: var(--color-muted); opacity: 1; }
+    .appearance-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-block: var(--space-2); }
+    .appearance-form label { font-weight: 600; }
+    #appearance { scroll-margin-top: var(--space-4); }
+    .findings-console :is(button, a, summary, select, input, textarea, [tabindex]):focus-visible {
+      outline: 3px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+    .findings-console .table-wrap :is(a, button, input, select):focus-visible { outline-offset: -2px; }
+    @media (max-width: 760px) {
+      .findings-console :is(input:not([type=checkbox], [type=radio]), select, textarea) { font-size: 1rem; }
+      .findings-console .btn, .finding-nav .nav-link { min-height: 44px; }
+      .findings-console .btn { white-space: normal; overflow-wrap: anywhere; }
+      .appearance-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+    }
+    @media (forced-colors: active) {
+      .btn, .badge { border: 1px solid ButtonText; }
+      .findings-console :focus-visible { outline-color: Highlight !important; }
+      .finding-nav .nav-link[aria-current] { border-inline-start: 3px solid Highlight; text-decoration: underline; }
+    }
+    /* Findings: the chosen view and filters travel with normal GET links. */
+    .finding-work-heading { align-items: center; flex-wrap: wrap; }
+    .finding-view-switch, .finding-query-line {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .finding-view-switch label, .finding-query-line label { font-weight: 600; font-size: .875rem; }
+    .findings-console .finding-view-switch select,
+    .findings-console .finding-query-line input[type=text] { width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
+    .findings-console .finding-view-switch .btn,
+    .findings-console .finding-work-filters .btn { min-height: 44px; }
+    .finding-work-summary {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 20px;
+      padding-block: 10px;
+      border-block: 1px solid var(--color-border);
+      font-size: .875rem;
+      color: var(--color-muted);
+    }
+    .finding-work-summary strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
+    .finding-work-summary a { margin-inline-start: auto; }
+    .finding-work-filters { margin-block: 16px; border-bottom: 1px solid var(--color-border); }
+    .finding-work-filters .field-hint { margin-top: 6px; }
+    .finding-more-filters summary, .finding-source-mix summary, .finding-origin summary {
+      width: fit-content;
+      padding-block: 10px;
+      cursor: pointer;
+      font-size: .875rem;
+      font-weight: 600;
+    }
+    .finding-more-filters[open], .finding-source-mix[open] { padding-bottom: 14px; }
+    .finding-source-mix { margin-block: 12px; border-top: 1px solid var(--color-border); }
+    .finding-results .section-heading { margin-bottom: 0; flex-wrap: wrap; }
+    .finding-group-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 10px 12px;
+      margin-top: 12px;
+      background: var(--color-surface);
+      border-inline-start: 3px solid var(--color-text);
+      font-size: .9375rem;
+      overflow-wrap: anywhere;
+    }
+    .finding-group-heading span { white-space: nowrap; color: var(--color-muted); }
+    .finding-next { display: grid; gap: 3px; margin-bottom: 10px; overflow-wrap: anywhere; }
+    .finding-next strong { font-size: 1.0625rem; font-weight: 650; }
+    .finding-next span, .finding-target { font-size: .875rem; color: var(--color-muted); }
+    .finding-target { margin-bottom: 10px; overflow-wrap: anywhere; }
+    .finding-item h3 a { text-decoration: underline; text-underline-offset: .2em; }
+    .finding-origin summary { font-size: .8125rem; color: var(--color-muted); font-weight: 500; }
+    .finding-source-mix li, .finding-row-states dt { overflow-wrap: anywhere; }
+    @media (max-width: 760px) {
+      .finding-view-switch { width: 100%; }
+      .finding-work-summary { gap: 4px 12px; font-size: .8125rem; }
+      .finding-more-filters summary, .finding-source-mix summary, .finding-origin summary { min-height: 44px; }
+    }
+    @media (max-width: 440px) {
+      .finding-view-switch, .finding-query-line { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+      .finding-view-switch label, .finding-query-line label { grid-column: 1 / -1; }
+    }
+
+    /* Settings lists wrap naturally instead of nesting wide tables. */
+    .settings-jump, .settings-actions, .settings-member { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .settings-jump { border-block:1px solid var(--color-border); gap:4px 16px; padding:4px 0; }
+    .settings-jump a { display:inline-flex; align-items:center; min-height:40px; font-size:.875rem; color:var(--color-text); text-underline-offset:4px; text-decoration:underline; }
+    .settings-list { list-style:none; margin:8px 0; }
+    .settings-entry { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px; padding:14px 0; border-top:1px solid var(--color-border); overflow-wrap:anywhere; }
+    .settings-entry > div:first-child { flex:1 1 20rem; min-width:0; }
+    .settings-entry form, .settings-entry label, .settings-entry input, .settings-entry code { min-width:0; max-width:100%; white-space:normal; }
+    .settings-entry form, .settings-member label { font-size:.875rem; }
+    .settings-entry .field { flex:1 1 11rem; }
+    .settings-entry .form-row { margin-top:10px; }
+    .settings-entry .badge { white-space:normal; }
+    .settings-entry summary { cursor:pointer; font-weight:600; padding:8px 0; }
+    .settings-entry .settings-editor { flex-basis:100%; }
+    .settings-editor input { width:100%; }
+    .settings-members { margin:12px 0 0; padding:8px 0; border:0; min-width:0; }
+    .settings-members legend { font-weight:600; }
+    .settings-members [hidden] { display:none; }
+    .settings-member { margin-bottom:10px; align-items:end; }
+    .settings-member label { display:grid; gap:4px; min-width:0; flex:1 1 8rem; max-width:24rem; }
+    .settings-member input { min-width:0; width:100%; }
+    .settings-members > label { display:flex; align-items:center; gap:10px; padding:8px 0; }
+    .settings-members input[type=checkbox] { width:20px; height:20px; flex:none; }
+    .settings-general .table-wrap { padding:6px; }
+    .settings-general .input-row, #rss-feeds .section-heading { flex-wrap:wrap; }
+    .settings-general :is(input,select), .settings-entry, .settings-actions, #rss-feeds .field, #rss-feeds input { min-width:0; max-width:100%; }
+    .settings-general th { width:12rem; }
+    .settings-general :is(input[type=text],input[type=password],input[type=url]) { width:min(100%,22rem); }
+    .settings-general .card, .settings-jump ~ .card { scroll-margin-block-start:12px; }
+    @media (max-width:720px) {
+      .settings-jump a, .settings-entry .btn, .settings-member .btn, .settings-members .btn { min-height:44px; }
+      .settings-general :is(input,select), .settings-entry input, #rss-feeds input { font-size:1rem; }
+      .settings-entry .settings-actions { justify-content:flex-start; }
     }
   </style>
 </head>
@@ -851,11 +893,11 @@
 <aside class="finding-sidebar" aria-label="DevSecOps Console">
   <a href="/security" class="finding-brand"><span class="finding-brand-mark" aria-hidden="true">▥</span><span>DevSecOps</span></a>
   <nav class="finding-nav" aria-label="メインナビゲーション">
-    <a class="nav-link interactive-scale" href="/security" {{if consoleNavCurrent "/security"}}aria-current="page"{{end}}>Overview</a>
-    <a class="nav-link interactive-scale" href="/findings" {{if consoleNavCurrent "/findings"}}aria-current="page"{{end}}>Findings</a>
-    <a class="nav-link interactive-scale" href="/assets" {{if consoleNavCurrent "/assets"}}aria-current="page"{{end}}>Assets</a>
-    <a class="nav-link interactive-scale" href="/integrations" {{if consoleNavCurrent "/integrations"}}aria-current="page"{{end}}>Recorded Integrations</a>
-    <a class="nav-link interactive-scale" href="/" {{if consoleNavCurrent "/"}}aria-current="page"{{end}}>Alerts / 承認</a>
+    <a class="nav-link interactive-scale" href="/security" {{if consoleNavCurrent "/security"}}aria-current="page"{{end}}>概要</a>
+    <a class="nav-link interactive-scale" href="/findings" {{if consoleNavCurrent "/findings"}}aria-current="page"{{end}}>対応一覧</a>
+    <a class="nav-link interactive-scale" href="/assets" {{if consoleNavCurrent "/assets"}}aria-current="page"{{end}}>資産台帳</a>
+    <a class="nav-link interactive-scale" href="/integrations" {{if consoleNavCurrent "/integrations"}}aria-current="page"{{end}}>連携の記録</a>
+    <a class="nav-link interactive-scale" href="/" {{if consoleNavCurrent "/"}}aria-current="page"{{end}}>アラート・承認</a>
     <a class="nav-link interactive-scale" href="/reports/vulnerabilities" {{if consoleNavCurrent "/reports/vulnerabilities"}}aria-current="page"{{end}}>脆弱性レポート</a>
     <a class="nav-link interactive-scale" href="/logs" {{if consoleNavCurrent "/logs"}}aria-current="page"{{end}}>ログ</a>
     <a class="nav-link interactive-scale" href="/settings" {{if consoleNavCurrent "/settings"}}aria-current="page"{{end}}>設定</a>

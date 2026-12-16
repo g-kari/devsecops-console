@@ -58,7 +58,7 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 	target := "/assets/" + detail.Asset.ID + "?" + url.Values{"source": {"dependabot"}, "assets_query": {"q=example&provider=github&limit=1&offset=1"}}.Encode()
 	body = nativeConsoleRequest(t, srv, http.MethodGet, target, http.StatusOK)
-	for _, want := range []string{id, detail.Asset.NativeID, `href="/findings?asset_id=` + detail.Asset.ID, `source=dependabot`, "offset=1&amp;provider=github", `aria-current="page">Assets`} {
+	for _, want := range []string{id, detail.Asset.NativeID, `href="/findings?asset_id=` + detail.Asset.ID, `source=dependabot`, "offset=1&amp;provider=github", `aria-current="page">資産台帳`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("asset detail missing %q", want)
 		}
@@ -141,7 +141,7 @@ func TestSecurityConsoleMethodsSharedShellAndTemplateEscaping(t *testing.T) {
 		}
 	}
 	body := findingsAPIRequest(t, srv, http.MethodGet, "/", http.StatusOK).Body.String()
-	for _, want := range []string{`class="findings-console legacy-console"`, `href="/security"`, `href="/assets"`, `href="/integrations"`, "Alerts / 承認", "EventSource"} {
+	for _, want := range []string{`class="findings-console legacy-console"`, `href="/security"`, `href="/assets"`, `href="/integrations"`, "アラート・承認", "EventSource"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("shared legacy shell missing %q", want)
 		}
