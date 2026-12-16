@@ -1,7 +1,7 @@
 {{define "content"}}
-<div class="finding-topline"><a href="{{.BackURL}}">← 対応一覧へ戻る</a><a href="/api/v1/findings/{{.Detail.Finding.ID}}" class="btn btn-ghost btn-sm interactive-scale">この Finding の JSON</a></div>
-<header class="finding-page-heading"><div><p class="finding-caption">{{.Detail.Finding.Source}} / {{.Detail.Finding.SourceFindingID}}</p><h1>{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else if .Detail.Finding.VulnerabilityID}}{{.Detail.Finding.VulnerabilityID}}{{else}}Finding 詳細{{end}}</h1><p class="finding-caption">Finding ID: {{.Detail.Finding.ID}}</p></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
-<p class="finding-notice">この画面は読み取り専用です。同じ CVE の Finding も検出元ごとの記録を保持し、承認状態には変換しません。</p>
+<div class="finding-topline"><a href="{{.BackURL}}">対応一覧へ戻る</a><a href="/api/v1/findings/{{.Detail.Finding.ID}}" class="btn btn-ghost btn-sm interactive-scale">JSON を開く</a></div>
+<header class="finding-page-heading"><div><h1>{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else if .Detail.Finding.VulnerabilityID}}{{.Detail.Finding.VulnerabilityID}}{{else}}Finding 詳細{{end}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
+<nav class="finding-jumps" aria-label="詳細の目次"><a href="#finding-object-heading">検出記録</a><a href="#finding-asset-heading">資産</a><a href="#related">同じ CVE</a><a href="#observations-heading">証拠</a><a href="#events-heading">履歴</a></nav>
 <section class="card" aria-labelledby="finding-action-heading">
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
   <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
@@ -15,16 +15,19 @@
   {{else}}
   <p>検出元の記録で、何を、どの範囲で、いつ確認したかを見てください。</p>
   {{end}}
+  <details class="finding-context"><summary>判断に必要な情報と未確認の項目</summary>
   <dl class="finding-facts">
     <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
     <div><dt>実際の配備・公開範囲</dt><dd>未確認。検出元が記録した版・資産属性だけでは判断しません。</dd></div>
     <div><dt>到達性・監査結果</dt><dd>未確認。この画面では対象資産の検査結果を照合していません。</dd></div>
     <div><dt>AI翻訳・要約</dt><dd>未提供。この画面では検出元の記録を表示します。</dd></div>
   </dl>
+  </details>
   {{if .Detail.Observations}}<a href="#observations-heading">検出元の証拠を見る</a>{{end}}
 </section>
 <div class="finding-detail-grid">
-  <section class="card" aria-labelledby="finding-object-heading"><h2 id="finding-object-heading">Finding</h2><dl class="finding-facts">
+  <section class="card" aria-labelledby="finding-object-heading"><h2 id="finding-object-heading">検出記録</h2><dl class="finding-facts">
+    <div><dt>Finding ID</dt><dd>{{.Detail.Finding.ID}}</dd></div>
     <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}}</dd></div>
     <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .Detail.Finding.SourceFindingID}}</dd></div>
     <div><dt>検出元の状態</dt><dd><span class="badge badge-info">{{if .Detail.Finding.SourceStatus}}{{.Detail.Finding.SourceStatus}}{{else}}unknown{{end}}</span></dd></div>
@@ -38,7 +41,7 @@
     {{if .Detail.Finding.FilePath}}<div><dt>Location</dt><dd>{{.Detail.Finding.FilePath}}{{if .Detail.Finding.StartLine}}:{{.Detail.Finding.StartLine}}{{end}}</dd></div>{{end}}
     {{if .Detail.Finding.SecretType}}<div><dt>Secret type / Resolution</dt><dd>{{.Detail.Finding.SecretType}} / {{findingOrUnknown .Detail.Finding.SecretResolution}}</dd></div>{{end}}
   </dl></section>
-  <section class="card" aria-labelledby="finding-asset-heading"><div class="section-heading"><h2 id="finding-asset-heading">Asset</h2><a href="/assets/{{.Detail.Asset.ID}}">この Asset の詳細</a></div><dl class="finding-facts">
+  <section class="card" aria-labelledby="finding-asset-heading"><div class="section-heading"><h2 id="finding-asset-heading">資産</h2><a href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a></div><dl class="finding-facts">
     <div><dt>Native ID</dt><dd>{{findingOrUnknown .Detail.Asset.NativeID}}</dd></div>
     <div><dt>Asset ID</dt><dd>{{.Detail.Asset.ID}}</dd></div>
     <div><dt>Type / Provider</dt><dd>{{.Detail.Asset.Type}} / {{.Detail.Asset.Provider}}</dd></div>
@@ -49,7 +52,7 @@
   </dl><p class="finding-section-note">Asset の属性は保存された値です。ここでは重要度やリスクスコアを推測しません。</p></section>
 </div>
 <section aria-labelledby="finding-threat-heading"><div class="section-heading"><h2 id="finding-threat-heading">脅威情報の根拠</h2></div><p class="finding-section-note">EPSS と KEV の鮮度は独立です。Fresh は公開・観測がともに 72 時間以内。欠落は安全や非掲載の証拠ではありません。</p><div class="finding-detail-grid">{{template "nativeFindingSignal" .EPSS}}{{template "nativeFindingSignal" .KEV}}</div></section>
-<section class="card" id="related" aria-labelledby="related-heading"><div class="section-heading"><div><h2 id="related-heading">同じ CVE の関連 Findings</h2><p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / {{.Related.Total}} 件。関連付けのみ。Finding の統合や重複排除ではありません。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p></div><a href="{{.RelatedURL}}">関連 JSON</a></div>
+<section class="card" id="related" aria-labelledby="related-heading"><div class="section-heading"><div><h2 id="related-heading">同じ CVE の検出記録</h2><p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / {{.Related.Total}} 件。関連付けのみ。Finding の統合や重複排除ではありません。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p></div><a href="{{.RelatedURL}}">関連 JSON</a></div>
 {{if .Rows}}{{template "nativeFindingRows" .Rows}}{{else}}<p class="finding-empty">このページに関連 Finding はありません。</p>{{end}}
 <nav class="pagination" aria-label="関連 Findings のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">Offset {{.Related.Offset}} / 最大 {{.Related.Limit}} 件</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav></section>
 <section class="card" aria-labelledby="observations-heading"><div class="section-heading"><h2 id="observations-heading">検出元の証拠</h2><span class="text-muted">{{len .Detail.Observations}} 件</span></div>{{if .Detail.ObservationsTruncated}}<p class="finding-notice">最新 200 件のみ表示しています。古い証拠も保存されています。</p>{{end}}

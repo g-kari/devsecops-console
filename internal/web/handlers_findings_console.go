@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
@@ -25,10 +26,11 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
-	DetailURL string
-	Step      findingStep
-	EPSS      nativeFindingSignal
-	KEV       nativeFindingSignal
+	DigestAsset bool
+	DetailURL   string
+	Step        findingStep
+	EPSS        nativeFindingSignal
+	KEV         nativeFindingSignal
 }
 
 type nativeSourceCount struct {
@@ -51,6 +53,7 @@ type nativeFindingsPage struct {
 	PreviousURL  string
 	NextURL      string
 	APIURL       string
+	StatusURL    string
 }
 
 type nativeFindingDetailPage struct {
@@ -178,6 +181,15 @@ func (s *Server) handleNativeFindings(w http.ResponseWriter, r *http.Request) {
 		attachFindingList(data.Rows, state.values().Encode())
 	}
 	data.Groups = groupFindingRows(data.Rows, state.View)
+	// Switching source status starts at the first page and preserves the view and all other filters.
+	statusQuery := state.values()
+	statusQuery.Set("offset", "0")
+	if state.SourceStatus == "" {
+		statusQuery.Set("source_status", string(model.SourceStatusActive))
+	} else {
+		statusQuery.Del("source_status")
+	}
+	data.StatusURL = "/findings?" + statusQuery.Encode()
 	data.APIURL = "/api/v1/findings?" + nativeFindingQueryValues(query).Encode()
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings", state.values(), page.Total, page.Limit, page.Offset)
 	if len(page.Items) > 0 {
@@ -284,7 +296,8 @@ func nativeFindingRows(page store.FindingPage) []nativeFindingRow {
 		epss, kev := nativeFindingSignals(&enrichment)
 		rows = append(rows, nativeFindingRow{
 			FindingView: item, EPSS: epss, KEV: kev,
-			DetailURL: "/findings/" + url.PathEscape(item.ID), Step: findingNextStep(item.Finding),
+			DigestAsset: strings.HasPrefix(item.AssetNativeID, "sha256:"),
+			DetailURL:   "/findings/" + url.PathEscape(item.ID), Step: findingNextStep(item.Finding),
 		})
 	}
 	return rows

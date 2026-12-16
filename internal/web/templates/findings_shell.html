@@ -6,26 +6,34 @@
 <ul class="finding-list">
 {{range .}}
 <li><article class="finding-item">
-  <div class="finding-item-main">
-    <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
-    <div class="finding-inline"><span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</span><span class="finding-caption">{{.Category}}</span>{{if and .VulnerabilityID .Title (ne .VulnerabilityID .Title)}}<span class="finding-caption">{{.VulnerabilityID}}</span>{{end}}</div>
-    <h3><a href="{{.DetailURL}}">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}Finding {{.ID}}{{end}}</a></h3>
-    {{if .PackageName}}<p class="finding-caption">{{.PackageName}}{{if .InstalledVersion}} @ {{.InstalledVersion}}{{end}}{{if .FixedVersion}} → {{.FixedVersion}}{{end}}</p>{{end}}
-    <p class="finding-target">資産 <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a> ／ 環境 {{findingOrUnknown .AssetEnvironment}}</p>
-    <details class="finding-origin">
-      <summary>出典と記録番号（{{findingOrUnknown .Source}}）</summary>
-      <p class="finding-source"><span class="finding-source-label">{{findingOrUnknown .Source}}</span><span>{{findingOrUnknown .SourceFindingID}}</span></p>
-      <p class="finding-caption">最終検出 (UTC) {{findingTime .LastSeen}}</p>
-      <p class="finding-caption">Asset ID: {{.AssetID}}</p>
-      <p class="finding-caption">Finding ID: {{.ID}}</p>
-    </details>
+  <div class="finding-identity">
+    <a class="finding-asset-link" {{if .DigestAsset}}data-digest{{end}} href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>
+    <span class="finding-env">{{if .AssetEnvironment}}{{.AssetEnvironment}}{{else}}環境不明{{end}}</span>
   </div>
-  <dl class="finding-row-states">
-    <div><dt>検出元の状態</dt><dd>{{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
-    <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
-    <div><dt>EPSS</dt><dd>{{.EPSS.Value}}<span class="finding-caption">{{.EPSS.Freshness}}</span></dd></div>
-    <div><dt>KEV</dt><dd>{{.KEV.Value}}<span class="finding-caption">{{.KEV.Freshness}}</span></dd></div>
-  </dl>
+  <div class="finding-item-main">
+    <h3><a href="{{.DetailURL}}">{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
+    <p>{{.Step.Reason}}</p>
+  </div>
+  <div class="finding-status">
+    <span class="badge {{findingSeverityClass .Severity}}"><span class="assistive">深刻度 </span>{{if eq .Severity "critical"}}重大{{else if eq .Severity "high"}}高{{else if eq .Severity "medium"}}中{{else if eq .Severity "low"}}低{{else if .Severity}}{{.Severity}}{{else}}不明{{end}}</span>
+    <span>{{if eq .SourceStatus "active"}}検出中{{else if eq .SourceStatus "resolved"}}検出元で解決{{else if eq .SourceStatus "suppressed"}}抑制中{{else}}状態不明{{end}}</span>
+    {{if .KEV.Evidence}}{{if .KEV.Evidence.KEV}}<span class="finding-kev">KEV 掲載あり（{{.KEV.Freshness}}）</span>{{end}}{{end}}
+  </div>
+  <details class="finding-origin">
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}{{if and .VulnerabilityID .Title (ne .VulnerabilityID .Title)}} · {{.VulnerabilityID}}{{end}}{{if .PackageName}} · {{.PackageName}}{{if .InstalledVersion}} {{.InstalledVersion}}{{end}}{{if .FixedVersion}} → {{.FixedVersion}}{{end}}{{end}}</span></summary>
+    <dl class="finding-row-states">
+      <div><dt>検出元の状態</dt><dd>{{findingOrUnknown .Source}} · {{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
+      <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
+      <div><dt>EPSS</dt><dd>{{.EPSS.Value}}（{{.EPSS.Freshness}}）</dd></div>
+      <div><dt>KEV</dt><dd>{{.KEV.Value}}（{{.KEV.Freshness}}）</dd></div>
+      <div><dt>分類・深刻度</dt><dd>{{.Category}} · {{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</dd></div>
+      <div><dt>最終検出 (UTC)</dt><dd>{{findingTime .LastSeen}}</dd></div>
+      <div><dt>検出元の ID</dt><dd>{{.SourceFindingID}}</dd></div>
+      {{if .DigestAsset}}<div><dt>資産の識別子</dt><dd>{{.AssetNativeID}}</dd></div>{{end}}
+      <div><dt>Asset ID</dt><dd>{{.AssetID}}</dd></div>
+      <div><dt>Finding ID</dt><dd>{{.ID}}</dd></div>
+    </dl>
+  </details>
 </article></li>
 {{end}}
 </ul>
