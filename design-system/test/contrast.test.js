@@ -3,23 +3,32 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const template = readFileSync(new URL('../../internal/web/templates/layout.html', import.meta.url), 'utf8');
-const root = template.match(/:root\s*\{([^}]*)\}/)?.[1];
-assert.ok(root, 'layout.html must define the shared palette on :root');
-const tokens = new Map(Array.from(root.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g), m => [m[1], m[2].trim()]));
+function tokensFor(selector) {
+  const body = template.match(selector)?.[1];
+  assert.ok(body, 'Missing theme declaration for ' + selector);
+  return new Map(Array.from(body.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g), m => [m[1], m[2].trim()]));
+}
 
-// Only accept the console's opaque hex colors, aliases and light-dark() pairs.
-// New formats should fail visibly rather than quietly skipping a contrast check.
+const light = tokensFor(/:root\s*\{([^}]*)\}/);
+const dark = tokensFor(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/);
+const autoDark = tokensFor(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}/);
+
+test('system dark and manual dark use identical tokens, with a working light override', () => {
+  assert.deepEqual(autoDark, dark);
+  assert.notEqual(light.get('md-sys-color-surface'), dark.get('md-sys-color-surface'));
+  assert.match(template, /:root\[data-theme="light"\]\s*\{\s*color-scheme:\s*light;/);
+});
+
+// Resolve shared semantic aliases against each mode, just as the root cascade does.
 function color(name, mode, seen = new Set()) {
   assert.ok(!seen.has(name), 'Circular reference to --' + name);
   seen.add(name);
-  const value = tokens.get(name);
+  const value = (mode === 'dark' && dark.has(name) ? dark : light).get(name);
   assert.ok(value, 'Missing --' + name);
   const alias = value.match(/^var\(--([\w-]+)\)$/);
   if (alias) return color(alias[1], mode, seen);
-  const pair = value.match(/^light-dark\((#[\da-f]+),\s*(#[\da-f]+)\)$/i);
-  const rgb = pair ? pair[mode === 'light' ? 1 : 2] : value;
-  assert.match(rgb, /^#[\da-f]{6}$/i, 'Unsupported color for --' + name);
-  return rgb;
+  assert.match(value, /^#[\da-f]{6}$/i, 'Unsupported color for --' + name);
+  return value;
 }
 
 // https://www.w3.org/TR/WCAG22/#dfn-relative-luminance

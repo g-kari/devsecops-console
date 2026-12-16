@@ -10,20 +10,20 @@
   <style>
     /* Shared with Storybook. System preference follows the OS until explicitly changed. */
     :root {
-      color-scheme: light dark;
-      --md-sys-color-surface: light-dark(#ffffff, #161616);
-      --md-sys-color-surface-container-low: light-dark(#f6f6f6, #212121);
-      --md-sys-color-surface-container: light-dark(#e8e8e8, #303030);
-      --md-sys-color-on-surface: light-dark(#191919, #f3f3f3);
-      --md-sys-color-on-surface-variant: light-dark(#545454, #bdbdbd);
-      --md-sys-color-outline: light-dark(#767676, #909090);
-      --md-sys-color-outline-variant: light-dark(#d1d1d1, #484848);
-      --md-sys-color-error: light-dark(#ac211d, #ff958e);
-      --md-sys-color-error-container: light-dark(#ffeded, #431d1b);
-      --color-warning: light-dark(#804400, #ffbd70);
-      --warning-surface: light-dark(#fff3df, #3a2a14);
-      --color-focus: light-dark(#095acc, #83bbff);
-      --button-hover: light-dark(#383838, #d7d7d7);
+      color-scheme: light;
+      --md-sys-color-surface: #ffffff;
+      --md-sys-color-surface-container-low: #f6f6f6;
+      --md-sys-color-surface-container: #e8e8e8;
+      --md-sys-color-on-surface: #191919;
+      --md-sys-color-on-surface-variant: #545454;
+      --md-sys-color-outline: #767676;
+      --md-sys-color-outline-variant: #d1d1d1;
+      --md-sys-color-error: #ac211d;
+      --md-sys-color-error-container: #ffeded;
+      --color-warning: #804400;
+      --warning-surface: #fff3df;
+      --color-focus: #095acc;
+      --button-hover: #383838;
       --sidebar-bg: #191919;
       --sidebar-hover: #333333;
       --sidebar-text: #d4d4d4;
@@ -60,23 +60,40 @@
       --radius-sm: 3px;
     }
     :root[data-theme="light"] { color-scheme: light; }
-    :root[data-theme="dark"] { color-scheme: dark; }
-    @supports not (color: light-dark(black, white)) {
-      :root, :root[data-theme] {
-        color-scheme: light;
-        --md-sys-color-surface: #fff;
-        --md-sys-color-surface-container-low: #f6f6f6;
-        --md-sys-color-surface-container: #e8e8e8;
-        --md-sys-color-on-surface: #191919;
-        --md-sys-color-on-surface-variant: #545454;
-        --md-sys-color-outline: #767676;
-        --md-sys-color-outline-variant: #d1d1d1;
-        --md-sys-color-error: #ac211d;
-        --md-sys-color-error-container: #ffeded;
-        --color-warning: #804400;
-        --warning-surface: #fff3df;
-        --color-focus: #095acc;
-        --button-hover: #383838;
+    /* Use plain colors even on browsers without light-dark(). The contrast
+       test checks that the two dark selectors share the same values. */
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --md-sys-color-surface: #161616;
+      --md-sys-color-surface-container-low: #212121;
+      --md-sys-color-surface-container: #303030;
+      --md-sys-color-on-surface: #f3f3f3;
+      --md-sys-color-on-surface-variant: #bdbdbd;
+      --md-sys-color-outline: #909090;
+      --md-sys-color-outline-variant: #484848;
+      --md-sys-color-error: #ff958e;
+      --md-sys-color-error-container: #431d1b;
+      --color-warning: #ffbd70;
+      --warning-surface: #3a2a14;
+      --color-focus: #83bbff;
+      --button-hover: #d7d7d7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --md-sys-color-surface: #161616;
+        --md-sys-color-surface-container-low: #212121;
+        --md-sys-color-surface-container: #303030;
+        --md-sys-color-on-surface: #f3f3f3;
+        --md-sys-color-on-surface-variant: #bdbdbd;
+        --md-sys-color-outline: #909090;
+        --md-sys-color-outline-variant: #484848;
+        --md-sys-color-error: #ff958e;
+        --md-sys-color-error-container: #431d1b;
+        --color-warning: #ffbd70;
+        --warning-surface: #3a2a14;
+        --color-focus: #83bbff;
+        --button-hover: #d7d7d7;
       }
     }
 
