@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-16T01:46:15Z",
-  "publishedSnapshotAt": "2026-12-16T01:46:15Z",
-  "lastSubstantiveProgressAt": "2026-12-16T01:03:57Z",
-  "lastSubstantiveProgressLabel": "正式版v0.6.2を公開し、READMEに30秒デモを掲載",
-  "lastCodeMergeAt": "2026-12-15T19:49:19Z",
-  "mainSha": "3b2d8ef61b2b3210fb32f6e2a19f69c14d5b8b97",
+  "checkedAt": "2026-12-16T03:38:58Z",
+  "publishedSnapshotAt": "2026-12-16T03:38:58Z",
+  "lastSubstantiveProgressAt": "2026-12-16T02:46:59Z",
+  "lastSubstantiveProgressLabel": "対応一覧の6表示・複数設定・明暗テーマ・Storybookをmainに統合",
+  "lastCodeMergeAt": "2026-12-16T02:48:04Z",
+  "mainSha": "a7d9e4261c2745696ffa9def7dbea684b2cac564",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版v0.6.2を公開。利用端末への適用、Windowsの初回設定とトレイ操作の受入は未確認。READMEから30秒デモを閲覧できる。対応判断画面は初版仕様を確定済みで、表示案の選定と実装は継続。",
+  "currentFocus": "PR #213で対応一覧の6表示・複数設定・明暗テーマ・Storybookをmainに統合。最新mainのCheck、Trial、Design systemは成功。正式配布はv0.6.2のまま。担当・期限の実データ連携、同一サービス内の複数通知先、端末の受入確認は別工程。",
   "openPullRequests": [
     {
       "number": 165,
@@ -46,9 +46,9 @@
   ],
   "ci": {
     "status": "success",
-    "label": "README掲載を統合した main 3b2d8ef6 の Check と Trial は成功。正式版 v0.6.2 のリリース検証と端末への適用は別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49689286371",
-    "checkedAt": "2026-12-16T01:46:15Z"
+    "label": "現行 main a7d9e426 の Check・Trial・Design system が成功。#213 統合コミット自体の Check は取消、同コミットの Trial と Design system は成功。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618790",
+    "checkedAt": "2026-12-16T03:38:58Z"
   },
   "rows": [
     {
@@ -555,12 +555,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-15T23:42:38Z",
-      "lastProgressAt": "2026-12-15T23:42:38Z",
+      "lastCheckedAt": "2026-12-16T03:38:58Z",
+      "lastProgressAt": "2026-12-16T02:46:59Z",
       "activityAt": null,
-      "latestAchievement": "PR #208で検出詳細の先頭に「この資産で次に確認すること」を追加。検出元の深刻度、配備状況・到達性の未確認、根拠、AI補助の有無を分けて表示。パッケージ脆弱性にだけ修正版の案内を出し、機密検出・コード検出には出さない。統合後のCheckとTrialが成功。 対応判断画面の初版仕様18項目を確定。",
-      "waitReason": "一覧の実装とデザイン選定、実際の連携・正式版収録は別工程。",
-      "nextAction": "上部メニューを固定し、一覧内に表示方法5種を置く。検索と絞り込みを維持し、資産・作業・理由・不足情報から詳細へ進む。",
+      "latestAchievement": "PR #213をmainへ統合。最終検出順・作業別・資産別・環境別・CVE別・1件ずつの6表示と検索条件保持を追加。監視対象・除外・RSS配信元・Slack承認者を複数編集でき、明暗テーマと共通CSSのStorybookを追加。",
+      "waitReason": "優先順・担当別表示、担当と期限の実データ連携、詳細4表示、同一サービス内の複数通知先は今後の工程。Windows初回設定・トレイ、スマホ実機、正式版への収録は未確認。",
+      "nextAction": "実データ連携後に担当・期限、優先順、詳細表示を受入確認する。正式版への収録と利用端末への適用は別に確認する。",
       "dependencies": [
         "K274"
       ],
@@ -584,6 +584,26 @@
         {
           "label": "初版の画面仕様と受入例",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/findings-ui-spec.md"
+        },
+        {
+          "label": "UIとStorybook統合 PR #213",
+          "url": "https://github.com/g-kari/devsecops-console/pull/213"
+        },
+        {
+          "label": "#213直後の Check（取消）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704468414"
+        },
+        {
+          "label": "現行mainの Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618790"
+        },
+        {
+          "label": "現行mainの Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618860"
+        },
+        {
+          "label": "現行mainの Design system",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618826"
         }
       ],
       "plannedStart": null,
@@ -2016,6 +2036,12 @@
   ],
   "updates": [
     {
+      "at": "2026-12-16T02:46:59Z",
+      "type": "管理画面とStorybookを統合",
+      "text": "PR #213で6表示、複数設定、明暗テーマとStorybookを統合。#213統合直後のCheckは取消、後続mainのCheck・Trial・Design systemは成功。正式配布・実機確認とは別。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/213"
+    },
+    {
       "at": "2026-12-16T01:03:57Z",
       "type": "デモをREADMEへ掲載",
       "text": "PR #211で合成データを使った30秒デモを掲載。サムネイルからMP4を開ける。同じmainのCheckとTrialは成功。製品機能や配布物の変更ではない。",
@@ -2604,16 +2630,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43594867227/attempts/1"
     },
     {
-      "at": "2026-11-14T12:33:32Z",
-      "type": "検証",
-      "text": "main b7cd341cのCheck全6jobがattempt 1成功。Azure northcentralus/image 20261111.196.1でfont準備とnative browserを通過。32ケース/10フロー/29 PNG、checks/manifest/stability成功、監査違反0・所有process残存0・store不変・外部action 0。PR初回の未知TCPや旧Browser.getVersion根因の解明とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43594867213/attempts/1"
-    },
-    {
-      "at": "2026-12-16T01:46:15Z",
+      "at": "2026-12-16T03:38:58Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/3b2d8ef61b2b3210fb32f6e2a19f69c14d5b8b97/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/4e374ebc00e63a39dcbdb7aee15295e1dd5e6c7e/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
