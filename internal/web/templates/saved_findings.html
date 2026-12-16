@@ -3,9 +3,18 @@
   <h1>保存検索</h1>
   <a href="/findings">対応一覧に戻る</a>
 </header>
-<p id="saved-hint">検索条件をこの画面で1組だけ保持します。画面を離れるか、再読み込みすると消えます。</p>
+<p id="saved-hint">複数の検索条件に名前を付けて、この画面で切り替えられます。画面を離れるか、再読み込みすると消えます。</p>
 <p class="finding-section-note">再検索時には最新の保存記録を読みます。秘密情報やログ原文は入力しないでください。</p>
 <noscript>一時保存には JavaScript が必要です。対応一覧は JavaScript なしで検索できます。</noscript>
+<div class="field">
+  <label for="saved-picker">保存した条件</label>
+  <select id="saved-picker" autocomplete="off" disabled><option value="">新しい条件</option></select>
+</div>
+<div class="finding-filter-actions">
+  <button class="btn btn-ghost interactive-scale" type="button" id="saved-recall" disabled>保存条件で再検索</button>
+  <button class="btn btn-ghost interactive-scale" type="button" id="saved-clear" disabled>保存条件を削除</button>
+</div>
+<p class="finding-section-note" id="saved-label">保存した条件はありません。</p>
 <form id="saved-form" autocomplete="off" class="finding-work-filters" aria-label="検索条件" aria-describedby="saved-hint">
   <div class="finding-filter-grid">
     <div class="field"><label for="saved-q">検索語</label><input id="saved-q" type="text" maxlength="256" placeholder="資産名・パッケージ・CVE など"></div>
@@ -36,17 +45,17 @@
     </div>
     <p class="field-hint">「1件ずつ」では表示を1件に固定します。優先度と担当は未連携のため条件に含みません。</p>
   </details>
+  <div class="field">
+    <label for="saved-name">保存名（保存時のみ必須）</label>
+    <input id="saved-name" type="text" maxlength="60" placeholder="例　本番の未対応分" aria-describedby="saved-name-hint">
+    <p class="field-hint" id="saved-name-hint">名前を変えると別の条件として保存します。</p>
+  </div>
   <div class="finding-filter-actions">
     <button class="btn btn-primary interactive-scale" type="submit" id="saved-run" disabled>検索</button>
     <button class="btn btn-ghost interactive-scale" type="button" id="saved-save" disabled>条件を一時保存</button>
     <button class="btn btn-ghost interactive-scale" type="button" id="saved-reset" disabled>入力をリセット</button>
   </div>
 </form>
-<div class="finding-filter-actions">
-  <button class="btn btn-ghost interactive-scale" type="button" id="saved-recall" disabled>保存条件で再検索</button>
-  <button class="btn btn-ghost interactive-scale" type="button" id="saved-clear" disabled>保存条件を削除</button>
-</div>
-<p class="finding-section-note" id="saved-label">保存した条件はありません。</p>
 <p id="saved-message" role="status" aria-live="polite" aria-atomic="true"></p>
 <div id="saved-output"></div>
 <script defer src="/findings/saved.js"></script>

@@ -88,6 +88,7 @@ func (s *Server) registerFindingsConsole(mux *http.ServeMux) {
 	mux.HandleFunc("GET /findings/actions", s.handleFindingActions)
 	s.registerSavedFindings(mux)
 	mux.HandleFunc("GET /findings/{id}", s.handleNativeFindingDetail)
+	mux.HandleFunc("GET /findings/{id}/priority-preview", s.handleNativeFindingPreview)
 	mux.HandleFunc("GET /findings/{id}/linear/{team}", s.openLinearIssue)
 	mux.HandleFunc("GET /findings/", func(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusNotFound)

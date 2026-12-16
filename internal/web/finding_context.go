@@ -85,7 +85,27 @@ func (s *Server) applyDeploymentRows(r *http.Request, rows []nativeFindingRow, l
 	return nil
 }
 
-func deploymentBackURL(r *http.Request, id string) (string, error) {
+func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
+	if strings.HasSuffix(r.URL.Path, "/from-asset") {
+		values, err := parseConsoleAssetDetailValues(r.URL.RawQuery, findingsAPIMaxRawQuery)
+		if err != nil || !validFindingAPIID(assetID) {
+			return "", store.ErrInvalidFindingContext
+		}
+		if raw := values.Get("assets_query"); raw != "" {
+			if _, err := parseConsoleAssetQuery(raw); err != nil {
+				return "", err
+			}
+		}
+		values.Del("assets_query")
+		if _, err := parseNativeFindingsQuery(values.Encode()); err != nil {
+			return "", err
+		}
+		back := "/assets/" + url.PathEscape(assetID)
+		if r.URL.RawQuery != "" {
+			back += "?" + r.URL.RawQuery
+		}
+		return back + "#deployment-" + id, nil
+	}
 	values, err := parseFindingsAPIValues(r.URL.RawQuery, "list", "panel")
 	if err != nil {
 		return "", err
@@ -129,7 +149,18 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusNotFound)
 		return
 	}
-	back, err := deploymentBackURL(r, id)
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		if !validCSRF(w, r) {
+			return
+		}
+	}
+	detail, err := s.store.GetFindingDetail(r.Context(), id)
+	if err != nil {
+		s.nativeFindingReadError(w, r, "context_detail", err)
+		return
+	}
+	back, err := deploymentBackURL(r, id, detail.Asset.ID)
 	if err != nil {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
@@ -137,10 +168,6 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 	var message string
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-		if !validCSRF(w, r) {
-			return
-		}
 		err = s.submitFindingContext(r, id)
 		switch {
 		case err == nil:
@@ -156,11 +183,6 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 			s.nativeFindingReadError(w, r, "save_context", err)
 			return
 		}
-	}
-	detail, err := s.store.GetFindingDetail(r.Context(), id)
-	if err != nil {
-		s.nativeFindingReadError(w, r, "context_detail", err)
-		return
 	}
 	contexts, err := s.store.FindingContexts(r.Context(), []string{id})
 	if err != nil {

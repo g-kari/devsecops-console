@@ -13,5 +13,12 @@
   {{end}}
   {{if eq (len .Investigations) 20}}<p>先頭20件を表示しています。続きは case list --finding {{.Detail.Finding.ID}} --offset 20 で確認できます。</p>{{end}}
 </details>
+{{else}}
+<details class="finding-context">
+  <summary>調査案件に担当・期限を設定する</summary>
+  <p>この検出には調査案件がありません。端末で本体のコマンド名に続けて実行します。担当、期限、理由、次の作業は実際の内容に置き換えてください。</p>
+  <code>case create --findings {{.Detail.Finding.ID}} --name "配備状況の確認" --owner "担当" --due "YYYY-MM-DDTHH:MM:SS+09:00" --reason "理由" --next "次の作業"</code>
+  <p>複数の検出をまとめる場合は ID をカンマで区切ります。本体のデータベースが別の場所にある場合は <code>--db</code> で指定します。</p>
+</details>
 {{end}}
 {{end}}

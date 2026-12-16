@@ -14,7 +14,7 @@
         {{range .Context.Entries}}<span class="deployment-manual">{{.Environment}}{{with .DeployedVersion}} · {{.}}{{end}}（手入力）</span>{{end}}
       {{end}}
       {{if .Context.EditURL}}
-        <a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}</span></a>
+        <a class="deployment-edit"{{if not .InQueue}} id="deployment-{{.ID}}"{{end}} href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}</span></a>
       {{else if not .AssetEnvironment}}環境不明{{end}}
     </div>
   </div>
