@@ -37,8 +37,8 @@ func (s *Store) QuerySavedFindings(ctx context.Context, q FindingQuery, environm
 		} else {
 			where += " AND "
 		}
-		where += "a.environment=?"
-		args = append(args, environment)
+		where += "(a.environment=? OR EXISTS (SELECT 1 FROM finding_contexts c WHERE c.finding_id=f.id AND c.asset_id=a.id AND c.environment=?))"
+		args = append(args, environment, environment)
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT f.body_json FROM findings AS f JOIN assets AS a ON a.id=f.asset_id"+where+
 		" ORDER BY "+securityTimeDescending("f.last_seen")+", f.id ASC", args...)

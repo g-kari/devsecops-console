@@ -119,6 +119,10 @@ func (s *Server) handleSavedResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := nativeFindingsPage{Title: "検索結果", Page: page, Rows: nativeFindingRows(page), Query: search.findingListState}
+	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
+		s.nativeFindingReadError(w, r, "saved_context", err)
+		return
+	}
 	data.Groups = groupFindingRows(data.Rows, search.View)
 	if len(page.Items) > 0 {
 		data.First, data.Last = page.Offset+1, page.Offset+len(page.Items)

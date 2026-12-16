@@ -19,13 +19,13 @@
     <h2>{{.Step.Task}}</h2>
     <p class="fc-meta">{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else}}{{.Detail.Finding.ID}}{{end}}</p>
     <h3>次にすること</h3>
-    <p>{{.Step.Reason}}</p>
+    <p>{{if and .Context.HasVersion (eq .Step.Task "配備版と修正版を照合")}}手入力した配備版と、検出元が示す修正版を環境ごとに照合してください。{{else}}{{.Step.Reason}}{{end}}</p>
     <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
     <h3>判断の根拠</h3>
     <dl class="fc-facts">
       <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}} · {{template "nativeSourceStatus" .Detail.Finding.SourceStatus}}</dd></div>
       {{with .Detail.Finding.FixedVersion}}<div><dt>修正版</dt><dd>{{.}}</dd></div>{{end}}
-      <div><dt>未確認</dt><dd>実際の配備版・公開範囲</dd></div>
+      <div><dt>配備情報</dt><dd>{{if .Context.Entries}}手入力 {{len .Context.Entries}}件 · <a href="#versions">内容を確認</a>{{else}}<a href="{{.Context.EditURL}}">{{if .Detail.Asset.Environment}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>{{end}}</dd></div>
     </dl>
     <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
@@ -47,10 +47,9 @@
       {{with .PackageName}}<div><dt>パッケージ</dt><dd>{{.}}</dd></div>{{end}}
       {{if .PackageName}}<div><dt>検出元の版</dt><dd>{{findingOrUnknown .InstalledVersion}}</dd></div>{{end}}
       <div><dt>最終検出（UTC）</dt><dd>{{findingTime .LastSeen}}</dd></div>
-      <div><dt>実際の配備版</dt><dd>未確認</dd></div>
     </dl>
     {{end}}
-    <p>検出元の記録だけでは、現在の配備状況は分かりません。</p>
+    {{template "deploymentFacts" .Context}}
     <a class="fc-link" id="open-original" href="#original">元の記録</a>
     <a class="fc-link" href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a>
   </section>
@@ -100,7 +99,7 @@
 </div>
 {{end}}
 
-{{define "fcIdentity"}}<p class="fc-meta">{{findingOrUnknown .Detail.Asset.Environment}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
+{{define "fcIdentity"}}<p class="fc-meta">{{if .Context.Names}}{{.Context.Names}}{{else}}<a href="{{.Context.EditURL}}">環境を入力</a>{{end}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
 
 {{define "nativeLinear"}}
@@ -137,4 +136,15 @@
   <code>linear preview --finding {{.Detail.Finding.ID}}</code>
   <p>確認だけでは作成されません。出力された送信先と内容を確認してから、作成に進んでください。</p>
 </details>
+{{end}}
+
+{{define "deploymentFacts"}}
+  {{range .Entries}}
+    <h3>{{.Environment}}（手入力）</h3>
+    <dl class="fc-facts">
+      <div><dt>実際の配備版</dt><dd>{{if .DeployedVersion}}{{.DeployedVersion}}{{else}}<a href="{{$.VersionsURL}}#version-{{.Revision}}">配備版を入力</a>{{end}}</dd></div>
+      <div><dt>公開範囲</dt><dd>{{if eq .Exposure "public"}}インターネット公開{{else if eq .Exposure "internal"}}内部のみ{{else if eq .Exposure "private"}}非公開{{else}}<a href="{{$.VersionsURL}}#exposure-{{.Revision}}">公開範囲を入力</a>{{end}}</dd></div>
+    </dl>
+  {{end}}
+  <a class="deployment-edit" href="{{.VersionsURL}}">{{if .Entries}}環境を編集・追加{{else if .Names}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>
 {{end}}

@@ -8,7 +8,15 @@
 <li><article class="finding-item">
   <div class="finding-identity">
     <a class="finding-asset-link" {{if .DigestAsset}}data-digest{{end}} href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>
-    <span class="finding-env">{{if .AssetEnvironment}}{{.AssetEnvironment}}{{else}}環境不明{{end}}</span>
+    <div class="finding-env">
+      {{if .AssetEnvironment}}<span>{{.AssetEnvironment}}</span>{{end}}
+      {{if .Context.Entries}}
+        {{range .Context.Entries}}<span class="deployment-manual">{{.Environment}}{{with .DeployedVersion}} · {{.}}{{end}}（手入力）</span>{{end}}
+      {{end}}
+      {{if .Context.EditURL}}
+        <a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}</span></a>
+      {{else if not .AssetEnvironment}}環境不明{{end}}
+    </div>
   </div>
   <div class="finding-item-main">
     <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
@@ -18,7 +26,7 @@
           {{if .PackageName}}{{if .InstalledVersion}}<span>検出時の版 {{.InstalledVersion}}</span>{{end}}{{if .FixedVersion}}<span>修正版 {{.FixedVersion}}</span>{{end}}{{end}}
           {{if and .VulnerabilityID (or .PackageName .RuleID (and .Title (ne .Title .VulnerabilityID)))}}<span class="finding-reference">{{.VulnerabilityID}}</span>{{end}}
         </span>
-        <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}配備状況は未確認{{else}}{{.Step.Reason}}{{end}}</span></span>
+        <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
       </span>
     </a></h3>
   </div>

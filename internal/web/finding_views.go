@@ -98,6 +98,9 @@ func groupFindingRows(rows []nativeFindingRow, view string) []findingGroup {
 			if row.AssetEnvironment != "" {
 				label = "環境 " + row.AssetEnvironment
 			}
+			if row.Context.Names != "" {
+				label = "環境 " + row.Context.Names
+			}
 		case "action":
 			label = row.Step.Task
 		case "cve":

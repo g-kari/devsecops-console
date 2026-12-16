@@ -1,0 +1,66 @@
+{{define "content"}}
+<div class="deployment-editor">
+  <div class="finding-topline"><a href="{{.BackURL}}">戻る</a></div>
+  <header class="finding-page-heading">
+    <div>
+      <h1>環境と配備情報</h1>
+      <p>{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}} ／ {{if .Detail.Finding.PackageName}}{{.Detail.Finding.PackageName}}{{else}}{{.Detail.Finding.Title}}{{end}} {{.Detail.Finding.VulnerabilityID}}</p>
+      {{with .Detail.Asset.Environment}}<p>検出元の環境　{{.}}</p>{{end}}
+    </div>
+  </header>
+  {{with .Message}}<p role="alert" class="finding-notice">{{.}}</p>{{end}}
+  <p>環境名だけでも保存できます。同じ資産では環境名が候補に出ます。配備版と公開範囲はこの案件だけに保存します。</p>
+  {{range .Context.Entries}}
+    <section class="deployment-entry" aria-labelledby="heading-{{.Revision}}">
+      <h2 id="heading-{{.Revision}}">{{.Environment}} <span class="finding-caption">手入力</span></h2>
+      <form method="post" class="deployment-fields">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="revision" value="{{.Revision}}">
+        <input type="hidden" name="environment" value="{{.Environment}}">
+        <input type="hidden" name="operation" value="save">
+        <div class="field"><label for="version-{{.Revision}}">配備版（任意）</label><input id="version-{{.Revision}}" type="text" name="version" maxlength="128" value="{{.DeployedVersion}}" placeholder="未確認"></div>
+        <div class="field"><label for="exposure-{{.Revision}}">公開範囲（任意）</label><select id="exposure-{{.Revision}}" name="exposure">{{template "exposureOptions" .Exposure}}</select></div>
+        <button type="submit" class="btn btn-primary">{{.Environment}}を保存</button>
+      </form>
+      <details class="deployment-remove">
+        <summary>この環境の入力を削除</summary>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="revision" value="{{.Revision}}">
+          <input type="hidden" name="environment" value="{{.Environment}}">
+          <p>この案件の「{{.Environment}}」の手入力を削除します。元の検出記録は残ります。</p>
+          <button type="submit" name="operation" value="delete" class="btn btn-ghost">削除を確定</button>
+        </form>
+      </details>
+    </section>
+  {{end}}
+  <section class="deployment-entry" aria-labelledby="add-heading">
+    <h2 id="add-heading">{{if .Context.Entries}}別の環境を追加{{else}}環境を入力{{end}}</h2>
+    <form method="post" class="deployment-fields">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="revision" value="0">
+      <input type="hidden" name="operation" value="save">
+      <div class="field deployment-name">
+        <label for="environment">環境名（必須）</label>
+        <input id="environment" name="environment" type="text" list="environment-names" placeholder="例　本番、検証、開発" maxlength="64" required{{if and (not .Context.Entries) .Detail.Asset.Environment}} value="{{.Detail.Asset.Environment}}"{{end}}>
+        <datalist id="environment-names">
+          {{range .Context.Suggestions}}<option value="{{.}}"></option>{{end}}
+          <option value="本番"></option><option value="検証"></option><option value="開発"></option>
+        </datalist>
+        {{if .Context.Suggestions}}<p class="finding-caption">この資産の候補　{{range .Context.Suggestions}}{{.}}　{{end}}</p>{{end}}
+      </div>
+      <div class="field"><label for="version">配備版（任意）</label><input id="version" type="text" name="version" maxlength="128" placeholder="未確認"></div>
+      <div class="field"><label for="exposure">公開範囲（任意）</label><select id="exposure" name="exposure">{{template "exposureOptions" ""}}</select></div>
+      <button type="submit" class="btn btn-primary">保存して戻る</button>
+    </form>
+  </section>
+  <p class="finding-section-note">検出元の記録や承認・解消の状態は変わりません。秘密情報は入力しないでください。</p>
+  <a class="btn btn-ghost" href="{{.BackURL}}">変更せずに戻る</a>
+</div>
+{{end}}
+{{define "exposureOptions"}}
+  <option value=""{{if not .}} selected{{end}}>未確認</option>
+  <option value="public"{{if eq . "public"}} selected{{end}}>インターネット公開</option>
+  <option value="internal"{{if eq . "internal"}} selected{{end}}>内部のみ</option>
+  <option value="private"{{if eq . "private"}} selected{{end}}>非公開</option>
+{{end}}
