@@ -21,11 +21,12 @@
     <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
     <div><dt>実際の配備・公開範囲</dt><dd>未確認。検出元が記録した版・資産属性だけでは判断しません。</dd></div>
     <div><dt>到達性・監査結果</dt><dd>未確認。この画面では対象資産の検査結果を照合していません。</dd></div>
-    <div><dt>AI翻訳・要約</dt><dd>未提供。この画面では検出元の記録を表示します。</dd></div>
+    <div><dt>AI翻訳・要約</dt><dd>未提供。公開資料の翻訳は端末の <code>ai generate</code> で手動実行できます。</dd></div>
   </dl>
   </details>
   {{if .Detail.Observations}}<a href="#observations-heading">検出元の証拠を見る</a>{{end}}
 </section>
+{{template "nativeInvestigations" .}}
 <details class="card finding-context">
   <summary>Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</summary>
   {{template "nativeLinear" .}}
@@ -61,7 +62,7 @@
 {{end}}
 
 {{define "nativeRelated"}}
-<section class="card"{{if not .Queue}} id="related"{{end}} aria-labelledby="related-heading"><div class="section-heading"><div><h2 id="related-heading">同じ CVE の検出記録</h2><p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / {{.Related.Total}} 件。関連付けのみ。Finding の統合や重複排除ではありません。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p></div><a href="{{.RelatedURL}}">関連 JSON</a></div>
+<section class="card"{{if not .Queue}} id="related"{{end}} aria-labelledby="related-heading"><div class="section-heading"><div><h2 id="related-heading">同じ CVE の検出記録</h2><p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / {{.Related.Total}} 件。関連付けのみ。Finding の統合や重複排除ではありません。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p></div>{{if .Related.CVEID}}<a href="/findings/actions?cve={{.Related.CVEID}}">資産別の出典</a>{{end}}<a href="{{.RelatedURL}}">関連 JSON</a></div>
 {{if .Rows}}{{template "nativeFindingRows" .Rows}}{{else}}<p class="finding-empty">このページに関連 Finding はありません。</p>{{end}}
 <nav class="pagination" aria-label="関連 Findings のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">Offset {{.Related.Offset}} / 最大 {{.Related.Limit}} 件</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav></section>
 {{end}}

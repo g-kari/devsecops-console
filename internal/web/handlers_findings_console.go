@@ -59,6 +59,8 @@ type nativeFindingsPage struct {
 }
 
 type nativeFindingDetailPage struct {
+	Investigations []store.InvestigationSummary
+
 	Linear      []store.LinearLink
 	Queue       *nativeFindingsPage
 	PrevItem    string
@@ -81,6 +83,8 @@ type nativeFindingDetailPage struct {
 // legacy UI. It exposes no ingestion, triage or approval operation.
 func (s *Server) registerFindingsConsole(mux *http.ServeMux) {
 	mux.HandleFunc("GET /findings", s.handleNativeFindings)
+	mux.HandleFunc("GET /findings/actions", s.handleFindingActions)
+	s.registerSavedFindings(mux)
 	mux.HandleFunc("GET /findings/{id}", s.handleNativeFindingDetail)
 	mux.HandleFunc("GET /findings/{id}/linear/{team}", s.openLinearIssue)
 	mux.HandleFunc("GET /findings/", func(w http.ResponseWriter, r *http.Request) {
@@ -308,6 +312,11 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related,
 		Rows: nativeFindingRows(related.FindingPage), BackURL: back, Step: findingNextStep(detail.Finding.Finding),
 	}
+	data.Investigations, err = s.store.FindingInvestigations(r.Context(), id, s.consoleTime())
+	if err != nil {
+		s.nativeFindingReadError(w, r, "investigations", err)
+		return
+	}
 	data.Linear, err = s.store.LinearLinks(r.Context(), id)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "linear_links", err)
@@ -429,7 +438,7 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 		files = append(files, "templates/finding_queue.html")
 	}
 	if page == "finding_detail.html" {
-		files = append(files, "templates/finding_columns.html")
+		files = append(files, "templates/finding_columns.html", "templates/finding_investigations.html")
 	}
 	tmpl, err := template.New("").Funcs(funcs).ParseFS(templateFS, files...)
 	var body bytes.Buffer

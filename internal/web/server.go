@@ -157,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerTUI(mux)
 	s.registerFindingsAPI(mux)
+	registerOpenAPI(mux)
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)
