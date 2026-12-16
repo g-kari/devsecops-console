@@ -38,7 +38,7 @@ func connection(provider string, getenv func(string) string, httpClient requeste
 		base := strings.TrimSuffix(getenv("DEVSECOPS_AI_BASE_URL"), "/")
 		u, err := url.Parse(base)
 		if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(base, "?#%\\") ||
-			(u.Scheme != "https" && !(u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback())) ||
+			(u.Scheme != "https" && (u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback())) ||
 			(u.Path != "" && path.Clean(u.Path) != u.Path) {
 			return client{}, errors.New("接続先 DEVSECOPS_AI_BASE_URL には HTTPS またはループバック IP の HTTP を指定してください")
 		}
