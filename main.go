@@ -309,7 +309,10 @@ func runApplication() string {
 	}
 	restartRequests := make(chan string, 1)
 	u := updater.Updater{Current: version, OS: runtime.GOOS, Arch: runtime.GOARCH}
-	if *autoUpdate && !*once && u.SupportsAutomaticUpdates() {
+	scheduleUpdate := *autoUpdate && !*once && u.SupportsAutomaticUpdates()
+	if scheduleUpdate && cfg.GitHubAuth.Mode == "github_app" {
+		slog.Info("GitHub App は監視専用のため、本体の定期更新は無効です")
+	} else if scheduleUpdate {
 		executable, err := os.Executable()
 		if err != nil {
 			slog.Warn("定期Release更新無効、実行ファイル取得失敗", "error", err)

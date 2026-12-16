@@ -93,3 +93,21 @@ func TestSettingsListFiltersAndForms(t *testing.T) {
 		t.Error("shared settings must still submit together without local filters")
 	}
 }
+
+func TestSettingsOffersLocalModelChecksOrRemoteInstructions(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	for _, local := range []bool{true, false} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8999/settings", nil)
+		req.RemoteAddr = "127.0.0.1:33000"
+		if !local {
+			req.Header.Set("X-Forwarded-Proto", "https")
+		}
+		w := httptest.NewRecorder()
+		srv.handleSettings(w, req)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || strings.Contains(body, `href="/settings/ai"`) != local ||
+			strings.Contains(body, `href="#ai-setup"`) == local {
+			t.Errorf("unexpected connection link for local=%t", local)
+		}
+	}
+}

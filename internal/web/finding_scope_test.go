@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
@@ -39,6 +41,12 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		t.Fatalf("before exclusion: %+v", got)
 	}
 	change("exclude")
+	reportResult := httptest.NewRecorder()
+	handler.ServeHTTP(reportResult, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities?repo=example/excluded&page=2", nil))
+	report := reportResult.Body.String()
+	if !strings.Contains(report, "指定したリポジトリは監視対象外") || !strings.Contains(report, "0 件・CVE 0 件 ／ 1 ページ") {
+		t.Error("out-of-scope repository retained report counts or pagination")
+	}
 	if got := page(); got.Total != 1 || len(got.Items) != 1 || got.Items[0].ID != keep {
 		t.Fatalf("after exclusion: %+v", got)
 	}
@@ -63,5 +71,24 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 	}
 	if nativeSnapshot(t, db) != before {
 		t.Error("changing monitoring altered retained evidence or source status")
+	}
+}
+
+func TestFindingScopeCanceledWhileSavingConfiguration(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/security", nil)
+	ctx, cancel := context.WithCancel(req.Context())
+	cancel()
+	srv.cfgMu.Lock()
+	defer srv.cfgMu.Unlock()
+	done := make(chan *http.Request, 1)
+	go func() { done <- srv.withFindingScope(req.WithContext(ctx)) }()
+	select {
+	case got := <-done:
+		if got != nil {
+			t.Fatal("canceled request continued without a valid monitoring scope")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("monitoring snapshot ignored cancellation")
 	}
 }
