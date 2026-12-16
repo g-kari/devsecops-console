@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -56,14 +57,18 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	items, total, err := s.store.QueryActionEvidence(r.Context(), state.FindingQuery)
+	query := state.FindingQuery
+	if state.View == "focus" {
+		query.Limit = 1
+	}
+	items, total, err := s.store.QueryActionEvidence(r.Context(), query)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "query_action_evidence", err)
 		return
 	}
 	data := buildFindingActions(items, state, time.Now().UTC())
 	data.Total = total
-	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/actions", state.values(), total, state.Limit, state.Offset)
+	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/actions", state.values(), total, query.Limit, state.Offset)
 	s.renderNativeFindings(w, r, http.StatusOK, "finding_actions.html", data)
 }
 
@@ -141,6 +146,25 @@ func buildFindingActions(items []store.ActionEvidence, state findingListState, a
 	return page
 }
 
+// RecordedPath reads the adapters' original four-part tuple for display.
+// It cannot supply the missing evidence required for automatic grouping.
+func (row findingActionRow) RecordedPath() string {
+	return recordedActionPath(row.ActionEvidence)
+}
+
+func recordedActionPath(item store.ActionEvidence) string {
+	if item.FilePath != "" || item.Category != "vulnerability" || (item.Source != "dependabot" && item.Source != "trivy") {
+		return item.FilePath
+	}
+	var parts []string
+	if json.Unmarshal([]byte(item.CanonicalKey), &parts) != nil || len(parts) != 4 ||
+		item.VulnerabilityID == "" || !strings.EqualFold(parts[0], item.VulnerabilityID) ||
+		!strings.EqualFold(parts[1], strings.TrimSpace(item.PackageEcosystem)) || parts[2] != item.PackageName {
+		return ""
+	}
+	return parts[3]
+}
+
 func missingActionField(value string) bool {
 	value = strings.TrimSpace(value)
 	return value == "" || strings.EqualFold(value, "unknown")
@@ -196,7 +220,7 @@ func actionDifferences(first, other store.ActionEvidence) string {
 	if first.InstalledVersion != other.InstalledVersion || first.FixedVersion != other.FixedVersion {
 		fields = append(fields, "版")
 	}
-	if first.FilePath != other.FilePath {
+	if recordedActionPath(first) != recordedActionPath(other) {
 		fields = append(fields, "パス")
 	}
 	if !first.ObservedAt.Equal(other.ObservedAt) {

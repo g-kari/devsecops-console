@@ -25,7 +25,7 @@
   <div class="finding-next"><h2>{{if .Candidate}}更新候補　{{end}}{{.Heading}}</h2>{{if gt (len .Rows) 1}}<span>同じ更新対象の記録 {{len .Rows}}件</span>{{end}}</div>
   {{range .Rows}}
   <article class="finding-target">
-    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a> · 環境 {{findingOrUnknown .AssetEnvironment}}</h3>
+    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{else}} · <a href="{{.DetailURL}}#versions">環境を確認・入力</a>{{end}}</h3>
     <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}</p>
     {{if eq .Category "vulnerability"}}<p>{{findingOrUnknown .PackageEcosystem}} / {{findingOrUnknown .PackageName}}　記録版 {{findingOrUnknown .InstalledVersion}}　修正版 {{findingOrUnknown .FixedVersion}}</p>{{end}}
     {{with .Difference}}<p><strong>{{.}}</strong></p>{{end}}
@@ -33,7 +33,7 @@
     <details{{if $.Query.CVEID}} open{{end}}>
       <summary>出典と根拠 · 観測 {{findingTime .ObservedAt}}</summary>
       <dl class="finding-facts">
-        <div><dt>対象パス</dt><dd>{{findingOrUnknown .FilePath}}</dd></div>
+        <div><dt>対象パス</dt><dd>{{findingOrUnknown .RecordedPath}}</dd></div>
         <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .SourceFindingID}}</dd></div>
         <div><dt>収集範囲</dt><dd>{{findingOrUnknown .Scope}}</dd></div>
         <div><dt>結果・完全性</dt><dd>{{findingOrUnknown .Result}} · {{findingOrUnknown .Coverage}}</dd></div>

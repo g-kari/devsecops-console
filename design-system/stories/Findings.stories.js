@@ -471,3 +471,51 @@ export const Unavailable = {
       <h1>対応一覧を読み込めませんでした</h1>
       <p>現在の件数は不明です。時間をおいて再度確認してください。</p></section>`,
 };
+
+export const DeploymentEntry = {
+  name: '環境が未入力のとき',
+  render: () => {
+    const el = document.createElement('div');
+    el.className = 'deployment-editor';
+    el.innerHTML = `
+      <h1>demo/checkout</h1>
+      <p>quartz ／ CVE-2099-0001</p>
+      <div data-entries aria-live="polite"></div>
+      <button class="btn btn-ghost" type="button">＋ 環境を入力</button>
+      <section class="deployment-entry" hidden>
+        <h2>環境と配備情報</h2>
+        <form class="deployment-fields">
+          <div class="field deployment-name"><label for="demo-env">環境名（必須）</label><input id="demo-env" name="env" type="text" required maxlength="64" placeholder="例　本番、検証、開発"></div>
+          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" placeholder="未確認"></div>
+          <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
+          <button class="btn btn-primary" type="submit">保存して戻る</button>
+        </form>
+      </section>`;
+    const add = el.querySelector('button');
+    const panel = el.querySelector('section');
+    const form = el.querySelector('form');
+    add.onclick = () => {
+      panel.hidden = false;
+      form.querySelector('input').focus();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const fields = new FormData(form);
+      const line = document.createElement('p');
+      line.textContent = [fields.get('env'), fields.get('version') || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
+      el.querySelector('[data-entries]').append(line);
+      form.reset();
+      panel.hidden = true;
+      add.textContent = '別の環境を追加';
+      add.focus();
+    };
+    return el;
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
+    await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
+    await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+    await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
+  },
+};

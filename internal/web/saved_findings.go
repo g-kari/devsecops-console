@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
 const savedSearchHeader = "X-Finding-Search"
@@ -83,7 +85,7 @@ func parseSavedSearch(r *http.Request) (savedSearch, error) {
 		return savedSearch{}, err
 	}
 	task, environment := values.Get("task"), values.Get("environment")
-	if (task != "" && !slices.Contains(savedTasks(), task)) || !validFindingsAPIText(environment, 128) {
+	if (task != "" && !slices.Contains(savedTasks(), task)) || !validFindingsAPIText(environment, 256) {
 		return savedSearch{}, errors.New("invalid search refinement")
 	}
 	for _, name := range []string{"q", "environment", "source", "asset_id"} {
@@ -106,19 +108,22 @@ func (s *Server) handleSavedResults(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	var match func(model.Finding) bool
-	if search.task != "" {
-		match = func(f model.Finding) bool { return findingNextStep(f).Task == search.task }
-	}
+	task := store.SavedTask(slices.Index(savedTasks(), search.task) + 1)
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
 	if search.View == "focus" {
 		search.Limit = 1
 	}
-	page, err := s.store.QuerySavedFindings(r.Context(), search.FindingQuery, search.environment, match)
+	page, err := s.store.QuerySavedFindings(ctx, search.FindingQuery, search.environment, task)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "saved_search", err)
 		return
 	}
 	data := nativeFindingsPage{Title: "検索結果", Page: page, Rows: nativeFindingRows(page), Query: search.findingListState}
+	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
+		s.nativeFindingReadError(w, r, "saved_context", err)
+		return
+	}
 	data.Groups = groupFindingRows(data.Rows, search.View)
 	if len(page.Items) > 0 {
 		data.First, data.Last = page.Offset+1, page.Offset+len(page.Items)

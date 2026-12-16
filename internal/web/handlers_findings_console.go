@@ -26,6 +26,7 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
+	Context     deploymentView
 	DigestAsset bool
 	InQueue     bool
 	Selected    bool
@@ -60,6 +61,7 @@ type nativeFindingsPage struct {
 
 type nativeFindingDetailPage struct {
 	Investigations []store.InvestigationSummary
+	Context        deploymentView
 
 	Linear      []store.LinearLink
 	Queue       *nativeFindingsPage
@@ -202,6 +204,9 @@ func (s *Server) findingQueue(r *http.Request, state findingListState, selected 
 		data.Rows[i].InQueue = true
 		data.Rows[i].Selected = data.Rows[i].ID == selected
 	}
+	if err := s.applyDeploymentRows(r, data.Rows, state.values().Encode()); err != nil {
+		return nil, err
+	}
 	data.Groups = groupFindingRows(data.Rows, state.View)
 	// Switching source status starts at the first page and preserves the view and all other filters.
 	statusQuery := state.values()
@@ -311,6 +316,17 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 	data := nativeFindingDetailPage{
 		Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related,
 		Rows: nativeFindingRows(related.FindingPage), BackURL: back, Step: findingNextStep(detail.Finding.Finding),
+	}
+	contexts, err := s.store.FindingContexts(r.Context(), []string{id})
+	if err != nil {
+		s.nativeFindingReadError(w, r, "finding_context", err)
+		return
+	}
+	data.Context = newDeploymentView(id, detail.Asset.Environment, contexts[id], list, "decision")
+	data.Step = data.Step.withDeployment(data.Context)
+	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
+		s.nativeFindingReadError(w, r, "related_context", err)
+		return
 	}
 	data.Investigations, err = s.store.FindingInvestigations(r.Context(), id, s.consoleTime())
 	if err != nil {

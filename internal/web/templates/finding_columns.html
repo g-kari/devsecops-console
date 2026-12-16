@@ -25,7 +25,7 @@
     <dl class="fc-facts">
       <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}} · {{template "nativeSourceStatus" .Detail.Finding.SourceStatus}}</dd></div>
       {{with .Detail.Finding.FixedVersion}}<div><dt>修正版</dt><dd>{{.}}</dd></div>{{end}}
-      <div><dt>未確認</dt><dd>実際の配備版・公開範囲</dd></div>
+      <div><dt>配備情報</dt><dd>{{if .Context.Entries}}手入力 {{len .Context.Entries}}件 · <a href="#versions">内容を確認</a>{{else}}<a href="{{.Context.EditURL}}">{{if .Detail.Asset.Environment}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>{{end}}</dd></div>
     </dl>
     <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
@@ -47,10 +47,9 @@
       {{with .PackageName}}<div><dt>パッケージ</dt><dd>{{.}}</dd></div>{{end}}
       {{if .PackageName}}<div><dt>検出元の版</dt><dd>{{findingOrUnknown .InstalledVersion}}</dd></div>{{end}}
       <div><dt>最終検出（UTC）</dt><dd>{{findingTime .LastSeen}}</dd></div>
-      <div><dt>実際の配備版</dt><dd>未確認</dd></div>
     </dl>
     {{end}}
-    <p>検出元の記録だけでは、現在の配備状況は分かりません。</p>
+    {{template "deploymentFacts" .Context}}
     <a class="fc-link" id="open-original" href="#original">元の記録</a>
     <a class="fc-link" href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a>
   </section>
@@ -100,7 +99,7 @@
 </div>
 {{end}}
 
-{{define "fcIdentity"}}<p class="fc-meta">{{findingOrUnknown .Detail.Asset.Environment}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
+{{define "fcIdentity"}}<p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
 
 {{define "nativeLinear"}}
@@ -137,4 +136,21 @@
   <code>linear preview --finding {{.Detail.Finding.ID}}</code>
   <p>確認だけでは作成されません。出力された送信先と内容を確認してから、作成に進んでください。</p>
 </details>
+{{end}}
+
+{{define "deploymentFacts"}}
+  {{if not .Entries}}
+    <dl class="fc-facts">
+      <div><dt>実際の配備版</dt><dd><a href="{{.VersionsURL}}#version">配備版を入力</a></dd></div>
+      <div><dt>公開範囲</dt><dd><a href="{{.VersionsURL}}#exposure">公開範囲を入力</a></dd></div>
+    </dl>
+  {{end}}
+  {{range .Entries}}
+    <h3>{{.Environment}}（手入力）</h3>
+    <dl class="fc-facts">
+      <div><dt>実際の配備版</dt><dd>{{if .DeployedVersion}}{{.DeployedVersion}}{{else}}<a href="{{$.VersionsURL}}#version-{{.Revision}}">配備版を入力</a>{{end}}</dd></div>
+      <div><dt>公開範囲</dt><dd>{{if eq .Exposure "public"}}インターネット公開{{else if eq .Exposure "internal"}}内部のみ{{else if eq .Exposure "private"}}非公開{{else}}<a href="{{$.VersionsURL}}#exposure-{{.Revision}}">公開範囲を入力</a>{{end}}</dd></div>
+    </dl>
+  {{end}}
+  {{if .Entries}}<a class="deployment-edit" href="{{.VersionsURL}}">環境を編集・追加</a>{{else if not .Names}}<a class="deployment-edit" href="{{.VersionsURL}}#environment">環境を入力</a>{{end}}
 {{end}}

@@ -6,7 +6,8 @@
 <section class="card" aria-labelledby="finding-action-heading">
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
   <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
-  <p class="finding-target">対象資産 <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a> ／ 環境 {{findingOrUnknown .Detail.Asset.Environment}}</p>
+  <p class="finding-target">対象資産 <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a>{{with .Detail.Asset.Environment}} ／ 検出元の環境 {{.}}{{end}}</p>
+  <div id="deployment">{{template "deploymentFacts" .Context}}</div>
   {{if and (eq .Detail.Finding.Category "vulnerability") .Detail.Finding.PackageName}}
   {{if .Detail.Finding.FixedVersion}}
   <p>実際に配備されている版を確認し、検出元が示す修正版 <strong>{{.Detail.Finding.FixedVersion}}</strong> と照合してください。</p>
@@ -19,7 +20,7 @@
   <details class="finding-context"><summary>判断に必要な情報と未確認の項目</summary>
   <dl class="finding-facts">
     <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
-    <div><dt>実際の配備・公開範囲</dt><dd>未確認。検出元が記録した版・資産属性だけでは判断しません。</dd></div>
+    <div><dt>実際の配備・公開範囲</dt><dd>{{if .Context.Entries}}<a href="#deployment">手入力の記録を確認</a>{{else}}未確認。<a href="{{.Context.EditURL}}">配備版・公開範囲を入力</a>{{end}}</dd></div>
     <div><dt>到達性・監査結果</dt><dd>未確認。この画面では対象資産の検査結果を照合していません。</dd></div>
     <div><dt>AI翻訳・要約</dt><dd>未提供。公開資料の翻訳は端末の <code>ai generate</code> で手動実行できます。</dd></div>
   </dl>

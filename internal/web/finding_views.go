@@ -75,6 +75,19 @@ func findingNextStep(f model.Finding) findingStep {
 	}
 }
 
+func (step findingStep) withDeployment(v deploymentView) findingStep {
+	if !v.HasVersion {
+		return step
+	}
+	switch step.Task {
+	case "配備版と修正版を照合":
+		step.Reason = "手入力した配備版と、検出元が示す修正版を環境ごとに照合してください。"
+	case "利用中の版を確認":
+		step.Reason = "検出元に修正版の記録がありません。手入力した配備版と対象範囲を確認してください。"
+	}
+	return step
+}
+
 type findingGroup struct {
 	Label string
 	Rows  []nativeFindingRow
@@ -97,6 +110,9 @@ func groupFindingRows(rows []nativeFindingRow, view string) []findingGroup {
 			label = "環境の記録なし"
 			if row.AssetEnvironment != "" {
 				label = "環境 " + row.AssetEnvironment
+			}
+			if row.Context.Names != "" {
+				label = "環境 " + row.Context.Names
 			}
 		case "action":
 			label = row.Step.Task

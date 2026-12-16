@@ -169,6 +169,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /reports/vulnerabilities/refresh", s.handleVulnerabilityRefresh)
 	mux.HandleFunc("GET /api/logs-stream", s.handleLogsStream)
 	mux.HandleFunc("GET /settings", s.handleSettings)
+	mux.HandleFunc("GET /settings/finding-context/{id}", s.handleFindingContext)
+	mux.Handle("POST /settings/finding-context/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleFindingContext)))
 	mux.HandleFunc("GET /settings/repositories", s.handleSettings)
 	mux.HandleFunc("POST /settings", s.handleSettingsSave)
 	mux.HandleFunc("POST /settings/appearance", handleAppearance)
