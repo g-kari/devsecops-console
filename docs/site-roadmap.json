@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-15T23:42:38Z",
-  "publishedSnapshotAt": "2026-12-15T23:42:38Z",
-  "lastSubstantiveProgressAt": "2026-12-15T23:42:38Z",
-  "lastSubstantiveProgressLabel": "対応判断画面の初版仕様18項目と受入例を確定",
+  "checkedAt": "2026-12-16T01:46:15Z",
+  "publishedSnapshotAt": "2026-12-16T01:46:15Z",
+  "lastSubstantiveProgressAt": "2026-12-16T01:03:57Z",
+  "lastSubstantiveProgressLabel": "正式版v0.6.2を公開し、READMEに30秒デモを掲載",
   "lastCodeMergeAt": "2026-12-15T19:49:19Z",
-  "mainSha": "988d640eb3f85f7af860dac3a1cddfa410eb63d6",
+  "mainSha": "3b2d8ef61b2b3210fb32f6e2a19f69c14d5b8b97",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "初版の画面仕様18項目を確定。資産・次の対応・理由・未確認事項を一覧にまとめ、詳細の根拠につなげる。表示案の選定と実装は継続。AI要約・互換接続、OpenAPI、Xpsd、embargoは仕様と実際の接続を分けて確認する。",
+  "currentFocus": "正式版v0.6.2を公開。利用端末への適用、Windowsの初回設定とトレイ操作の受入は未確認。READMEから30秒デモを閲覧できる。対応判断画面は初版仕様を確定済みで、表示案の選定と実装は継続。",
   "openPullRequests": [
     {
       "number": 165,
@@ -46,9 +46,9 @@
   ],
   "ci": {
     "status": "success",
-    "label": "直近に確認できたコード変更 c8a6abb3 の Check・Trial が成功。文書更新 988d640e では実行記録なし。正式配布・端末確認は別工程。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49631898904",
-    "checkedAt": "2026-12-15T20:43:42Z"
+    "label": "README掲載を統合した main 3b2d8ef6 の Check と Trial は成功。正式版 v0.6.2 のリリース検証と端末への適用は別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49689286371",
+    "checkedAt": "2026-12-16T01:46:15Z"
   },
   "rows": [
     {
@@ -1146,21 +1146,25 @@
       "phase": "運用",
       "status": "partial",
       "owner": "PR #165 担当（Windows x64 試験）",
-      "lastCheckedAt": "2026-12-14T10:43:49Z",
-      "lastProgressAt": "2026-12-14T10:01:15Z",
+      "lastCheckedAt": "2026-12-16T01:46:15Z",
+      "lastProgressAt": "2026-12-16T00:49:55Z",
       "activityAt": "2026-12-08T18:15:00Z",
-      "latestAchievement": "PR #165の head 2281e999（main 70a4de7c を取り込み済み）でCheck 6件、Linux梱包・Windows x64・Apple SiliconのTrialに成功。Windows x64ではv0.5.0から同じ場所の試験版へ手動差し替えし、差し替え直後と再起動後に設定と合成データ1件を保持。SQLite整合性と外部キーを確認。正式配布・実利用者データの検証はしていない。 main 2f497832の試験用6対象とMac向け別パッケージ2種の実行ファイルを展開。実行せずにビルド情報を読み、8本すべてでGo 1.27.5、x/net 0.64.0、対象OS・CPUの一致を確認。試験用6本は埋め込みの元コミットも一致し、個別の梱包とビルド元のアーカイブが同一。Macの別パッケージ2種には元コミットが埋め込まれていないため、同じCIの成果物とチェックサムで対応付けた。修正入りの正式配布、署名・公証、利用者端末での初回設定はこの検証の対象外。 Go 1.27.5・x/net 0.64.0の修正を #199 で統合。mainの脆弱性検査・Check全6件・Trial全9件が成功し、OS・CPU別の試験用6件を確認。Linux x64の隔離環境で、旧正式版から候補への差し替え後も模擬データと設定を保持。正式配布はv0.6.1のまま。 これまでの検証: 正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。 #165を最新mainと合わせたhead 09d7ae3d でも、Windows x64ランナーで設定と合成DBの引継ぎを再確認し、CheckとTrialが成功した。",
-      "waitReason": "Go更新を含む正式版は未配布。#165は独立レビュー待ちで未統合。Windows Sandboxの初回設定・トレイ確認、Windows ARM64での引継ぎ、自動更新は未確認。",
-      "nextAction": "正式配布とは分けて、#165の独立レビューと統合条件、専用Windows環境での初回起動を確認する。試験用成果物を正式配布として案内しない。",
+      "latestAchievement": "正式版 v0.6.2 を公開。Windows／macOS／Linux向けアーカイブとチェックサムを確認。タグの元コードは Go 1.27.5、x/net v0.64.0 を含み、Release の全ジョブが成功した。利用端末への適用は未確認。 PR #165の head 2281e999（main 70a4de7c を取り込み済み）でCheck 6件、Linux梱包・Windows x64・Apple SiliconのTrialに成功。Windows x64ではv0.5.0から同じ場所の試験版へ手動差し替えし、差し替え直後と再起動後に設定と合成データ1件を保持。SQLite整合性と外部キーを確認。正式配布・実利用者データの検証はしていない。 main 2f497832の試験用6対象とMac向け別パッケージ2種の実行ファイルを展開。実行せずにビルド情報を読み、8本すべてでGo 1.27.5、x/net 0.64.0、対象OS・CPUの一致を確認。試験用6本は埋め込みの元コミットも一致し、個別の梱包とビルド元のアーカイブが同一。Macの別パッケージ2種には元コミットが埋め込まれていないため、同じCIの成果物とチェックサムで対応付けた。修正入りの正式配布、署名・公証、利用者端末での初回設定はこの検証の対象外。 Go 1.27.5・x/net 0.64.0の修正を #199 で統合。mainの脆弱性検査・Check全6件・Trial全9件が成功し、OS・CPU別の試験用6件を確認。Linux x64の隔離環境で、旧正式版から候補への差し替え後も模擬データと設定を保持。この試験時点の正式版はv0.6.1だった。 これまでの検証: 正式版 v0.6.1（f20aaa3）を公式ページで公開確認。配布物一覧でWindows・Linux・macOS向けのファイルとチェックサムを確認。Linux x64試用版で合成データを別の場所に復元し、再起動後のSQLite整合性を確認。#143 はMacバックアップ手順を実行する回帰テスト3件を追加し、統合後のApple Silicon CIで合成SQLiteの復元、停止・アーカイブ検証・再起動の失敗時の扱いを確認。 Windows試験版 x64・ARM64 の実ファイルを静的に調べ、Goの版、対象コミット、依存28件が両方とも対象ソースの記録と一致。 Windows CIでは #159 で、稼働中の試験用実行ファイルを置き換え、置換後の起動・元プロセスの応答・正常終了を確認。 Linux x64では、v0.5.0のソースから再構成した合成DBと旧形式サンプル設定から2回起動。6表の既存12行とSQLite整合性、設定の保持、Findings APIで合成結果を読めることを確認。 Linux x64試験版で、無効ファイルと途中で切れた合成SQLiteを用いると起動が停止し、元のファイルと設定を保持。同じ場所に退避コピーを戻すと正常起動し、Findings APIとSQLite整合性が回復。 Linux x64の正式配布 v0.5.0 を実行して作成した合成SQLiteと設定を、そのまま試験配布 f968f0ac に引き継いだ。実行ファイルを検証用ディレクトリの同じ場所で手動交換し、交換直後と再起動後に合成Findings 1件と設定の保持、SQLite整合性・外部キーを確認。 Windows x64は正式配布 v0.5.0 の実アーカイブを取得し、公表SHA-256と一致。試験配布 aaa0eacd の同一archと照合し、両方の実行ファイルがWindows x64で、ビルド情報の元コミットがそれぞれの配布と一致することを確認。この配布物照合時にはWindows上で実行していない。 #165のGitHub Actionsでは、Windows x64で正式版 v0.5.0 を起動して合成Findings 1件を登録し、同じ場所に試験版 af013421 を手動差し替え。差し替え直後と再起動後の設定、合成レコード、SQLite整合性・外部キー、正常終了を確認した。 #165を最新mainと合わせたhead 09d7ae3d でも、Windows x64ランナーで設定と合成DBの引継ぎを再確認し、CheckとTrialが成功した。",
+      "waitReason": "#165は独立レビュー待ちで未統合。専用Windows Sandboxでの初回設定とトレイ操作、Windows ARM64での引継ぎ、自動更新、利用端末への適用は未確認。",
+      "nextAction": "正式版の公開と端末への適用を分けて記録する。#165のレビュー条件を確認し、Windowsの初回設定とトレイ操作を専用環境で検証する。",
       "dependencies": [],
       "evidence": [
         {
-          "label": "PR #17",
-          "url": "https://github.com/g-kari/devsecops-console/pull/17"
+          "label": "正式版 v0.6.2",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.2"
         },
         {
-          "label": "PR #81",
-          "url": "https://github.com/g-kari/devsecops-console/pull/81"
+          "label": "正式版 v0.6.2 配布CI",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49684238143"
+        },
+        {
+          "label": "更新前の根拠の保存版",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3b2d8ef61b2b3210fb32f6e2a19f69c14d5b8b97/docs/site-roadmap.json"
         },
         {
           "label": "全体仕様",
@@ -1233,10 +1237,6 @@
         {
           "label": "PR #165（Windows x64 手動差し替え試験）",
           "url": "https://github.com/g-kari/devsecops-console/pull/165"
-        },
-        {
-          "label": "Windows x64・引継ぎと再起動のCI",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/48071940323/job/147501705228"
         },
         {
           "label": "正式版 v0.6.1",
@@ -2016,6 +2016,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-16T01:03:57Z",
+      "type": "デモをREADMEへ掲載",
+      "text": "PR #211で合成データを使った30秒デモを掲載。サムネイルからMP4を開ける。同じmainのCheckとTrialは成功。製品機能や配布物の変更ではない。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/211"
+    },
+    {
+      "at": "2026-12-16T00:49:55Z",
+      "type": "正式版公開",
+      "text": "v0.6.2を公開。Windows／macOS／Linux向けとチェックサムを確認。既存端末への適用やWindows初回設定・トレイの受入確認とは別。",
+      "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.2"
+    },
+    {
       "at": "2026-12-15T23:42:38Z",
       "type": "画面仕様の決定",
       "text": "対応の優先順と5表示、AI要約・和訳と互換接続、参照用OpenAPI、Xpsd、ログ保護、収集と照合、Windowsの受入条件を明文化。機能の提供開始や正式配布は含みません。",
@@ -2598,22 +2610,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43594867213/attempts/1"
     },
     {
-      "at": "2026-11-14T12:26:51Z",
-      "type": "font準備統合",
-      "text": "PR #97のCI用CJKフォント準備修復を通常マージ。可変runner mirrorを信頼入力から外し、専用temp・固定HTTPS Ubuntu配信元・専用indexesに限定し、既存Ubuntu archive keyringで署名検証する。新鍵追加やguardの緩和なし。K275実ログイン/session/runtime・K305起動/TCP根因・Intel package timeout根因は未解決。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/97"
-    },
-    {
-      "at": "2026-11-14T12:23:37Z",
-      "type": "検証",
-      "text": "PR #97のTrialはattempt 1で4 native/build成功。PRではreadyが意図的にskipされるため、main限定6 readyと配布用6成果物の確認とは分ける。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43592972726/attempts/1"
-    },
-    {
-      "at": "2026-12-15T23:42:38Z",
+      "at": "2026-12-16T01:46:15Z",
       "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と旧アーカイブは、この更新前の固定版から確認できます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/988d640eb3f85f7af860dac3a1cddfa410eb63d6/docs/site-roadmap.json"
+      "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/3b2d8ef61b2b3210fb32f6e2a19f69c14d5b8b97/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
