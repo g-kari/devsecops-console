@@ -115,7 +115,22 @@ func TestDeploymentEditorFromQueueAndDecision(t *testing.T) {
 	}
 	longName := strings.Repeat("本", 64)
 	fields.Set("environment", longName)
-	post(path, fields, http.StatusSeeOther)
+	const assetQuery = "?limit=10&offset=0&source=dependabot"
+	assetPath := "/assets/" + data[id][0].AssetID + assetQuery
+	assetForm := path + "/from-asset" + assetQuery
+	assetPage := nativeConsoleRequest(t, srv, http.MethodGet, assetPath, http.StatusOK)
+	if !strings.Contains(assetPage, html.EscapeString(assetForm)) {
+		t.Fatal("asset editor link lost query")
+	}
+	back := assetPath + "#deployment-" + id
+	form := findingsAPIRequest(t, srv, http.MethodGet, assetForm, http.StatusOK)
+	if !strings.Contains(form.Body.String(), html.EscapeString(back)) {
+		t.Fatal("editor lost asset context")
+	}
+	post(path+"/from-asset?assets_query=bad", fields, http.StatusBadRequest)
+	if got := post(assetForm, fields, http.StatusSeeOther); got != back {
+		t.Fatalf("lost asset return: %q", got)
+	}
 	results = savedResults(t, srv, url.Values{"environment": {longName}}.Encode(), http.StatusOK)
 	if !strings.Contains(results, "検索結果 1件") {
 		t.Fatal("a 64-character saved name must be searchable")

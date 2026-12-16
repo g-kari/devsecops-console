@@ -229,6 +229,14 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingReadError(w, r, "asset_context", err)
 		return
 	}
+	for i := range data.Rows {
+		// Reuse the validated detail query, including pagination and asset-list context.
+		target := data.Rows[i].Context.EditURL + "/from-asset"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		data.Rows[i].Context.EditURL = target
+	}
 	query.AssetID = id
 	data.FindingsURL = "/findings?" + nativeFindingQueryValues(query).Encode()
 	paging := nativeFindingQueryValues(query)

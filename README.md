@@ -419,7 +419,7 @@ GitHub Dependabot REST API + GraphQL API の全情報を表示:
 - [保存検索](docs/saved-findings.md) は名前を付けて複数の条件を切り替えられます。再読み込みやページ移動で全件消えます。[対象と収集記録](docs/configured-coverage.md) では監視範囲と記録の有無を確認できます。
 - 端末から[調査案件の担当・期限・例外](docs/cases.md)を記録できます。詳細画面に案件と期限を表示します。案件の終了は検出の解消を意味しません。
 - [公開資料の翻訳・要約](docs/ai-summary.md) は手動の端末操作です。Web からの自動送信はありません。
-- 設定の「参照 API の仕様」から [OpenAPI 3.1 形式の JSON](internal/web/openapi.json) を表示・保存できます。対象は一覧・詳細・関連の 3 操作です。
+- 設定の「参照 API の仕様」から [OpenAPI 3.1 形式の JSON](internal/web/openapi.json) を表示・保存できます。対象は対応一覧・検出の詳細・資産一覧の 3 操作です。
 
 ### Linear の課題
 
