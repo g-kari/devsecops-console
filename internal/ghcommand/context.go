@@ -1,5 +1,5 @@
-// Package ghcommand binds GitHub CLI operations to a frozen authentication
-// context. It never logs in, switches accounts, extracts or saves credentials.
+// Package ghcommand provides GitHub CLI contexts and a separate, read-only
+// GitHub App transport. Neither switches accounts or persists credentials.
 package ghcommand
 
 import (
@@ -35,11 +35,17 @@ func (s Settings) Validate() error {
 		}
 		return nil
 	}
-	if s.Mode != "token_env" {
-		return errors.New("GitHub authentication mode must be inherited or token_env")
+	if s.Mode != "token_env" && s.Mode != GitHubAppMode {
+		return errors.New("GitHub authentication mode must be inherited, token_env or github_app")
 	}
 	if s.Host != "" && s.Host != "github.com" {
 		return errors.New("explicit GitHub authentication currently supports github.com only")
+	}
+	if s.Mode == GitHubAppMode {
+		if s.TokenEnv != "" || s.ExpectedLogin != "" {
+			return errors.New("github_app does not accept token_env or expected_login")
+		}
+		return nil
 	}
 	if !envName.MatchString(s.TokenEnv) {
 		return errors.New("GitHub token environment variable name is invalid")
@@ -76,6 +82,7 @@ type Context struct {
 	environment []string
 	secrets     []string
 	execute     executor
+	app         *installationApp
 }
 
 // MarshalJSON pins the JSON representation to an empty object: the context
@@ -88,6 +95,9 @@ var _ json.Marshaler = Context{}
 
 // New snapshots the application's current environment at an operation boundary.
 func New(path string, settings Settings) (*Context, error) {
+	if settings.Mode == GitHubAppMode {
+		return newAppContext(settings, startupApp)
+	}
 	return NewWithEnvironment(path, settings, os.Environ())
 }
 
@@ -96,6 +106,11 @@ func New(path string, settings Settings) (*Context, error) {
 func NewWithEnvironment(path string, settings Settings, environment []string) (*Context, error) {
 	if err := settings.Validate(); err != nil {
 		return nil, err
+	}
+	if settings.Mode == GitHubAppMode {
+		return newAppContext(settings, func() (*installationApp, error) {
+			return loadApp(environment)
+		})
 	}
 	if path == "" {
 		path = "gh"
@@ -170,6 +185,9 @@ func isCredentialKey(key string) bool {
 
 // Description labels the compatibility mode without disclosing configuration values.
 func (c Context) Description() string {
+	if c.app != nil {
+		return "GitHub App (github.com, 読み取り専用)"
+	}
 	if c.settings.Mode == "token_env" {
 		return "token_env (github.com, application-selected authentication)"
 	}
@@ -182,12 +200,14 @@ func (c Context) String() string { return c.Description() }
 // GoString also protects Go-syntax diagnostic formatting.
 func (c Context) GoString() string { return c.Description() }
 
-// Identity verifies a user-token login using the same frozen authentication.
-// Installation tokens that cannot call /user must omit expected_login; this
-// method reports a bounded failure rather than inferring an installation actor.
+// Identity verifies the selected CLI account or the configured App installation.
+// An installation is never interpreted as an interactive user login.
 func (c *Context) Identity(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("GitHub identity check: %w", err)
+	}
+	if c.app != nil {
+		return c.app.installationOwner(ctx)
 	}
 	args := []string{"api", "user", "--hostname", "github.com", "--jq", ".login"}
 	if c.settings.Mode != "token_env" {
@@ -209,6 +229,10 @@ func (c *Context) Identity(ctx context.Context) (string, error) {
 
 // Output runs a supported GitHub command with a frozen environment and bounded errors.
 func (c *Context) Output(ctx context.Context, args ...string) ([]byte, error) {
+	if c.app != nil {
+		// Only a repository-bound runner supports App reads.
+		return nil, ErrAppReadOnly
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

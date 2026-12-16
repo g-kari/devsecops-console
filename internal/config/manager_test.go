@@ -35,3 +35,15 @@ func TestManagerSnapshotAndRevision(t *testing.T) {
 		t.Fatalf("revision=%d", m.Snapshot().Revision)
 	}
 }
+
+func TestGitHubAppRequiresAnExplicitRepository(t *testing.T) {
+	cfg := Config{Targets: []Target{{Owner: "org", Repo: "one"}, {Owner: "org", Repo: "two"}}}
+	cfg.GitHubAuth.Mode = "github_app"
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Targets[1].Repo = " "
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "explicit repository") {
+		t.Fatalf("missing repository: %v", err)
+	}
+}

@@ -227,11 +227,12 @@ type connectivityGitHub struct {
 		Description() string
 	}
 	err error
+	app bool
 }
 
 func newConnectivityGitHub(cfg config.Config) connectivityGitHub {
 	runner, err := ghcommand.New(cfg.GhPath, cfg.GitHubAuth)
-	return connectivityGitHub{runner: runner, err: err}
+	return connectivityGitHub{runner: runner, err: err, app: cfg.GitHubAuth.Mode == ghcommand.GitHubAppMode}
 }
 func (g connectivityGitHub) Output(ctx context.Context, args ...string) ([]byte, error) {
 	if g.err != nil {
@@ -246,6 +247,9 @@ func testGH(ctx context.Context, gh connectivityGitHub) toolResult {
 	login, err := gh.runner.Identity(ctx)
 	if err != nil {
 		return toolResult{Message: gh.runner.Description() + ": " + err.Error()}
+	}
+	if gh.app {
+		return toolResult{OK: true, Message: "GitHub App のインストール先を確認しました（" + login + "）。監視対象の読み取り可否は個別に表示します。"}
 	}
 	return toolResult{OK: true, Message: gh.runner.Description() + ": " + login}
 }
@@ -349,7 +353,19 @@ func testTargets(ctx context.Context, gh connectivityGitHub, targets []config.Ta
 
 func testRepoTarget(ctx context.Context, gh connectivityGitHub, owner, repo string) targetResult {
 	endpoint := fmt.Sprintf("/repos/%s/%s/dependabot/alerts?state=open", owner, repo)
-	out, err := gh.Output(ctx, "api", endpoint, "--jq", "length")
+	var runner ghcommand.Runner = gh
+	if gh.app && gh.err == nil {
+		binder, ok := gh.runner.(ghcommand.AppBinder)
+		if !ok {
+			return targetResult{Owner: owner, Repo: repo, Message: ghcommand.ErrAppReadOnly.Error()}
+		}
+		bound, err := binder.AppRepository(owner, repo)
+		if err != nil {
+			return targetResult{Owner: owner, Repo: repo, Message: err.Error()}
+		}
+		runner = bound
+	}
+	out, err := runner.Output(ctx, "api", endpoint, "--jq", "length")
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -399,6 +415,9 @@ func testSandbox(ctx context.Context, sandboxCfg config.SandboxConfig) toolResul
 }
 
 func testUserRepoTarget(ctx context.Context, gh connectivityGitHub, owner string) targetResult {
+	if gh.app {
+		return targetResult{Owner: owner, Message: "GitHub App では監視対象ごとに owner と repo を指定してください。"}
+	}
 	// ユーザーリポジトリ一覧を取得して総アラート数をカウント
 	reposOut, err := gh.Output(ctx, "repo", "list", owner,
 		"--json", "name", "--jq", ".[].name", "--limit", "1000",
