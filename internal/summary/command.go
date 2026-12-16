@@ -20,20 +20,23 @@ import (
 	"unicode/utf8"
 )
 
-const usage = `ai models --provider hermes|compatible
-ai generate --provider hermes|compatible --model <id> --public < public.json
+const usage = `ai models --provider hermes|compatible|compatible-2...compatible-8
+ai generate --provider hermes|compatible|compatible-2...compatible-8 --model <id> --public < public.json
 公開情報のみを対象とし、出典の URL はローカルに保持します。手順は docs/ai-summary.md を参照してください。`
 
 // Run executes only the requested operation. Neither command persists any
 // settings, and generation requires an explicit declaration of public input.
 func Run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
-	client := &http.Client{
+	return run(ctx, args, in, out, os.Getenv, newHTTPClient())
+}
+
+func newHTTPClient() *http.Client {
+	return &http.Client{
 		Transport: &http.Transport{DisableKeepAlives: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return run(ctx, args, in, out, os.Getenv, client)
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv func(string) string, httpClient requester) error {

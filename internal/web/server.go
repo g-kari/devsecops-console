@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	registerOpenAPI(mux)
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
+	s.registerAISettings(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)
 	mux.HandleFunc("GET /alerts/{id}", s.handleDetail)
 	mux.HandleFunc("POST /alerts/{id}/approve", s.handleApprove)
@@ -222,7 +223,13 @@ func (s *Server) Handler() http.Handler {
 		if s.serveManualEnrichmentAPI(w, r) {
 			return
 		}
-		mux.ServeHTTP(w, r)
+		scoped := s.withFindingScope(r)
+		if scoped == nil {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "監視設定を更新しています。少し待ってから再読み込みしてください。", http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, scoped)
 	})
 }
 

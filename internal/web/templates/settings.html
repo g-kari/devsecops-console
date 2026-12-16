@@ -14,38 +14,89 @@
 </header>
 {{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}
 {{if .Flash}}<div class="msg msg-success" role="status">{{.Flash}}</div>{{end}}
+<div class="settings-workspace">
 <nav class="settings-directory" aria-label="設定項目">
   <div class="settings-search" hidden>
     <label for="settings-search">設定を探す</label>
-    <input type="search" id="settings-search" aria-controls="settings-links" placeholder="例　承認者、配色、ログ" autocomplete="off">
-    <button type="button" class="btn btn-ghost interactive-scale" aria-expanded="false" aria-controls="settings-links">目次</button>
+    <input type="search" id="settings-search" aria-controls="settings-links" placeholder="例　承認者、配色" autocomplete="off">
+    <button type="button" class="btn btn-ghost interactive-scale" aria-expanded="false" aria-controls="settings-links">項目一覧</button>
     <span role="status"></span>
   </div>
   <div id="settings-links">
     <div>
-      <strong>表示と監視</strong>
-      <a href="#appearance" data-terms="端末に合わせる ライト ダーク モード テーマ 配色を保存">表示・配色</a>
-      <a href="#monitor-targets" data-terms="所有者 監視ターゲット 除外リポジトリ名 GitHub リポジトリ名 組織全体">監視対象</a>
-      {{if .Repositories}}<a href="#observed-repos" data-terms="監視中 対象外">取得済みリポジトリ</a>{{end}}
-      <a href="#rss-feeds" data-terms="フィード名 RSS / Atom URL 配信元 レポート 定期取得 更新間隔 最大件数 / フィード 保存期間（日）">RSS・Atom</a>
-      <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認/却下機能 取得する重要度 直近活動フィルタ">監視間隔・ログ</a>
+      <strong>監視と取得</strong>
+      <a href="#monitor-targets" data-terms="追加 所有者 監視ターゲット 除外リポジトリ名 GitHub リポジトリ名 組織全体" class="interactive-scale">監視対象</a>
+      <a href="#github-app" data-terms="GitHub App 接続 監視 認証 gh インストール" class="interactive-scale">GitHub App</a>
+      {{if .Repositories}}<a href="#observed-repos" data-terms="監視中 対象外" class="interactive-scale">取得済みリポジトリ</a>{{end}}
+      <a href="#rss-feeds" data-terms="追加 フィード名 RSS / Atom URL 配信元 レポート 定期取得 更新間隔 最大件数 / フィード 保存期間（日）" class="interactive-scale">RSS・Atom</a>
+      <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認/却下機能 取得する重要度 直近活動フィルタ" class="interactive-scale">監視間隔・ログ</a>
     </div>
     <div>
       <strong>通知と承認</strong>
-      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度">通知の間隔・条件</a>
-      <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する">Slack・承認者</a>
-      <a href="#discord-settings" data-terms="通知先 Webhook URL">Discord</a>
+      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度" class="interactive-scale">通知の間隔・条件</a>
+      <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する" class="interactive-scale">Slack・承認者</a>
+      <a href="#discord-settings" data-terms="通知先 Webhook URL" class="interactive-scale">Discord</a>
     </div>
     <div>
       <strong>AIと実行環境</strong>
-      <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度">AI評価</a>
-      {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth" data-terms="ログイン">Codex 認証</a>{{end}}
-      <a href="#cli-paths" data-terms="コマンド gh パス claude パス codex パス">CLI のパス</a>
-      {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 実行方式 隔離 イメージ Claude用 Codex用 メモリ制限 CPU制限 タイムアウト Docker Podman サンドボックス">実行環境</a>{{end}}
-      <a href="#settings-save" data-terms="リセット 設定を保存 変更を取り消す">保存・取り消し</a>
+      <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度" class="interactive-scale">AI評価</a>
+      <a href="{{if .LocalAI}}/settings/ai{{else}}#ai-setup{{end}}" data-terms="ローカル OpenAI 互換 モデル一覧 要約 翻訳 Hermes" class="interactive-scale">AI 接続先</a>
+      {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth" data-terms="ログイン" class="interactive-scale">Codex 認証</a>{{end}}
+      <a href="#cli-paths" data-terms="コマンド gh パス claude パス codex パス" class="interactive-scale">CLI のパス</a>
+      {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 実行方式 隔離 イメージ Claude用 Codex用 メモリ制限 CPU制限 タイムアウト Docker Podman サンドボックス" class="interactive-scale">実行環境</a>{{end}}
+    </div>
+    <div>
+      <strong>共通</strong>
+      <a href="#appearance" data-terms="端末に合わせる ライト ダーク モード テーマ 配色を保存" class="interactive-scale">表示・配色</a>
+      <a href="#startup" data-terms="スタートアップ サインイン 起動 登録 解除" class="interactive-scale">Windows 自動起動</a>
+      <a href="#settings-all" data-terms="全項目" class="interactive-scale">すべての設定を表示</a>
+      <a href="#settings-save" data-terms="リセット 設定を保存 変更を取り消す" class="interactive-scale">保存・取り消し</a>
     </div>
   </div>
 </nav>
+<div class="settings-content" id="settings-all" tabindex="-1">
+{{if not .LocalAI}}
+<section class="card" id="ai-setup" tabindex="-1">
+  <h2>AI 接続先</h2>
+  <p>和訳・要約には Hermes と最大8件の OpenAI 互換サービスを利用できます。</p>
+  <ol>
+    <li>本体を起動する端末で、接続先の API ルートを <code>DEVSECOPS_AI_BASE_URL</code>、キーを <code>DEVSECOPS_AI_API_KEY</code> に設定します。</li>
+    <li>複数の場合は <code>DEVSECOPS_AI_2_BASE_URL</code> と <code>DEVSECOPS_AI_2_API_KEY</code> の数字を 2〜8 に変えて追加します。</li>
+    <li>本体を再起動し、同じ端末の localhost で「設定」→「AI 接続先」を開くと、接続先ごとにモデル一覧を取得できます。</li>
+  </ol>
+  <p class="field-hint">この接続では設定値を表示しません。自動評価の設定は <a href="#ai-evaluation">AI評価</a> から変更できます。</p>
+</section>
+{{end}}
+<section class="card" id="github-app" tabindex="-1">
+  <h2>GitHub App</h2>
+  <p>監視の認証方法　<strong>{{if eq .Config.GitHubAuth.Mode "github_app"}}GitHub App（選択中）{{else}}GitHub CLI{{end}}</strong></p>
+  <p>GitHub.com の指定リポジトリから Dependabot のアラートを読み取ります。監視と疎通テストには gh コマンドが不要です。PR のマージや本体更新には使いません。</p>
+  <ol>
+    <li>GitHub App に Dependabot alerts の読み取り権限を付けて、対象リポジトリにインストールします。</li>
+    <li>本体を起動する端末で、下記の環境変数を設定します。秘密鍵は端末で保管してください。
+      <ul>
+        <li>App ID　<code>DEVSECOPS_GITHUB_APP_ID</code></li>
+        <li>インストール ID　<code>DEVSECOPS_GITHUB_APP_INSTALLATION_ID</code></li>
+        <li>秘密鍵の絶対パス　<code>DEVSECOPS_GITHUB_APP_PRIVATE_KEY_FILE</code></li>
+      </ul>
+    </li>
+    <li><a href="#monitor-targets">監視対象</a>の所有者とリポジトリ名をそれぞれ指定します。複数登録できます。</li>
+    <li>所有者だけを指定した対象は、すべてリポジトリ単位に変更します。<code>config.yaml</code> の <code>github_auth</code> から <code>token_env</code> と <code>expected_login</code> を削除し、 <code>mode: github_app</code> と <code>host: github.com</code> を設定し、本体を再起動してください。</li>
+  </ol>
+  <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テストを開く</a>
+</section>
+<section class="card" id="startup" tabindex="-1">
+  <h2>Windows の自動起動</h2>
+  <p>サインインしたときに、このユーザーで起動します。初期状態では未登録です。</p>
+  <p>正式版の実行ファイルと config.yaml がある常用フォルダーで PowerShell を開いてください。登録・解除の前に確認画面が開きます。</p>
+  <ul class="settings-list">
+    <li class="settings-entry"><strong>登録状態を確認</strong><code>.\dependabot-alert-notice.exe startup status</code></li>
+    <li class="settings-entry"><strong>登録</strong><code>.\dependabot-alert-notice.exe startup enable</code></li>
+    <li class="settings-entry"><strong>解除</strong><code>.\dependabot-alert-notice.exe startup disable</code></li>
+    <li class="settings-entry"><strong>Windows の設定を開く</strong><code>.\dependabot-alert-notice.exe startup settings</code></li>
+  </ul>
+  <p class="field-hint">Trial 版、開発版、一時フォルダーでは登録できません。</p>
+</section>
 <section class="card" id="appearance" tabindex="-1" aria-labelledby="appearance-title">
   <h2 id="appearance-title">表示</h2>
   <form method="POST" action="/settings/appearance" class="appearance-form">
@@ -63,8 +114,18 @@
 
 <section class="card" id="monitor-targets" tabindex="-1">
   <h2>監視対象 <span class="badge badge-info">{{len .Config.Targets}}件</span></h2>
-  <p class="field-hint">所有者ごとにリポジトリを登録できます。組織全体を監視する場合は、除外するリポジトリを追加できます。</p>
-  <ul class="settings-list">
+  <p class="field-hint">所有者ごとにリポジトリを登録できます。{{if eq .Config.GitHubAuth.Mode "github_app"}}GitHub App のインストール先を個別に指定してください。{{else}}組織全体を監視する場合は、除外するリポジトリを追加できます。{{end}}</p>
+  <form method="POST" action="/settings/targets/add" class="form-row">
+    <div class="field"><label for="target-owner">所有者（必須）</label><input type="text" id="target-owner" name="owner" placeholder="your-org" required></div>
+    <div class="field"><label for="target-repo">リポジトリ名{{if eq .Config.GitHubAuth.Mode "github_app"}}（必須）{{else}}（空欄で組織全体）{{end}}</label><input type="text" id="target-repo" name="repo" placeholder="your-repo"{{if eq .Config.GitHubAuth.Mode "github_app"}} required{{end}}></div>
+    <button type="submit" class="btn btn-primary">監視対象を追加</button>
+  </form>
+  <div class="settings-list-filter" hidden>
+    <label for="filter-targets">監視対象を名前で絞り込む</label>
+    <input type="search" id="filter-targets" autocomplete="off" aria-controls="list-targets">
+    <span role="status"></span>
+  </div>
+  <ul class="settings-list" id="list-targets">
     {{range $i, $t := .Config.Targets}}
     <li class="settings-entry">
       <div>
@@ -98,18 +159,18 @@
     </li>
     {{else}}<li class="text-muted">監視対象はまだ登録されていません。</li>{{end}}
   </ul>
-  <form method="POST" action="/settings/targets/add" class="form-row">
-    <div class="field"><label for="target-owner">所有者（必須）</label><input type="text" id="target-owner" name="owner" placeholder="your-org" required></div>
-    <div class="field"><label for="target-repo">リポジトリ名（空欄で組織全体）</label><input type="text" id="target-repo" name="repo" placeholder="your-repo"></div>
-    <button type="submit" class="btn btn-primary">監視対象を追加</button>
-  </form>
 </section>
 
 {{if .Repositories}}
 <section class="card" id="observed-repos" tabindex="-1">
   <h2>取得済みリポジトリ <span class="badge badge-info">{{len .Repositories}}件</span></h2>
-  <p class="field-hint">対象外にしても既存アラートと評価履歴は保持されます。</p>
-  <ul class="settings-list">
+  <p class="field-hint">対象外にしても既存アラートと評価履歴は保持されます。対象外の Dependabot の検出は対応一覧と概要の件数から外れ、監視を再開すると戻ります。</p>
+  <div class="settings-list-filter" hidden>
+    <label for="filter-repos">取得済みリポジトリを名前で絞り込む</label>
+    <input type="search" id="filter-repos" autocomplete="off" aria-controls="list-repos">
+    <span role="status"></span>
+  </div>
+  <ul class="settings-list" id="list-repos">
     {{range .Repositories}}
     <li class="settings-entry">
       <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span></div>
@@ -132,7 +193,19 @@
     <h2>脆弱性RSS / Atom <span class="badge badge-info">{{len .Config.RSS.Feeds}}件</span></h2>
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
   </div>
-  <ul class="settings-list">
+  <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
+  <form method="POST" action="/settings/rss/add" class="form-row">
+    <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field"><label for="rss-name">フィード名</label><input id="rss-name" type="text" name="name" placeholder="例: JPCERT/CC" required></div>
+    <div class="field field-grow"><label for="rss-url">RSS / Atom URL</label><input id="rss-url" type="url" name="url" placeholder="https://example.com/feed.xml" required></div>
+    <button class="btn btn-primary" type="submit">RSSフィードを追加</button>
+  </form>
+  <div class="settings-list-filter" hidden>
+    <label for="filter-feeds">配信元を名前で絞り込む</label>
+    <input type="search" id="filter-feeds" autocomplete="off" aria-controls="list-feeds">
+    <span role="status"></span>
+  </div>
+  <ul class="settings-list" id="list-feeds">
     {{range $i, $feed := .Config.RSS.Feeds}}
     <li class="settings-entry">
       <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
@@ -155,13 +228,6 @@
     </li>
     {{else}}<li class="text-muted">フィードはまだ登録されていません。</li>{{end}}
   </ul>
-  <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
-  <form method="POST" action="/settings/rss/add" class="form-row">
-    <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <div class="field"><label for="rss-name">フィード名</label><input id="rss-name" type="text" name="name" placeholder="例: JPCERT/CC" required></div>
-    <div class="field field-grow"><label for="rss-url">RSS / Atom URL</label><input id="rss-url" type="url" name="url" placeholder="https://example.com/feed.xml" required></div>
-    <button class="btn btn-primary" type="submit">RSSフィードを追加</button>
-  </form>
   <form method="POST" action="/settings/rss/config" class="form-row rss-options">
     <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field"><label for="rss-enabled">定期取得</label><select id="rss-enabled" name="enabled"><option value="true" {{if .Config.RSS.Enabled}}selected{{end}}>有効</option><option value="false" {{if not .Config.RSS.Enabled}}selected{{end}}>停止</option></select></div>
@@ -186,7 +252,7 @@
 <form method="POST" action="/settings" class="settings-general">
   <input type="hidden" name="revision" value="{{.Revision}}">
   <div class="settings-scope">
-    <span>ここから下の変更はまとめて保存します。</span>
+    <span>監視間隔・ログ・通知・承認・CLI・AIはまとめて保存します。</span>
     <a href="#settings-save">保存欄へ</a>
   </div>
 
@@ -496,30 +562,36 @@
 <div class="input-row" id="settings-save" tabindex="-1">
   <button type="submit" class="btn btn-primary">設定を保存</button>
   <button type="reset" class="btn btn-ghost">変更を取り消す</button>
-  <span class="field-hint">監視間隔・ログ・通知・承認・CLI・AIの変更をまとめて保存します。</span>
+  <span class="field-hint">ほかの項目で編集した内容もまとめて保存・取り消しします。</span>
 </div>
 </form>
 </div>
-<script data-cfasync="false">
-(function() {
-  const directory = document.querySelector('.settings-directory');
-  const search = directory.querySelector('.settings-search');
-  const field = search.querySelector('input');
-  const toggle = search.querySelector('button');
-  const status = search.querySelector('[role="status"]');
+</div>
+</div>
+<script data-cfasync="false" id="settings-directory-js">
+function initSettings(root, view) {
+  const workspace = root.querySelector('.settings-workspace');
+  const directory = workspace.querySelector('.settings-directory');
+  const field = directory.querySelector('#settings-search');
+  const toggle = directory.querySelector('button');
+  const status = directory.querySelector('[role="status"]');
   const groups = directory.querySelector('#settings-links');
+  const content = workspace.querySelector('.settings-content');
+  const general = content.querySelector('.settings-general');
+  const panels = Array.from(content.querySelectorAll(':scope > .card, .settings-general > .card'));
+  const narrow = window.matchMedia('(max-width: 1039px)');
   const normalize = value => value.normalize('NFKC').toLowerCase().trim();
-  // Index the fixed link captions and synonyms only. Never inspect form values.
+  // Search only the directory, never the contents of a settings form.
   const entries = Array.from(groups.querySelectorAll('a'), link => ({
     link, terms: normalize(link.textContent + ' ' + (link.dataset.terms || ''))
   }));
-  function close() {
-    groups.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
-    field.value = '';
-    status.textContent = '';
+
+  function showLinks(open) {
+    groups.hidden = !open && narrow.matches;
+    toggle.setAttribute('aria-expanded', String(!groups.hidden));
+    toggle.textContent = groups.hidden ? '項目一覧' : '閉じる';
   }
-  function show() {
+  function filterLinks() {
     const query = normalize(field.value);
     const words = query.split(/\s+/);
     let matches = 0;
@@ -530,42 +602,95 @@
     for (const group of groups.children) {
       group.hidden = !group.querySelector('a:not([hidden])');
     }
-    groups.hidden = false;
-    groups.scrollTop = 0;
-    toggle.setAttribute('aria-expanded', 'true');
     status.textContent = query ? (matches ? matches + '項目' : '該当する設定はありません。別の言葉で検索してください。') : '';
+    showLinks(true);
   }
-  field.addEventListener('input', show);
-  toggle.addEventListener('click', () => groups.hidden ? show() : close());
+  function clearSearch() {
+    field.value = '';
+    filterLinks();
+    showLinks(false);
+  }
+  function select(id, focus) {
+    const panel = panels.find(item => item.id === id);
+    const save = content.querySelector('#settings-save');
+    const target = panel || (id === save.id ? save : content);
+    const all = target === content;
+    const shared = general.contains(target);
+    general.hidden = !all && !shared;
+    for (const item of panels) {
+      item.hidden = !all && target !== item && !(target === save && general.contains(item));
+    }
+    for (const { link } of entries) {
+      if (link.getAttribute('href') === '#' + target.id) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    if (focus) target.focus({ preventScroll: true });
+    return target;
+  }
+  function fromLocation() {
+    const id = view?.location.hash.slice(1);
+    clearSearch();
+    const target = select(id || 'monitor-targets', Boolean(id));
+    if (id) target.scrollIntoView({ block: 'nearest' });
+    else showLinks(true);
+  }
+  field.addEventListener('input', filterLinks);
+  toggle.addEventListener('click', () => groups.hidden ? filterLinks() : clearSearch());
   directory.addEventListener('keydown', event => {
     if (event.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      close();
+      clearSearch();
       field.focus();
     } else if (event.target === field && event.key === 'Enter') {
       event.preventDefault();
-      show();
+      filterLinks();
       const matches = groups.querySelectorAll('a:not([hidden])');
       if (matches.length === 1) matches[0].click();
       else if (matches.length) matches[0].focus();
     }
   });
-  groups.addEventListener('click', event => {
-    const link = event.target.closest('a');
-    if (!link) return;
-    close();
-    document.getElementById(link.hash.slice(1))?.focus({preventScroll: true});
+  workspace.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    // Reveal the destination before the browser follows the fragment.
+    clearSearch();
+    select(link.hash.slice(1), true);
+    if (!view) event.preventDefault();
   });
-  function dismiss(event) {
-    if (!groups.hidden && !directory.contains(event.target)) close();
-  }
-  document.addEventListener('focusin', dismiss);
-  document.addEventListener('click', dismiss);
-  close();
-  search.hidden = false;
+  // Hidden controls still participate in the existing shared POST. Reveal
+  // all groups before the browser focuses the first invalid control.
+  general.addEventListener('invalid', () => select(content.id, false), true);
+  view?.addEventListener('hashchange', fromLocation);
+  if (view) narrow.addEventListener('change', () => showLinks(Boolean(field.value)));
+  content.addEventListener('focusin', () => {
+    if (narrow.matches && !groups.hidden) clearSearch();
+  });
+  directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
-})();
+  fromLocation();
+
+  for (const filter of content.querySelectorAll('.settings-list-filter')) {
+    const input = filter.querySelector('input');
+    const list = content.querySelector('#' + input.getAttribute('aria-controls'));
+    const items = list.querySelectorAll('.settings-entry');
+    if (items.length < 2) continue;
+    const normalizedName = value => normalize(value).replace(/\s*\/\s*/g, '/');
+    let rows;
+    filter.hidden = false;
+    input.addEventListener('input', () => {
+      rows ??= Array.from(items, row => ({ row, name: normalizedName(row.querySelector('strong').textContent) }));
+      const query = normalizedName(input.value);
+      let visible = 0;
+      for (const { row, name } of rows) {
+        row.hidden = !name.includes(query);
+        if (!row.hidden) visible++;
+      }
+      filter.querySelector('[role="status"]').textContent = query ? visible + '件 / ' + rows.length + '件' : '';
+    });
+  }
+}
+initSettings(document, window);
 </script>
 <script data-cfasync="false" id="settings-members-js">
 function initMembers(root) {

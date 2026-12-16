@@ -634,6 +634,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 // --- 設定 ---
 
 type settingsData struct {
+	LocalAI           bool
 	Config            *config.Config
 	Flash             string // 保存成功メッセージ
 	Error             string
@@ -682,6 +683,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "settings.html", settingsData{
 		Config:            cfg,
+		LocalAI:           localAISettingsRequest(r),
 		EnvBotToken:       os.Getenv("SLACK_BOT_TOKEN") != "",
 		EnvAppToken:       os.Getenv("SLACK_APP_TOKEN") != "",
 		EnvDiscordWebhook: os.Getenv("DISCORD_WEBHOOK_URL") != "",
@@ -1001,6 +1003,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 				Config:            s.cfg,
 				Revision:          s.cfg.ConfigRevision,
 				CSRFToken:         issueCSRF(w, r),
+				LocalAI:           localAISettingsRequest(r),
 				EnvBotToken:       os.Getenv("SLACK_BOT_TOKEN") != "",
 				EnvAppToken:       os.Getenv("SLACK_APP_TOKEN") != "",
 				EnvDiscordWebhook: os.Getenv("DISCORD_WEBHOOK_URL") != "",

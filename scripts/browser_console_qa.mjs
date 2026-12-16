@@ -1468,7 +1468,12 @@ async function main() {
     return fonts;
   }
   async function inspect(session, info, viewport, start) {
-    if(info.name==='legacy-settings')await until(session, CODEX_READY, 'synthetic Codex status');
+    if(info.name==='legacy-settings'){
+      await until(session, CODEX_READY, 'synthetic Codex status');
+      await ev(session, `document.querySelector('#settings-links a[href="#codex-auth"]').focus()`);
+      await key(session, 'Enter', 'Enter', 13);
+      await until(session, "document.querySelector('#codex-auth-status').getClientRects().length>0", 'keyboard settings panel');
+    }
     if(info.name==='legacy-logs')await until(session, "document.querySelector('#stream-status')?.textContent.includes('ライブ')", 'actual log SSE');
     const data=await ev(session, `(()=>{const main=document.querySelector('main'),ids=[...document.querySelectorAll('[id]')].map(n=>n.id),labels=[...document.querySelectorAll('label')],refs=[...document.querySelectorAll('[aria-labelledby],[aria-describedby]')].flatMap(n=>((n.getAttribute('aria-labelledby')||'')+' '+(n.getAttribute('aria-describedby')||'')).trim().split(/\\s+/).filter(Boolean));return {text:document.body.innerText.slice(0,40000),duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),unboundLabels:labels.filter(n=>!n.control).map(n=>n.textContent.slice(0,80)),missingRefs:refs.filter(id=>!document.getElementById(id)),current:[...document.querySelectorAll('.finding-nav [aria-current="page"]')].map(n=>n.getAttribute('href')),overflow:main?main.scrollWidth>main.clientWidth+1:true,unsafeLinks:[...document.querySelectorAll('a[href]')].filter(n=>!n.href.startsWith(location.origin+'/')&&!n.href.startsWith(location.origin+'#')).map(n=>n.getAttribute('href')).slice(0,8),injected:window.__qa_injected===true,rich:!![...document.querySelectorAll('.markdown-body strong')].find(n=>n.textContent.includes('Synthetic browser Markdown')),reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}})()`);
     const observed=(requests.get(session)??[]).slice(start), sse=observed.some(r=>new URL(r.url).pathname==='/api/logs-stream');

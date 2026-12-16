@@ -81,6 +81,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Windows startup registration tests
+        run: go test . -run '^TestStartup' -count=1
       - name: Vet
         run: go vet ./...
       - name: Build

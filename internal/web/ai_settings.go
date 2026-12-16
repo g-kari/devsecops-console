@@ -1,0 +1,111 @@
+package web
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/summary"
+)
+
+const lastAIProfile = "console_last_ai_profile"
+
+type aiSettingsPage struct {
+	CSRF       string
+	Profiles   []summary.Profile
+	Last       string
+	Checked    summary.Profile
+	Failed     bool
+	Models     []string
+	ModelCount int
+}
+
+func (s *Server) registerAISettings(mux *http.ServeMux) {
+	handler := s.aiSettingsHandler(summary.Profiles, summary.ListModels)
+	mux.Handle("GET /settings/ai", handler)
+	mux.Handle("POST /settings/ai", handler)
+}
+
+// Only direct requests to the local console can list or check profiles.
+// In particular, a loopback peer alone can be a tunnel or a reverse proxy.
+func localAISettingsRequest(r *http.Request) bool {
+	remote, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || !net.ParseIP(remote).IsLoopback() {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+	}
+	if !loopbackHost(host) {
+		return false
+	}
+	for key := range r.Header {
+		name := strings.ToLower(key)
+		if name == "forwarded" || strings.HasPrefix(name, "x-forwarded-") || name == "x-real-ip" ||
+			name == "cf-connecting-ip" || name == "true-client-ip" {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) aiSettingsHandler(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error)) http.Handler {
+	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if !localAISettingsRequest(r) {
+			http.Error(w, "AI 接続先は本体が動作している端末の localhost から開いてください", http.StatusForbidden)
+			return
+		}
+		if r.URL.RawQuery != "" || r.URL.ForceQuery {
+			http.Error(w, "クエリは指定できません", http.StatusBadRequest)
+			return
+		}
+		if r.Method == http.MethodPost {
+			r.Body = http.MaxBytesReader(w, r.Body, 2048)
+			if !validCSRF(w, r) {
+				return
+			}
+			if len(r.PostForm) != 2 || len(r.PostForm["csrf_token"]) != 1 || len(r.PostForm["profile"]) != 1 {
+				http.Error(w, "確認する接続先を1つ選んでください", http.StatusBadRequest)
+				return
+			}
+		}
+
+		data := aiSettingsPage{CSRF: issueCSRF(w, r), Profiles: profiles()}
+		last, cookieErr := r.Cookie(lastAIProfile)
+		for _, p := range data.Profiles {
+			if !p.Configured {
+				continue
+			}
+			if cookieErr == nil && last.Value == p.ID {
+				data.Last = p.ID
+			}
+			if r.Method == http.MethodPost && r.PostForm.Get("profile") == p.ID {
+				data.Checked = p
+			}
+		}
+		if r.Method == http.MethodPost {
+			if data.Checked.ID == "" {
+				http.Error(w, "設定済みの接続先を選んでください", http.StatusBadRequest)
+				return
+			}
+			models, err := list(r.Context(), data.Checked.ID)
+			if err != nil || len(models) == 0 {
+				data.Failed = true
+			} else {
+				data.ModelCount = len(models)
+				data.Models = models[:min(100, len(models))]
+				data.Last = data.Checked.ID
+				http.SetCookie(w, &http.Cookie{
+					Name: lastAIProfile, Value: data.Last, Path: "/settings/ai",
+					HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
+				})
+			}
+		}
+		s.render(w, r, "ai_settings.html", data)
+	}))
+}

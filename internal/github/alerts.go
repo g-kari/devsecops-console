@@ -294,6 +294,9 @@ type rateLimitInfo struct {
 func (c *ghClient) checkRateLimit(ctx context.Context) (rateLimitInfo, error) {
 	out, err := c.command(ctx, "api", "rate_limit", "--jq", "[.rate.remaining, .rate.reset] | @tsv")
 	if err != nil {
+		if c.cfg.GitHubAuth.Mode == ghcommand.GitHubAppMode {
+			return rateLimitInfo{}, err
+		}
 		return rateLimitInfo{Remaining: 5000}, nil // 取得失敗時は続行
 	}
 	parts := strings.Split(strings.TrimSpace(string(out)), "\t")
@@ -356,16 +359,16 @@ func supplementMetadata(alerts []model.Alert, repoList []repoListItem) {
 }
 
 // isRepoArchived はリポジトリがアーカイブ済みかを返す。取得失敗時は false（続行）。
-func (c *ghClient) isRepoArchived(ctx context.Context, owner, repo string) bool {
+func (c *ghClient) isRepoArchived(ctx context.Context, owner, repo string) (bool, error) {
 	out, err := c.command(ctx, "repo", "view",
 		fmt.Sprintf("%s/%s", owner, repo),
 		"--json", "isArchived",
 		"--jq", ".isArchived",
 	)
-	if err != nil {
-		return false
+	if err != nil && c.cfg.GitHubAuth.Mode == ghcommand.GitHubAppMode {
+		return false, err
 	}
-	return strings.TrimSpace(string(out)) == "true"
+	return err == nil && strings.TrimSpace(string(out)) == "true", nil
 }
 
 // repoMetadata はシングルリポジトリ取得パスで並列取得するメタデータをまとめる構造体
@@ -396,8 +399,32 @@ func (c *ghClient) FetchAlerts(ctx context.Context, target config.Target) ([]mod
 // FetchAlertsResult distinguishes skipped repositories from complete empty
 // responses so skipped or filtered reads cannot imply resolution.
 func (c *ghClient) FetchAlertsResult(ctx context.Context, target config.Target) (FetchResult, error) {
+	if c.cfg.GitHubAuth.Mode == ghcommand.GitHubAppMode {
+		if target.Repo == "" {
+			return FetchResult{}, ghcommand.ErrAppReadOnly
+		}
+		if target.IsExcluded(target.Repo) {
+			return FetchResult{SkippedRepos: []string{target.Owner + "/" + target.Repo}}, nil
+		}
+		runner, err := c.GitHubRunner()
+		if err != nil {
+			return FetchResult{}, err
+		}
+		app, ok := runner.(ghcommand.AppBinder)
+		if !ok {
+			return FetchResult{}, ghcommand.ErrAppReadOnly
+		}
+		bound, err := app.AppRepository(target.Owner, target.Repo)
+		if err != nil {
+			return FetchResult{}, err
+		}
+		c = &ghClient{cfg: c.cfg, runner: bound}
+	}
 	// レート制限チェック（残り200未満はスキップ）
-	info, _ := c.checkRateLimit(ctx)
+	info, err := c.checkRateLimit(ctx)
+	if err != nil {
+		return FetchResult{}, err
+	}
 	slog.Debug("レート制限確認", "remaining", info.Remaining, "resetAt", info.ResetAt.Format("15:04:05"))
 	if info.Remaining < 200 {
 		return FetchResult{}, &RateLimitError{Remaining: info.Remaining, ResetAt: info.ResetAt}
@@ -411,7 +438,11 @@ func (c *ghClient) FetchAlertsResult(ctx context.Context, target config.Target) 
 			slog.Debug("リポジトリ除外スキップ", "owner", target.Owner, "repo", target.Repo)
 			return FetchResult{SkippedRepos: []string{scope}}, nil
 		}
-		if c.isRepoArchived(ctx, target.Owner, target.Repo) {
+		archived, err := c.isRepoArchived(ctx, target.Owner, target.Repo)
+		if err != nil {
+			return FetchResult{}, err
+		}
+		if archived {
 			slog.Debug("アーカイブリポジトリをスキップ", "owner", target.Owner, "repo", target.Repo)
 			return FetchResult{SkippedRepos: []string{scope}}, nil
 		}
@@ -713,7 +744,7 @@ func (c *ghClient) fetchRepoAlerts(ctx context.Context, owner, repo string) ([]m
 	if sev := buildSeverityParam(c.cfg.FetchMinSeverity); sev != "" {
 		endpoint += "&severity=" + sev
 	}
-	slog.Debug("gh api実行（リポジトリ）", "endpoint", endpoint)
+	slog.Debug("GitHub API実行（リポジトリ）", "endpoint", endpoint)
 	out, err := c.command(ctx, "api", endpoint, "--paginate")
 	if err != nil {
 		msg := strings.ToLower(strings.TrimSpace(string(out)))
@@ -731,7 +762,7 @@ func (c *ghClient) fetchRepoAlerts(ctx context.Context, owner, repo string) ([]m
 			strings.Contains(msg, "dependabot alerts are disabled") {
 			return nil, &SkipError{Owner: owner, Repo: repo, Reason: strings.TrimSpace(string(out))}
 		}
-		return nil, fmt.Errorf("gh api 実行失敗: %w", err)
+		return nil, fmt.Errorf("GitHub API 実行失敗: %w", err)
 	}
 	alerts, err := c.parseAlerts(out, owner, repo, nil)
 	if err != nil {

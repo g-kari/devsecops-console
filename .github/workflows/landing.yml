@@ -1,0 +1,22 @@
+name: Public landing smoke
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'landing/**'
+      - '.github/workflows/landing.yml'
+permissions: {}
+jobs:
+  public-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check the deployed product page
+        shell: bash
+        run: |
+          set -eu
+          curl --retry 2 --max-time 20 -fsS -o "$RUNNER_TEMP/landing.html" -w 'Public page HTTP %{response_code}\n' 'https://devsecops-console.0g0.workers.dev/'
+          grep -qF '<title>DevSecOps Console |' "$RUNNER_TEMP/landing.html"
+          grep -qF 'aria-controls="detail"' "$RUNNER_TEMP/landing.html"
+          grep -qF 'https://github.com/g-kari/devsecops-console/releases' "$RUNNER_TEMP/landing.html"
+          sha256sum "$RUNNER_TEMP/landing.html"

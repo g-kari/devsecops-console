@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
 
 func TestStoreLoggingDoesNotWaitOnDBLock(t *testing.T) {
@@ -76,7 +78,7 @@ func TestLargeOverviewUsesLatestObservationIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.db.Query("EXPLAIN QUERY PLAN " + overviewSourcesSQL())
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN " + overviewSourcesSQL("findings"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +99,8 @@ func TestLargeOverviewUsesLatestObservationIndex(t *testing.T) {
 	if !strings.Contains(plan.String(), "observations_latest_finding") {
 		t.Fatalf("latest observation lookup lost its index:\n%s", plan.String())
 	}
-	view, err := s.QuerySecurityOverview(context.Background(), time.Now().UTC())
+	ctx := WithFindingTargets(context.Background(), []config.Target{{Owner: "demo", Excludes: []string{"large"}}})
+	view, err := s.QuerySecurityOverview(ctx, time.Now().UTC())
 	if err != nil || view.Total != 7000 || len(view.Sources) != 1 || view.Sources[0].Source != "new" || view.Sources[0].Count != 7000 {
 		t.Fatalf("latest source aggregate: %v %+v", err, view)
 	}

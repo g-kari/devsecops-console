@@ -269,7 +269,7 @@ func (s *Server) handleTUIStatus(w http.ResponseWriter, r *http.Request) {
 	s.pollingMu.Lock()
 	polling := s.isPolling
 	s.pollingMu.Unlock()
-	alerts := s.store.List()
+	alerts := filterByConfig(s.store.List(), &snapshot.Config)
 	if len(alerts) > 100 {
 		alerts = alerts[:100]
 	}

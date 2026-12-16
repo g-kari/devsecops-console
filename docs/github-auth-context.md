@@ -1,4 +1,38 @@
-# GitHub CLI authentication context
+# GitHub authentication context
+
+## GitHub App で指定リポジトリを監視する
+
+GitHub.com 上の既存の GitHub App を使い、監視先ごとの Dependabot の読み取りと疎通確認を本体から直接行えます。このモードで監視するために GitHub CLI をインストールしたり、対話ログインしたりする必要はありません。
+
+1. インストール済みの App に対象リポジトリの Metadata と Dependabot alerts の読み取りが既に許可されていることを確認します。本体は App 登録や権限の追加を行いません。
+2. 本体を起動するローカル環境に次の3項目を設定します。サービスで起動する場合はそのプロセスの環境に設定します。秘密鍵はサービス実行ユーザーだけが読める場所に保管してください。
+3. 設定ファイルで `github_app` を選び、対象ごとに `owner` と `repo` を記載して本体を再起動します。Web の「疎通テスト」でインストール先の確認と各対象の読み取り結果を個別に確認できます。このテストは設定済みの他の連携先も確認します。
+
+| 起動時の環境変数 | 内容 |
+| --- | --- |
+| `DEVSECOPS_GITHUB_APP_ID` | GitHub App の数値 ID |
+| `DEVSECOPS_GITHUB_APP_INSTALLATION_ID` | 対象アカウントのインストール ID |
+| `DEVSECOPS_GITHUB_APP_PRIVATE_KEY_FILE` | RSA 秘密鍵ファイルの絶対パス。暗号化されていない PEM 形式の PKCS#1 または PKCS#8、2048 ビット以上 |
+
+```yaml
+github_auth:
+  mode: github_app
+targets:
+  - owner: example
+    repo: portal
+  - owner: example
+    repo: worker
+```
+
+1プロセスにつき1インストールに対応します。`host` を指定する場合は `github.com` のみ使用できます。`token_env` と `expected_login` は併用できません。`owner` だけの指定による列挙、PR マージ、リリース更新はこのモードでは利用できません。配布やインストール時のスクリプトで使う CLI は別です。
+
+本体は起動時の鍵で短時間だけ有効な JWT に署名し、対象アカウントと App ID を照合します。初回の読み取り時に、そのリポジトリ1件に限った読み取り用トークンを取得します。トークンの通常の有効期間は1時間です。残り5分以内になると次の読み取り時に更新します。鍵の内容、パス、JWT、トークンは Web の入力・表示や設定ファイルへの保存の対象外です。鍵の差し替え後は本体を再起動してください。
+
+認証やページの取得に失敗した場合、別アカウントへの切り替えや取得済み範囲だけでの解消判定は行いません。権限やインストール先、起動環境、端末の時刻を確認してください。更新情報の補足など任意のメタデータにアクセスできない場合、その情報は空欄のままになります。
+
+GitHub 公式の [App 認証](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)、[JWT の要件](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app)、[インストール用トークンの範囲指定](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app)、[リポジトリごとの読み取り権限](https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository) を参照してください。
+
+## GitHub CLI authentication context
 
 The application can select GitHub authentication independently of the account
 currently active in an interactive console. This covers Dependabot reads, metadata,
@@ -18,7 +52,7 @@ github_auth:
   expected_login: your-existing-login # Optional; user tokens only.
 ```
 
-The application does not issue, extract, refresh, save or register credentials. It
+The CLI modes do not issue, extract, refresh, save or register credentials. It
 does not run `gh auth login`, `gh auth switch` or `gh auth token`. This change does
 not add a token-entry screen or copy an interactive shell's credential into a service.
 The service and interactive app must each already receive the selected environment

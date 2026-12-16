@@ -31,28 +31,28 @@ type client struct {
 }
 
 func connection(provider string, getenv func(string) string, httpClient requester) (client, error) {
-	switch provider {
-	case "hermes":
+	if provider == "hermes" {
 		return client{base: config.HermesProxyDefaultURL, key: "hermes-proxy", http: httpClient}, nil
-	case "compatible":
-		base := strings.TrimSuffix(getenv("DEVSECOPS_AI_BASE_URL"), "/")
-		u, err := url.Parse(base)
-		if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(base, "?#%\\") ||
-			(u.Scheme != "https" && (u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback())) ||
-			(u.Path != "" && path.Clean(u.Path) != u.Path) {
-			return client{}, errors.New("接続先 DEVSECOPS_AI_BASE_URL には HTTPS またはループバック IP の HTTP を指定してください")
-		}
-		key := getenv("DEVSECOPS_AI_API_KEY")
-		if key == "" && !net.ParseIP(u.Hostname()).IsLoopback() {
-			return client{}, errors.New("リモート接続用の DEVSECOPS_AI_API_KEY が必要です")
-		}
-		if strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
-			return client{}, errors.New("接続用キーの形式を確認してください")
-		}
-		return client{base: base, key: key, http: httpClient}, nil
-	default:
-		return client{}, errors.New("接続先の種類を --provider hermes または --provider compatible で指定してください")
 	}
+	profile, ok := compatibleProfile(provider)
+	if !ok {
+		return client{}, errors.New("接続先を --provider hermes、compatible、compatible-2〜compatible-8 から指定してください")
+	}
+	base := strings.TrimSuffix(getenv(profile.BaseVariable), "/")
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(base, "?#%\\") ||
+		(u.Scheme != "https" && (u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback())) ||
+		(u.Path != "" && path.Clean(u.Path) != u.Path) {
+		return client{}, fmt.Errorf("接続先 %s には HTTPS またはループバック IP の HTTP を指定してください", profile.BaseVariable)
+	}
+	key := getenv(profile.KeyVariable)
+	if key == "" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return client{}, fmt.Errorf("リモート接続用の %s が必要です", profile.KeyVariable)
+	}
+	if strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
+		return client{}, errors.New("接続用キーの形式を確認してください")
+	}
+	return client{base: base, key: key, http: httpClient}, nil
 }
 
 func (c client) request(ctx context.Context, method, route string, payload []byte, result any) error {
@@ -100,7 +100,7 @@ func (c client) models(ctx context.Context) ([]string, error) {
 	}
 	var ids []string
 	for _, m := range response.Data {
-		if modelID.MatchString(m.ID) && !c.containsKey(m.ID) {
+		if modelID.MatchString(m.ID) && !sensitive.MatchString(m.ID) && (c.key == "" || !strings.Contains(m.ID, c.key)) {
 			ids = append(ids, m.ID)
 		}
 	}

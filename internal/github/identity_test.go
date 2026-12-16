@@ -47,7 +47,9 @@ func TestAllGitHubReadsUseOneInjectedRunner(t *testing.T) {
 	}
 	c.fetchHomepage(ctx, "org", "repo")
 	c.fetchDefaultBranch(ctx, "org", "repo")
-	c.isRepoArchived(ctx, "org", "repo")
+	if _, err := c.isRepoArchived(ctx, "org", "repo"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.fetchOrgAlerts(ctx, "org", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -111,5 +113,37 @@ func TestWithConfigPreservesAuthSelectionAndRejectsMissingExplicitSource(t *test
 	}
 	if !reflect.DeepEqual(bound.(*ghClient).cfg.GitHubAuth, ghcommand.Settings{Mode: "inherited"}) {
 		t.Fatal("lost auth mode")
+	}
+}
+
+type repositoryFixture struct {
+	recordingIdentityRunner
+	bound *coverageFixtureRunner
+}
+
+func (r *repositoryFixture) AppRepository(owner, repo string) (ghcommand.Runner, error) {
+	if owner != "example" || repo != "portal" {
+		return nil, ghcommand.ErrAppReadOnly
+	}
+	return r.bound, nil
+}
+
+func TestAppMonitoringUsesOnlyExplicitBoundTargets(t *testing.T) {
+	cfg := &config.Config{GitHubAuth: ghcommand.Settings{Mode: ghcommand.GitHubAppMode}}
+	runner := &repositoryFixture{bound: &coverageFixtureRunner{}}
+	c := &ghClient{cfg: cfg, runner: runner}
+	target := config.Target{Owner: "example"}
+	if _, err := c.FetchAlertsResult(t.Context(), target); err == nil {
+		t.Fatal("App monitoring allowed owner-wide fallback")
+	}
+	target.Repo = "portal"
+	got, err := c.FetchAlertsResult(t.Context(), target)
+	if err != nil || len(got.CompleteRepos) != 1 || got.CompleteRepos[0] != "example/portal" {
+		t.Fatalf("empty response was not complete: %+v %v", got, err)
+	}
+	runner.bound.denied = true
+	got, err = c.FetchAlertsResult(t.Context(), target)
+	if err == nil || len(got.CompleteRepos) != 0 || len(runner.calls) != 0 {
+		t.Fatal("access failure implied resolution or used the unbound client")
 	}
 }
