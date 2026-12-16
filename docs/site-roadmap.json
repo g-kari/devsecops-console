@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-16T03:38:58Z",
-  "publishedSnapshotAt": "2026-12-16T03:38:58Z",
-  "lastSubstantiveProgressAt": "2026-12-16T02:46:59Z",
-  "lastSubstantiveProgressLabel": "対応一覧の6表示・複数設定・明暗テーマ・Storybookをmainに統合",
-  "lastCodeMergeAt": "2026-12-16T02:48:04Z",
-  "mainSha": "a7d9e4261c2745696ffa9def7dbea684b2cac564",
+  "checkedAt": "2026-12-16T16:46:21Z",
+  "publishedSnapshotAt": "2026-12-16T16:46:21Z",
+  "lastSubstantiveProgressAt": "2026-12-16T16:42:16Z",
+  "lastSubstantiveProgressLabel": "環境・配備情報の入力を統合。監視対象外と接続設定は個別に進行",
+  "lastCodeMergeAt": "2026-12-16T16:42:16Z",
+  "mainSha": "67947ec769f9bdb59cf97d35018d7ef659abc387",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "PR #213で対応一覧の6表示・複数設定・明暗テーマ・Storybookをmainに統合。最新mainのCheck、Trial、Design systemは成功。正式配布はv0.6.2のまま。担当・期限の実データ連携、同一サービス内の複数通知先、端末の受入確認は別工程。",
+  "currentFocus": "PR #221〜#224 を main に統合。#225 は優先度の根拠と名前付き一時検索を実装。#226 の監視対象外の表示・設定・GitHub App 読み取り・AI 接続先・Windows 起動は統合前。製品紹介ページは公開済み。正式配布、実端末での確認、外部アカウントの接続は別工程。",
   "openPullRequests": [
     {
       "number": 165,
@@ -42,13 +42,29 @@
       "headSha": "e4f59b3b7d4c2dbfae607efadb6123d329def350",
       "state": "open",
       "draft": false
+    },
+    {
+      "number": 225,
+      "title": "試算の根拠と未入力項目への導線を追加し、名前付き検索を切り替えられるようにする",
+      "url": "https://github.com/g-kari/devsecops-console/pull/225",
+      "headSha": "6022a8ba77ef45eb497aae8a421fe7416d31cc54",
+      "state": "open",
+      "draft": false
+    },
+    {
+      "number": 226,
+      "title": "監視対象外の検出を一覧と集計から除き、設定・GitHub App・AI 接続・Windows 起動を整備",
+      "url": "https://github.com/g-kari/devsecops-console/pull/226",
+      "headSha": "f528d23012a592daf8bf8084459f48545e9b001b",
+      "state": "open",
+      "draft": false
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "現行 main a7d9e426 の Check・Trial・Design system が成功。#213 統合コミット自体の Check は取消、同コミットの Trial と Design system は成功。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618790",
-    "checkedAt": "2026-12-16T03:38:58Z"
+    "status": "running",
+    "label": "main 67947ec7 の統合後の確認。Check 確認中、Trial artifacts 確認中、Design system 成功。PR での確認とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49849486803",
+    "checkedAt": "2026-12-16T16:46:21Z"
   },
   "rows": [
     {
@@ -125,16 +141,20 @@
       "id": "K267",
       "title": "GitHub実行主体の明示",
       "phase": "Phase 1",
-      "status": "complete",
+      "status": "partial",
       "owner": "実装完了",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": "2026-11-09T17:24:36Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:41:15Z",
       "activityAt": null,
-      "latestAchievement": "全17 gh起動経路の共通runnerと明示的credential contextをコード統合。実アカウント有効化とは別。",
-      "waitReason": "なし（このコード工程）。",
-      "nextAction": "K271の収集処理でcontextを再利用。Web認可はK275で別実装。",
+      "latestAchievement": "PR #226 で実装し、統合前。既存の GitHub CLI に加え、明示したリポジトリの Dependabot 監視と疎通確認で GitHub App を選択可能にした。",
+      "waitReason": "実際のインストールと権限確認は未実施。",
+      "nextAction": "監視と書き込み操作を分離したまま、設定済み環境で読み取りを確認する。",
       "dependencies": [],
       "evidence": [
+        {
+          "label": "PR #226",
+          "url": "https://github.com/g-kari/devsecops-console/pull/226"
+        },
         {
           "label": "PR #48",
           "url": "https://github.com/g-kari/devsecops-console/pull/48"
@@ -555,16 +575,44 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-16T03:38:58Z",
-      "lastProgressAt": "2026-12-16T02:46:59Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:41:15Z",
       "activityAt": null,
-      "latestAchievement": "PR #213をmainへ統合。最終検出順・作業別・資産別・環境別・CVE別・1件ずつの6表示と検索条件保持を追加。監視対象・除外・RSS配信元・Slack承認者を複数編集でき、明暗テーマと共通CSSのStorybookを追加。",
-      "waitReason": "優先順・担当別表示、担当と期限の実データ連携、詳細4表示、同一サービス内の複数通知先は今後の工程。Windows初回設定・トレイ、スマホ実機、正式版への収録は未確認。",
-      "nextAction": "実データ連携後に担当・期限、優先順、詳細表示を受入確認する。正式版への収録と利用端末への適用は別に確認する。",
+      "latestAchievement": "PR #226 で実装し、統合前。監視範囲を既存の検出・集計に反映。設定項目の検索、端末限定の AI モデル確認、GitHub App 読み取りと Windows 起動手順。#224 で環境・配備情報の入力を統合。",
+      "waitReason": "実サービスの設定、スマートフォン実機、正式版への収録は未確認。",
+      "nextAction": "監視再開後の表示と端末への反映を確認する。",
       "dependencies": [
         "K274"
       ],
       "evidence": [
+        {
+          "label": "公開ページの応答確認",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49849289245"
+        },
+        {
+          "label": "製品紹介と操作例",
+          "url": "https://devsecops-console.0g0.workers.dev/"
+        },
+        {
+          "label": "PR #225",
+          "url": "https://github.com/g-kari/devsecops-console/pull/225"
+        },
+        {
+          "label": "PR #224",
+          "url": "https://github.com/g-kari/devsecops-console/pull/224"
+        },
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
+        {
+          "label": "PR #222",
+          "url": "https://github.com/g-kari/devsecops-console/pull/222"
+        },
+        {
+          "label": "PR #226",
+          "url": "https://github.com/g-kari/devsecops-console/pull/226"
+        },
         {
           "label": "追加依頼・現行の到達点",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md#追加依頼と現行の到達点"
@@ -613,16 +661,20 @@
       "id": "K274",
       "title": "根拠付き優先度UI",
       "phase": "Phase 1",
-      "status": "planned",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-15T23:42:38Z",
-      "lastProgressAt": "2026-12-15T23:42:38Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:33:42Z",
       "activityAt": null,
-      "latestAchievement": "参考試算APIとJSON導線は存在。人向け根拠表示は未完。 本番への影響と緊急確認を先に扱う3段階の着手区分を確定。",
-      "waitReason": "既存の参考試算は運用の確定判断ではない。資産の構成・露出・到達性の証拠や、情報の鮮度・検査範囲が不足する場合は未確認。",
-      "nextAction": "同一段階で期限順、未設定は末尾。試算で worker の作業だけが変わり、元の判断や通知が変わらないことを確認。",
+      "latestAchievement": "PR #225 で実装し、統合前。明示した評価日時で、現在の参照 API の結果・範囲・不足情報と再現用の入力を表示。手入力や別資産の情報から自動で実績を補わない。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "担当と期限に基づく並び替え、仮定を変えたときの差分表示と個別評価の対象一致を確認する。",
       "dependencies": [],
       "evidence": [
+        {
+          "label": "PR #225",
+          "url": "https://github.com/g-kari/devsecops-console/pull/225"
+        },
         {
           "label": "PR #42",
           "url": "https://github.com/g-kari/devsecops-console/pull/42"
@@ -649,16 +701,20 @@
       "phase": "Phase 1",
       "status": "partial",
       "owner": "風見一姫（設定・取得履歴の照合）",
-      "lastCheckedAt": "2026-12-15T09:41:56Z",
-      "lastProgressAt": "2026-12-15T09:04:12Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:22:37Z",
       "activityAt": "2026-12-15T08:48:57Z",
-      "latestAchievement": "PR #204で、設定した対象と保存済みのDependabot取得履歴を照合する内部処理を統合。履歴が読めない場合と記録がない場合を区別します。統合後の同じmainでCheck 6件とTrial 9件が成功。",
-      "waitReason": "API・管理画面には未接続。過去の取得履歴だけでは現行設定のカバー率は確定できません。今回の変更は正式配布版v0.6.1には入っていません。",
-      "nextAction": "管理者向け読み取りAPIで、設定対象・記録なし・取得失敗・確認不可を分けて検証し、その後に管理画面へ接続する。",
+      "latestAchievement": "PR #223 を main に統合。連携の記録から、Dependabot の設定範囲と保存された収集記録を照合する画面を追加。母数を確認できないオーナー全体や記録なしを、正常ゼロ件に変換しない。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "各収集元の設定履歴と対象範囲を確認できるようになった段階で、対象種別を追加して検証する。",
       "dependencies": [
         "K269"
       ],
       "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
         {
           "label": "PR #49",
           "url": "https://github.com/g-kari/devsecops-console/pull/49"
@@ -717,14 +773,22 @@
       "phase": "追加読取",
       "status": "partial",
       "owner": "風見一姫（読取設計・合成検証）",
-      "lastCheckedAt": "2026-12-10T02:11:57.840Z",
-      "lastProgressAt": "2026-12-10T00:57:25Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:42:16Z",
       "activityAt": "2026-12-10T00:57:25Z",
-      "latestAchievement": "実際のSQL定義を使った合成SQLiteで12件成功。読取中の更新で結果が揺れないこと、部分収集をまとめないこと、同じ秒でも観測順を誤らないことを確認。 合成試験を #179 として統合し、マージ後の Check 6件・Trial 9件に成功。",
-      "waitReason": "代理の権限範囲を使った合成試験。実アプリの権限・API・画面は未実装。既存の成功した部分収集は完了の証拠に昇格させない。",
-      "nextAction": "アプリが検証した資産範囲・収集元と時点を受け取る読取APIを設計し、合成環境で認可を確認する。",
+      "latestAchievement": "PR #224 を main に統合。修正候補・出典の表示に続き、検出元と手入力の環境・配備情報を分離。",
+      "waitReason": "修正実行と再検査は別工程。",
+      "nextAction": "対象の一致、手入力の扱い、再検査の条件を検証する。",
       "dependencies": [],
       "evidence": [
+        {
+          "label": "修正候補の表示",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
+        {
+          "label": "PR #224",
+          "url": "https://github.com/g-kari/devsecops-console/pull/224"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -757,18 +821,22 @@
       "id": "K298",
       "title": "Findings保存検索",
       "phase": "追加読取",
-      "status": "planned",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-15T23:42:38Z",
-      "lastProgressAt": "2026-12-15T23:42:38Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:33:42Z",
       "activityAt": null,
-      "latestAchievement": "初版は検索語と4条件をページ内に1組だけ一時保存。 製品の実装完了は未確認。",
-      "waitReason": "利用者別の名前付き永続保存は後続工程。",
-      "nextAction": "既存のフィルターで呼び出し時に再検索し、再読み込みで破棄。結果や試算の仮定を保存しない。",
+      "latestAchievement": "PR #225 で実装し、統合前。同じページで検索条件に名前を付けて切り替え、個別に上書き・削除できる。保存名は送信せず、再読み込みとページ離脱で破棄。登録した環境での再検索にも対応。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "権限管理と優先度・担当の検索条件を接続した段階で、利用者ごとの境界と再検索を検証する。永続化は未実装。",
       "dependencies": [
         "K275（サーバー保存の場合）"
       ],
       "evidence": [
+        {
+          "label": "PR #225",
+          "url": "https://github.com/g-kari/devsecops-console/pull/225"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -787,14 +855,18 @@
       "phase": "追加読取",
       "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-12-15T18:10:47Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:22:37Z",
       "activityAt": null,
-      "latestAchievement": "同一CVEの関連表示に加え、#124でDependabot・Trivyの観測を結び付ける基礎を統合。",
-      "waitReason": "検出ツール同士を比較する専用UIは作らない。観測の差は資産・パッケージ・版・対象範囲が確認できる場合だけ説明する。",
-      "nextAction": "検出元の差や比較不能の理由は詳細の証拠として表示し、対応・解消の状態は別に維持。",
+      "latestAchievement": "PR #223 を main に統合。対応一覧から修正候補と資産別の出典へ進む。対象・時刻・版・収集範囲の違いを表示。別の資産や部分取得を同一の状態とみなさず、検出ツール専用の比較画面は設けていない。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "実運用に近い複数の資産で、件数上限を超えたページと出典間の照合結果を確認する。",
       "dependencies": [],
       "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
         {
           "label": "PR #31",
           "url": "https://github.com/g-kari/devsecops-console/pull/31"
@@ -817,16 +889,20 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "統合済み（次工程は未完）",
-      "lastCheckedAt": "2026-12-08T18:46:18Z",
-      "lastProgressAt": "2026-12-08T18:42:06Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:22:37Z",
       "activityAt": "2026-12-08T18:42:06Z",
-      "latestAchievement": "検出結果のローカル対応状態を変更する前の権限・版・再送チェックを統合。同じ依頼では既存記録を返すだけ。取得元の状態は変えない。 PR側のCheckとTrialは成功。",
-      "waitReason": "DB・API・実認証と未接続。例外承認や監査記録の実保存も未実施。",
-      "nextAction": "版と権限を再確認し、状態・監査・再送防止の記録を一度に保存する処理を検証する。",
+      "latestAchievement": "PR #223 を main に統合。共通の検出を調査案件に関連付け、担当・理由・進捗を履歴として保存する端末操作を追加。検出元の状態、承認、個別検出のローカル判断は変えない。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "役割を検証できる認可機能の統合後、個別の判断・権限と競合時の挙動を確認する。",
       "dependencies": [
         "K275"
       ],
       "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -851,19 +927,23 @@
       "id": "K277",
       "title": "調査案件",
       "phase": "Phase 3",
-      "status": "waiting",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:22:37Z",
       "activityAt": null,
-      "latestAchievement": "計画・受入条件のみ。",
-      "waitReason": "Web認可と共通triageに依存。",
-      "nextAction": "複数Findingを原観測のまま関連付けるモデル・履歴を設計。",
+      "latestAchievement": "PR #223 を main に統合。端末の case コマンドで最大30件を1つの調査案件として登録。原記録を維持し、対象と担当・期限・引き継ぎの履歴を記録する。詳細欄には案件IDと期限、例外の状態のみ表示。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "権限管理との接続、対象解除、再発時の扱いと記録の閲覧範囲を確認する。",
       "dependencies": [
         "K275",
         "K276"
       ],
       "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -876,20 +956,24 @@
       "id": "K278",
       "title": "修正Action・再検査",
       "phase": "Phase 3",
-      "status": "waiting",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:03:12Z",
       "activityAt": null,
-      "latestAchievement": "計画・受入条件のみ。",
-      "waitReason": "Web認可・triage・調査案件に依存。",
-      "nextAction": "fake外部操作で対象単位承認・結果不明照合・再検査証拠を実装。",
+      "latestAchievement": "PR #221 を main に統合。Linear の起票前確認、明示的な起票、既存課題の関連付けと状態照合を端末に追加。課題の完了で検出を解消扱いにはしない。",
+      "waitReason": "実接続・修正後の再検査は未確認。",
+      "nextAction": "実接続の受入と再検査の証拠を分けて確認する。",
       "dependencies": [
         "K275",
         "K276",
         "K277"
       ],
       "evidence": [
+        {
+          "label": "PR #221",
+          "url": "https://github.com/g-kari/devsecops-console/pull/221"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -927,19 +1011,23 @@
       "id": "K280",
       "title": "SLA・期限付き例外",
       "phase": "Phase 3",
-      "status": "waiting",
+      "status": "partial",
       "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:22:37Z",
       "activityAt": null,
-      "latestAchievement": "既存legacy期限計算は存在。共通Findingへの接続は未完。",
-      "waitReason": "根拠付き優先度と共通triageに依存。",
-      "nextAction": "例外期限切れ・再発・重要度上昇と資産別履歴を設計。",
+      "latestAchievement": "PR #223 を main に統合。担当と対応期限に加え、別途承認された例外の期限・撤回を対象ごとに記録できる。自動承認はなく、例外による期限延長や解消はしない。",
+      "waitReason": "正式配布・実環境での受入は別工程。",
+      "nextAction": "再発・重要度変更時の再審査と権限管理を統合し、期限・通知に影響しないことを確認する。",
       "dependencies": [
         "K274",
         "K276"
       ],
       "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -1080,18 +1168,22 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "風見一姫（収集履歴・集計と回帰テスト）",
-      "lastCheckedAt": "2026-12-15T20:43:42Z",
-      "lastProgressAt": "2026-12-15T18:40:03Z",
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:16:21Z",
       "activityAt": "2026-12-10T03:01:12Z",
-      "latestAchievement": "PR #188で、確認済みの設定期間に絞り、Dependabotの収集記録を同設定・別設定・設定情報なしに区別する内部集計を統合。実際の収集が途切れなかったことを証明する変更ではありません。 #184で実際の収集対象を記録。#186で対象期間の外の履歴が期間内の集計を打ち切る問題を修正。#190で、同じリポジトリを大小文字の異なる表記で受け取っても、収集結果に残るアラートを誤って解消にしない。3件ともmainに統合済み。合成SQLiteの回帰試験とmain CIが成功。 #187を統合し、他の検出元や担当者の対応状況の履歴に集計枠を使わないよう修正。既存イベントを変更せず、索引を追加。最新mainと組み合わせた合成試験と最終headのCIが成功。 #189を統合。取得を飛ばした対象や重要度で絞った結果を、条件なしで全件取得できた0件と区別し、残っている検出を誤って解消にしない。合成SQLiteとPRの最終CIで確認。",
-      "waitReason": "実DBへの適用・本番動作、索引の移行時間、過去記録の補修、正式版収録は未確認。",
-      "nextAction": "実際の設定履歴を別に検証し、権限制御された読み取り経路から確認できるようにする。収集の空白・設定不明を埋めない。",
+      "latestAchievement": "PR #222 を main に統合。ログ保存のロックを分離し、概要の待機・集計に期限を設定。7,000 件と観測 14,000 件の合成テストを追加。",
+      "waitReason": "稼働中の環境での遅延原因と体感は未確認。",
+      "nextAction": "配布後に実環境の応答時間を確認し、集計と通信を切り分ける。",
       "dependencies": [
         "K269",
         "K276",
         "K280"
       ],
       "evidence": [
+        {
+          "label": "PR #222",
+          "url": "https://github.com/g-kari/devsecops-console/pull/222"
+        },
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
@@ -1304,14 +1396,18 @@
       "phase": "運用",
       "status": "blocked",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-15T18:10:47Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-16T16:46:21Z",
+      "lastProgressAt": "2026-12-16T16:41:15Z",
       "activityAt": null,
-      "latestAchievement": "初回設定から常駐・管理画面までの受入条件を整理。旧版からの引き継ぎ試験は別工程。",
-      "waitReason": "承認済みの専用Windows Sandboxを確保できていない。一連の操作と実機受入は未確認。",
-      "nextAction": "隔離した専用環境でダブルクリック、取消、設定保存、単一起動、トレイから管理画面、終了・再起動を確認。",
+      "latestAchievement": "PR #226 で実装し、統合前。正式配布版に限り、現在の Windows ユーザーが確認後にサインイン時起動を登録・解除できる。初期状態は未登録。",
+      "waitReason": "専用環境での初回設定・タスクトレイ・サインインの一連の操作は未検証。",
+      "nextAction": "正式配布版で登録・再サインイン・解除後の動作を確認する。旧版の引き継ぎは別試験。",
       "dependencies": [],
       "evidence": [
+        {
+          "label": "PR #226",
+          "url": "https://github.com/g-kari/devsecops-console/pull/226"
+        },
         {
           "label": "追加依頼・現行の到達点",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md#追加依頼と現行の到達点"
@@ -2032,9 +2128,103 @@
           "url": "https://github.com/g-kari/devsecops-console/pull/199"
         }
       ]
+    },
+    {
+      "id": "console-pr-221",
+      "title": "Linear 課題との連携",
+      "start": "2026-12-16T15:41:01Z",
+      "end": "2026-12-16T16:03:12Z",
+      "basis": "PR の作成から統合までの観測期間。連続作業時間ではない。",
+      "evidence": [
+        {
+          "label": "PR #221",
+          "url": "https://github.com/g-kari/devsecops-console/pull/221"
+        }
+      ]
+    },
+    {
+      "id": "console-pr-222",
+      "title": "概要の読み込み待ちを制限し、対応一覧で対象と修正版を読み取りやすくする",
+      "start": "2026-12-16T15:56:41Z",
+      "end": "2026-12-16T16:16:21Z",
+      "basis": "PR の作成から統合までの観測期間。連続作業時間ではない。",
+      "evidence": [
+        {
+          "label": "PR #222",
+          "url": "https://github.com/g-kari/devsecops-console/pull/222"
+        }
+      ]
+    },
+    {
+      "id": "console-pr-223",
+      "title": "対応一覧に修正候補と保存検索を追加し、調査案件・手動翻訳・API 仕様を接続する",
+      "start": "2026-12-16T16:01:27Z",
+      "end": "2026-12-16T16:22:37Z",
+      "basis": "PR の作成から統合までの観測期間。連続作業時間ではない。",
+      "evidence": [
+        {
+          "label": "PR #223",
+          "url": "https://github.com/g-kari/devsecops-console/pull/223"
+        }
+      ]
+    },
+    {
+      "id": "console-pr-224",
+      "title": "環境・配備版・公開範囲が空の箇所から入力し、元の案件に戻れるようにする",
+      "start": "2026-12-16T16:07:24Z",
+      "end": "2026-12-16T16:42:16Z",
+      "basis": "PR の作成から統合までの観測期間。連続作業時間ではない。",
+      "evidence": [
+        {
+          "label": "PR #224",
+          "url": "https://github.com/g-kari/devsecops-console/pull/224"
+        }
+      ]
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-16T16:42:16Z",
+      "type": "環境・配備版・公開範囲が空の箇所から入力し、元の案件に戻れるようにする",
+      "text": "PR #224 を main に統合。空欄から複数の環境、配備版、公開範囲を入力。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/224"
+    },
+    {
+      "at": "2026-12-16T16:41:15Z",
+      "type": "監視対象外の集計と接続設定",
+      "text": "PR #226 で実装し、統合前。監視対象外の集計、設定の検索、接続先と Windows 起動を整備。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/226"
+    },
+    {
+      "at": "2026-12-16T16:37:34Z",
+      "type": "製品紹介ページを公開",
+      "text": "専用の公開ページで操作例と配布先を案内。外部から HTTP 200 と本文を確認。管理画面は公開対象外。",
+      "url": "https://devsecops-console.0g0.workers.dev/"
+    },
+    {
+      "at": "2026-12-16T16:33:42Z",
+      "type": "試算の根拠と未入力項目への導線を追加し、名前付き検索を切り替えられるようにする",
+      "text": "PR #225 で実装し、統合前。根拠表示と複数の一時保存検索を追加。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/225"
+    },
+    {
+      "at": "2026-12-16T16:22:37Z",
+      "type": "対応一覧に修正候補と保存検索を追加し、調査案件・手動翻訳・API 仕様を接続する",
+      "text": "PR #223 を main に統合。調査案件と期限、修正候補、AI 翻訳と要約、参照 API 仕様を追加。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/223"
+    },
+    {
+      "at": "2026-12-16T16:16:21Z",
+      "type": "概要の読み込み待ちを制限し、対応一覧で対象と修正版を読み取りやすくする",
+      "text": "PR #222 を main に統合。概要の待機対策と一覧の読みやすさを改善。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/222"
+    },
+    {
+      "at": "2026-12-16T16:03:12Z",
+      "type": "Linear 課題との連携",
+      "text": "PR #221 を main に統合。Linear 連携の端末操作を追加。実接続は別工程。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/221"
+    },
     {
       "at": "2026-12-16T02:46:59Z",
       "type": "管理画面とStorybookを統合",
@@ -2588,52 +2778,10 @@
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43607878245/attempts/1"
     },
     {
-      "at": "2026-11-14T15:01:11Z",
-      "type": "TCP観測統合",
-      "text": "PR #99でscripts/browser_console_qa.mjsだけに上限付きTCP観測を追加。最大16監査キー・各4関連event、保存階層込み16KiB、checks.jsonの256KiBで追加情報だけを縮退・省略。新subtreeはraw URL/host/IPや任意文字列を追加しないが既存fieldsは保持。既存guard・UDP・allowlist・flags・timeout/retryは不変。旧失敗の接続先・通信成立・漏洩・根因は未確定。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/99"
-    },
-    {
-      "at": "2026-11-14T14:52:22Z",
-      "type": "検証",
-      "text": "PR #99のTrialは4 native/build成功。PRの6 readyは意図的にskipされ、統合後mainの6 readyと成果物確認とは分ける。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43605874834/attempts/1"
-    },
-    {
-      "at": "2026-11-14T14:43:46Z",
-      "type": "検証",
-      "text": "PR #99のCheck全6jobが成功。32ケース/10フロー/29 PNGの実browser artifactの機械検証で新TCP診断schemaを確認し、未完監査キー0・記録0・省略0、旧監査違反0。目視レビュー未了。実record枝は再発がなく合成試験の範囲。追加14群・873固定base比較・UDP独立試験と独立レビューを確認した観測工程であり、根因修復とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43605874854/attempts/1"
-    },
-    {
-      "at": "2026-11-14T13:41:46Z",
-      "type": "検証",
-      "text": "PR #98統合後main 2158d52aのTrialはattempt 1で全10job（4 native/build＋6 ready）成功。6 readyのCI実ログ・checksum・manifestとGitHub metadata/digestを照合。新たな6 ZIP全件の独立取得・展開はしていない。Intel store成功は旧timeout根因の解消ではない。正式v0.5.0不変。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43599717350/attempts/1"
-    },
-    {
-      "at": "2026-11-14T13:31:16Z",
-      "type": "検証",
-      "text": "PR #98統合後main 2158d52aのCheck全6jobはattempt 1成功。旧Browser.getVersion起動失敗と未知TCPの根因解明とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43599717258/attempts/1"
-    },
-    {
-      "at": "2026-11-14T13:25:46Z",
-      "type": "資料統合",
-      "text": "PR #98で12:49:23観測snapshot/12:40:52成果時刻の公開JSONをmain 2158d52aへ統合。正本・raw・候補全文一致、既存公開Siteの33工程・K305/K309詳細・PR #97実測ガント・検索/filter/reset・手動更新を確認済み。観測・成果・配信commitを分け、Site再配備と新モバイルQAはしていない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/98"
-    },
-    {
-      "at": "2026-11-14T12:40:52Z",
-      "type": "検証",
-      "text": "main b7cd341cのTrialはattempt 1で全10job（4 native/build＋6 ready）成功。6 ZIPのGitHub digest・内部SHA256SUMS・manifestのsource commit/tree/run/attemptとarchive hashを照合し、同一SHA・attempt 1・未失効を確認。Linux/Windows arm64はcross-compileのみ。正式release v0.5.0は不変で、release/tag/本番配備は行っていない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43594867227/attempts/1"
-    },
-    {
-      "at": "2026-12-16T03:38:58Z",
+      "at": "2026-12-16T16:46:21Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/4e374ebc00e63a39dcbdb7aee15295e1dd5e6c7e/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/67947ec769f9bdb59cf97d35018d7ef659abc387/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
