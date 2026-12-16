@@ -71,6 +71,12 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 			t.Error("bookmark should show retained history without active prompts")
 		}
 	}
+	historyPage := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide+"?offset=1&limit=1&list=limit%3D5", http.StatusOK)
+	_, prev, ok := strings.Cut(historyPage, `rel="prev" href="`)
+	link, _, _ := strings.Cut(prev, `"`)
+	if !ok || !strings.Contains(link, "list=limit%3D5") {
+		t.Error("related page lost the original list filters")
+	}
 	change("include")
 	if strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide, http.StatusOK), "監視対象外の保存履歴") {
 		t.Error("restored repository still shown as historical")

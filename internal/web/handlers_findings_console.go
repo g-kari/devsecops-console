@@ -349,6 +349,8 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		data.setNeighbors()
+	}
+	if list != "" {
 		values.Set("list", list)
 		attachFindingList(data.Rows, list)
 	}
