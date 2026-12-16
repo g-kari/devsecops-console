@@ -1605,6 +1605,20 @@ async function main() {
       const state=item.querySelector('.finding-status').getBoundingClientRect();
       return task.bottom<=state.top||state.bottom<=task.top||task.right<=state.left||state.right<=task.left;
     })`), 'finding action and status overlap');
+    // Open the real editor by keyboard. No write or external request here.
+    const editURL=new URL(await follow(session, '.fc-queue .finding-env .deployment-edit'));
+    assert(editURL.pathname.startsWith('/settings/finding-context/'));
+    assert.equal(editURL.searchParams.get('panel'), 'queue');
+    assert(await ev(session, `(()=>{
+      const fields=['environment','version','exposure'].map(id=>document.getElementById(id));
+      return fields.every(input=>input?.labels?.length&&input.getBoundingClientRect().width>0)&&
+        fields[0].required&&!fields[1].required&&!fields[2].required&&
+        document.documentElement.scrollWidth<=window.innerWidth+1;
+    })()`), 'deployment editor lacks labeled fields or overflows the viewport');
+    const editBack=new URL(await follow(session, '.deployment-editor .finding-topline a'));
+    assert.equal(editBack.hash, '#'+row);
+    assert.equal(editBack.searchParams.get('view'), 'asset');
+    assert.equal(editBack.searchParams.get('limit'), '5');
     await follow(session, '.fc-queue .finding-item-main h3 a');
     await expectPanes('fc-queue', 'fc-decision');
     assert.equal(await ev(session, "document.querySelector('.fc-queue h3 a[aria-current]')?.id"), row);

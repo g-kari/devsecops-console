@@ -27,6 +27,7 @@
       {{with .Detail.Finding.FixedVersion}}<div><dt>修正版</dt><dd>{{.}}</dd></div>{{end}}
       <div><dt>配備情報</dt><dd>{{if .Context.Entries}}手入力 {{len .Context.Entries}}件 · <a href="#versions">内容を確認</a>{{else}}<a href="{{.Context.EditURL}}">{{if .Detail.Asset.Environment}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>{{end}}</dd></div>
     </dl>
+    <a class="fc-link" href="/findings/{{.Detail.Finding.ID}}/priority-preview">優先度を試算</a>
     <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
     <a class="fc-link" id="open-linear" href="#linear">Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</a>
