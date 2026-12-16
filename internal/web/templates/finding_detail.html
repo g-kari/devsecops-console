@@ -4,6 +4,14 @@
 <header class="finding-page-heading"><div><h1>{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else if .Detail.Finding.VulnerabilityID}}{{.Detail.Finding.VulnerabilityID}}{{else}}Finding 詳細{{end}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
 <nav class="finding-jumps" aria-label="詳細の目次"><a href="#finding-object-heading">検出記録</a><a href="#finding-asset-heading">資産</a><a href="#related">同じ CVE</a><a href="#observations-heading">証拠</a><a href="#events-heading">履歴</a></nav>
 <section class="card" aria-labelledby="finding-action-heading">
+  {{if .HistoryOnly}}
+  <h2 id="finding-action-heading">監視対象外の保存履歴</h2>
+  <p>このリポジトリは現在の対応一覧と件数に含まれません。検出元の状態は最終取得時のものです。</p>
+  <a href="/settings#monitor-targets">監視対象を確認する</a>
+  {{range .Context.Entries}}
+    <p>手入力　{{.Environment}} ／ 配備版 {{if .DeployedVersion}}{{.DeployedVersion}}{{else}}未確認{{end}} ／ 公開範囲 {{if eq .Exposure "public"}}インターネット公開{{else if eq .Exposure "internal"}}内部のみ{{else if eq .Exposure "private"}}非公開{{else}}未確認{{end}}</p>
+  {{end}}
+  {{else}}
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
   <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
   <p class="finding-target">対象資産 <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a>{{with .Detail.Asset.Environment}} ／ 検出元の環境 {{.}}{{end}}</p>
@@ -25,12 +33,15 @@
     <div><dt>AI翻訳・要約</dt><dd>未提供。公開資料の翻訳は端末の <code>ai generate</code> で手動実行できます。</dd></div>
   </dl>
   </details>
+  {{end}}
   {{if .Detail.Observations}}<a href="#observations-heading">検出元の証拠を見る</a>{{end}}
 </section>
 {{template "nativeInvestigations" .}}
 <details class="card finding-context">
   <summary>Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</summary>
-  {{template "nativeLinear" .}}
+  {{if .HistoryOnly}}
+    {{range .Linear}}{{if and .Issue.Identifier .Issue.Link}}<p><a href="/findings/{{$.Detail.Finding.ID}}/linear/{{.Issue.Team.ID}}">{{.Issue.Identifier}}</a>　{{.Issue.State.Name}}</p>{{else}}<p>起票結果が未確認です。</p>{{end}}{{else}}<p>関連付けた Issue はありません。</p>{{end}}
+  {{else}}{{template "nativeLinear" .}}{{end}}
 </details>
 <div class="finding-detail-grid">
 {{template "nativeRecord" .}}

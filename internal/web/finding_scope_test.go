@@ -65,7 +65,22 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		t.Errorf("excluded related findings: %+v", related)
 	}
 	findingsAPIRequest(t, srv, http.MethodGet, "/api/v1/findings/"+hide, http.StatusOK)
+	for _, suffix := range []string{"", "?list=limit%3D5"} {
+		history := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide+suffix, http.StatusOK)
+		if !strings.Contains(history, "監視対象外の保存履歴") || strings.Contains(history, "この資産で次に確認すること") || strings.Contains(history, "linear preview") {
+			t.Error("bookmark should show retained history without active prompts")
+		}
+	}
+	historyPage := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide+"?offset=1&limit=1&list=limit%3D5", http.StatusOK)
+	_, prev, ok := strings.Cut(historyPage, `rel="prev" href="`)
+	link, _, _ := strings.Cut(prev, `"`)
+	if !ok || !strings.Contains(link, "list=limit%3D5") {
+		t.Error("related page lost the original list filters")
+	}
 	change("include")
+	if strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide, http.StatusOK), "監視対象外の保存履歴") {
+		t.Error("restored repository still shown as historical")
+	}
 	if got := page(); got.Total != 2 || len(got.Items) != 2 {
 		t.Fatalf("after restoring monitoring: %+v", got)
 	}

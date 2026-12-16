@@ -62,6 +62,7 @@ type nativeFindingsPage struct {
 type nativeFindingDetailPage struct {
 	Investigations []store.InvestigationSummary
 	Context        deploymentView
+	HistoryOnly    bool
 
 	Linear      []store.LinearLink
 	Queue       *nativeFindingsPage
@@ -323,6 +324,7 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		s.nativeFindingReadError(w, r, "finding_context", err)
 		return
 	}
+	data.HistoryOnly = detail.OutsideMonitoring(r.Context())
 	data.Context = newDeploymentView(id, detail.Asset.Environment, contexts[id], list, "decision")
 	data.Step = data.Step.withDeployment(data.Context)
 	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
@@ -340,13 +342,15 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.RelatedURL = "/api/v1/findings/" + id + "/related?" + values.Encode()
-	if list != "" {
+	if list != "" && !data.HistoryOnly {
 		data.Queue, err = s.findingQueue(r, state, id)
 		if err != nil {
 			s.nativeFindingReadError(w, r, "query_findings", err)
 			return
 		}
 		data.setNeighbors()
+	}
+	if list != "" {
 		values.Set("list", list)
 		attachFindingList(data.Rows, list)
 	}
