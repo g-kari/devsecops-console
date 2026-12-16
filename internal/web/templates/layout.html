@@ -1264,7 +1264,7 @@
       var span = document.createElement('span');
       span.className = 'toast-msg';
       t.setAttribute('role', opts.err ? 'alert' : 'status');
-      span.textContent = msg;
+      span.textContent = typeof msg === 'string' && msg.trim() ? msg : 'ログに新しい記録があります。';
       t.appendChild(span);
       if (opts.err && opts.reload) {
         var logs = document.createElement('a');
@@ -1299,6 +1299,7 @@
       ready = false;
       var source = new EventSource('/api/logs-stream');
       es = source;
+      source.onopen = source.onerror = function() { if (es === source) ready = false; };
       source.addEventListener('ready', function() { if (es === source) ready = true; });
       source.onmessage = function(e) {
         if (es !== source || !ready) return;
