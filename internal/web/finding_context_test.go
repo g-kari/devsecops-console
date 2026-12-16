@@ -78,6 +78,17 @@ func TestDeploymentEditorFromQueueAndDecision(t *testing.T) {
 	if got := post(path+"?list="+url.QueryEscape(list)+"&panel=versions", fields, http.StatusSeeOther); got != detail+"#versions" {
 		t.Fatalf("lost detail panel: %q", got)
 	}
+	actions := "/findings/actions?" + list
+	actionEditor := path + "?list=" + url.QueryEscape(list) + "&panel=actions"
+	body = nativeConsoleRequest(t, srv, http.MethodGet, actions, http.StatusOK)
+	for _, want := range []string{html.EscapeString(actionEditor), "手入力　本番", "1.2&lt;test&gt;", `id="action-` + id + `"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing action editor context %q", want)
+		}
+	}
+	if form := findingsAPIRequest(t, srv, http.MethodGet, actionEditor, 200); !strings.Contains(form.Body.String(), html.EscapeString(actions+"#action-"+id)) {
+		t.Fatal("lost action page on return")
+	}
 	post(editor, fields, http.StatusConflict)
 	fields.Set("environment", "検証")
 	fields.Set("revision", "0")

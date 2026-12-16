@@ -14,19 +14,18 @@
       <p class="msg msg-error" role="alert">一覧を取得できませんでした。接続先の起動状態、URL、認証設定とモデル一覧へのアクセス権を確認してください。</p>
     {{else}}
       <p role="status">モデルを {{.ModelCount}} 件取得しました。生成可否は未確認です。</p>
-      <details class="finding-context" open>
-        <summary>モデル ID{{if gt .ModelCount 100}}（先頭100件）{{end}}</summary>
-        <ul class="settings-list">
-          {{range .Models}}<li><code>{{.}}</code></li>{{end}}
-        </ul>
-      </details>
-      <details class="finding-context">
-        <summary>端末で一覧を取得する・和訳と要約に使う</summary>
-        <p>同じ設定の端末で実行してください。生成するときは MODEL_ID を置き換え、公開情報だけの JSON を用意します。</p>
-        <code>./dependabot-alert-notice ai models --provider {{.Checked.ID}}</code>
-        <code>./dependabot-alert-notice ai generate --provider {{.Checked.ID}} --model MODEL_ID --public &lt; public.json</code>
-        <p>資料の形式と Windows での手順は docs/ai-summary.md を参照してください。</p>
-      </details>
+      <h3>モデルを選んで実行手順を見る{{if gt .ModelCount 100}}（先頭100件）{{end}}</h3>
+      <p>開くだけでは生成しません。公開を確認した資料だけを <code>public.json</code> に用意し、同じ接続設定の端末で実行してください。実行時は外部送信や料金が発生する場合があります。</p>
+      {{range .Models}}
+        <details class="finding-context model-choice">
+          <summary>{{.}}</summary>
+          <p>macOS・Linux</p>
+          <code>./dependabot-alert-notice ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json</code>
+          <p>Windows PowerShell</p>
+          <code>cmd.exe /d /c ".\dependabot-alert-notice.exe ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json"</code>
+        </details>
+      {{end}}
+      <p>一覧を端末で確認する場合は本体のコマンドに続けて <code>ai models --provider {{.Checked.ID}}</code> を指定します。資料の形式は docs/ai-summary.md を参照してください。</p>
     {{end}}
   </section>
   {{end}}

@@ -17,6 +17,12 @@ var ErrEvaluatorChanged = errors.New("AI評価先が変更されました")
 
 const promptVersion = "dependabot-ja-v3-aws"
 
+// MatchesSavedInput checks whether a previously generated evaluation used the
+// current alert input. This display check never makes a result reusable.
+func MatchesSavedInput(alert model.Alert, p *model.EvaluationProvenance) bool {
+	return p != nil && p.PromptVersion == promptVersion && !p.EvaluatedAt.IsZero() && p.InputHash == digest(buildPrompt(alert))
+}
+
 // IdentitySource supplies application-owned identity, not model output.
 // Evaluators without this interface remain usable but their results are not cached.
 type IdentitySource interface {

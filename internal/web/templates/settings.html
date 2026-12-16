@@ -36,6 +36,7 @@
       <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度" class="interactive-scale">通知の間隔・条件</a>
       <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する" class="interactive-scale">Slack・承認者</a>
       <a href="#discord-settings" data-terms="通知先 Webhook URL" class="interactive-scale">Discord</a>
+      <a href="#linear-setup" data-terms="課題 Issue 起票 チーム 連携 接続確認 状態照合" class="interactive-scale">Linear</a>
     </div>
     <div>
       <strong>AIと実行環境</strong>
@@ -67,6 +68,16 @@
   <p class="field-hint">この接続では設定値を表示しません。自動評価の設定は <a href="#ai-evaluation">AI評価</a> から変更できます。</p>
 </section>
 {{end}}
+<section class="card" id="linear-setup" tabindex="-1">
+  <h2>Linear の課題</h2>
+  <p>1件の検出とチームごとの Issue を関連付けます。Linear で完了しても検出の状態は変わりません。</p>
+  <ol class="review-checks">
+    <li>コマンドを実行する端末で <code>LINEAR_API_KEY</code> と <code>LINEAR_TEAM_ID</code>（チーム UUID）を環境変数に設定します。キーは画面や設定ファイルに入力しません。</li>
+    <li>本体のコマンド名に続けて <code>linear check</code> を実行し、表示されたチームを確認します。利用者とチームの読み取りだけを行います。</li>
+    <li><a href="/findings?source_status=active">検出中の案件を選択</a>し、「Linear の課題」を開きます。既存の課題は <code>link</code>、新規起票は <code>preview</code> で内容を確認してから <code>create</code> を使います。</li>
+    <li>状態を更新するには <code>sync</code> で照合します。起票結果が不明な場合も、再送の前に照合してください。</li>
+  </ol>
+</section>
 <section class="card" id="github-app" tabindex="-1">
   <h2>GitHub App</h2>
   <p>監視の認証方法　<strong>{{if eq .Config.GitHubAuth.Mode "github_app"}}GitHub App（選択中）{{else}}GitHub CLI{{end}}</strong></p>
@@ -81,7 +92,8 @@
       </ul>
     </li>
     <li><a href="#monitor-targets">監視対象</a>の所有者とリポジトリ名をそれぞれ指定します。複数登録できます。</li>
-    <li>所有者だけを指定した対象は、すべてリポジトリ単位に変更します。<code>config.yaml</code> の <code>github_auth</code> から <code>token_env</code> と <code>expected_login</code> を削除し、 <code>mode: github_app</code> と <code>host: github.com</code> を設定し、本体を再起動してください。</li>
+    <li>対話設定を使う場合は本体を停止し、<code>--setup-github-app</code> を付けて実行します。保存を確認すると App に切り替わり、承認・却下が無効になります。再起動してください。</li>
+    <li>手動で設定する場合は所有者だけを指定した対象をすべてリポジトリ単位に変更します。<code>config.yaml</code> の <code>github_auth</code> から <code>token_env</code> と <code>expected_login</code> を削除し、 <code>mode: github_app</code> と <code>host: github.com</code> を設定し、本体を再起動してください。</li>
   </ol>
   <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テストを開く</a>
 </section>
@@ -464,6 +476,7 @@
 
 <div class="card" id="ai-evaluation" tabindex="-1">
   <h2>AI評価</h2>
+  <p>保存済みの評価は対応一覧から「AI の一次整理」で確認できます。公開資料の手動翻訳には <a href="{{if .LocalAI}}/settings/ai{{else}}#ai-setup{{end}}">AI 接続先</a> を使います。</p>
   <div class="table-wrap">
     <table>
       <tbody>

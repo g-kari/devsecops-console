@@ -20,13 +20,29 @@ const (
 )
 
 type linearFake struct {
-	created int
-	lost    bool
-	saved   linear.Issue
+	destinations int
+	created      int
+	lost         bool
+	saved        linear.Issue
 }
 
 func (a *linearFake) Destination(_ context.Context, team string) (string, linear.Team, error) {
+	a.destinations++
 	return linearActorID, linear.Team{ID: team, Key: "DEV"}, nil
+}
+
+func TestLinearCheckNeedsNoDBOrFindingAndNeverCreates(t *testing.T) {
+	api := new(linearFake)
+	o := linearOptions{action: "check", team: linearTeamID}
+	got, err := runLinear(t.Context(), nil, api, o)
+	if err != nil || !strings.Contains(got, linearTeamID) || !strings.Contains(got, "DEV") ||
+		!strings.Contains(got, "起票権限は未確認") || strings.Contains(got, linearActorID) {
+		t.Fatalf("check: %q %v", got, err)
+	}
+	o.finding = otherTeamID
+	if _, err := runLinear(t.Context(), nil, api, o); err == nil || api.destinations != 1 || api.created != 0 {
+		t.Fatal("check accepted a finding or contacted more than the selected team")
+	}
 }
 
 func (a *linearFake) Create(_ context.Context, team, id, title, description string) (linear.Issue, error) {

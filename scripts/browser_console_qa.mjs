@@ -833,6 +833,17 @@ function skipFocusState(doc=document,win=window) {
     scroll_x:win.scrollX,scroll_y:win.scrollY,client_height:doc.documentElement.clientHeight,
     visual_viewport:v?{offset_top:v.offsetTop,page_top:v.pageTop,height:v.height,scale:v.scale}:null};
 }
+// CDP reports fonts for direct text runs. A heading can put the package,
+// versions and identifier in separate descendants with no direct text.
+async function headingFonts(client, session, nodeId) {
+  const {nodeIds}=await client.call('DOM.querySelectorAll', {nodeId, selector:'*'}, session);
+  const fonts=[];
+  for(const id of [nodeId, ...nodeIds]) {
+    const result=await client.call('CSS.getPlatformFontsForNode', {nodeId:id}, session);
+    fonts.push(...result.fonts);
+  }
+  return fonts;
+}
 // Real-page checks for sibling content that may overlap without main overflow.
 function responsiveLayoutIssues(doc=document) {
   const issues=[];
@@ -1106,6 +1117,17 @@ async function selfTest() {
   const layoutDoc=(a,b)=>({querySelectorAll:selector=>selector==='.finding-source-mix li'?[{querySelector:s=>s==='span'?a:b}]:[]});
   assert.deepEqual(responsiveLayoutIssues(layoutDoc(rect(0,0,100,20),rect(50,0,150,20))),['source-label-meter-overlap']);
   assert.deepEqual(responsiveLayoutIssues(layoutDoc(rect(0,0,100,20),rect(0,30,100,40))),[]);
+
+  const headingClient={async call(method,{nodeId,selector}) {
+    if(method==='DOM.querySelectorAll') {
+      assert.equal(nodeId,1);
+      assert.equal(selector,'*');
+      return {nodeIds:[2,3,4]};
+    }
+    assert.equal(method,'CSS.getPlatformFontsForNode');
+    return {fonts:nodeId===4?[{familyName:'Noto Sans CJK JP'}]:[]};
+  }};
+  assert.deepEqual(await headingFonts(headingClient,'test',1),[{familyName:'Noto Sans CJK JP'}]);
 
   const captureCases=Array.from({length:14},(_,i)=>({name:`original-${i}`,screenshot:true}));
   captureCases.push({name:'legacy-reports',screenshot:false},{name:'empty-findings',screenshot:false});
@@ -1456,11 +1478,8 @@ async function main() {
       nodeId:doc.root.nodeId, selector:'h1'
     }, session);
     if(!found.nodeId)return[];
-    const value=await client.call('CSS.getPlatformFontsForNode', {
-      nodeId:found.nodeId
-    }, session);
+    const fonts=await headingFonts(client, session, found.nodeId);
     const text=await ev(session, "document.querySelector('h1')?.textContent??''");
-    const fonts=value.fonts??[];
     checks.fonts.push( {
       case:caseInfo.name, heading:text.slice(0, 128), fonts
     });

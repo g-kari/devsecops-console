@@ -1,7 +1,7 @@
 {{define "content"}}
 {{if .Queue}}{{template "nativeColumns" .}}{{else}}
 <div class="finding-topline"><a href="{{.BackURL}}">対応一覧へ戻る</a><a href="/api/v1/findings/{{.Detail.Finding.ID}}" class="btn btn-ghost btn-sm interactive-scale">JSON を開く</a></div>
-<header class="finding-page-heading"><div><h1>{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else if .Detail.Finding.VulnerabilityID}}{{.Detail.Finding.VulnerabilityID}}{{else}}Finding 詳細{{end}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
+<header class="finding-page-heading"><div><h1>{{template "findingSubject" .Detail.Finding}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
 <nav class="finding-jumps" aria-label="詳細の目次"><a href="#finding-object-heading">検出記録</a><a href="#finding-asset-heading">資産</a><a href="#related">同じ CVE</a><a href="#observations-heading">証拠</a><a href="#events-heading">履歴</a></nav>
 <section class="card" aria-labelledby="finding-action-heading">
   {{if .HistoryOnly}}
@@ -14,6 +14,12 @@
   {{else}}
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
   <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
+  {{if .Review}}
+  <details class="finding-context">
+    <summary>AI の一次整理と担当者の確認事項</summary>
+    {{template "savedReview" .}}
+  </details>
+  {{end}}
   <p class="finding-target">対象資産 <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a>{{with .Detail.Asset.Environment}} ／ 検出元の環境 {{.}}{{end}}</p>
   <div id="deployment">{{template "deploymentFacts" .Context}}</div>
   {{if and (eq .Detail.Finding.Category "vulnerability") .Detail.Finding.PackageName}}
@@ -30,7 +36,7 @@
     <div><dt>検出元による深刻度</dt><dd>{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}未確認{{end}}（実環境への影響とは別）</dd></div>
     <div><dt>実際の配備・公開範囲</dt><dd>{{if .Context.Entries}}<a href="#deployment">手入力の記録を確認</a>{{else}}未確認。<a href="{{.Context.EditURL}}">配備版・公開範囲を入力</a>{{end}}</dd></div>
     <div><dt>到達性・監査結果</dt><dd>未確認。この画面では対象資産の検査結果を照合していません。</dd></div>
-    <div><dt>AI翻訳・要約</dt><dd>未提供。公開資料の翻訳は端末の <code>ai generate</code> で手動実行できます。</dd></div>
+    <div><dt>AI翻訳・要約</dt><dd>未提供。公開資料の翻訳は端末の <code>ai generate</code> で手動実行できます。<a href="{{.AISettingsURL}}">AI 接続先を確認</a></dd></div>
   </dl>
   </details>
   {{end}}
@@ -59,7 +65,9 @@
 {{template "nativeRelated" .}}
 {{template "nativeObservations" .}}
 {{template "nativeEvents" .}}
+{{if not .HistoryOnly}}
 <details class="card finding-preview"><summary>優先度の試算</summary><p>評価時点を入力して、根拠と不足情報を確認します。現在のスナップショットをその時点で評価する参考情報で、過去の復元や対応期限ではありません。終了判断・リスク受容・通知抑制には使わないでください。</p><form method="get" action="/api/v1/findings/{{.Detail.Finding.ID}}/priority-preview"><div class="field"><label for="preview-as-of">as_of (タイムゾーン付き RFC3339)</label><input id="preview-as-of" name="as_of" type="text" required maxlength="35" placeholder="2026-11-09T12:00:00Z" aria-describedby="preview-as-of-hint"><p class="field-hint" id="preview-as-of-hint">例: YYYY-MM-DDTHH:MM:SSZ。自動入力・自動評価は行いません。</p></div><button class="btn btn-primary" type="submit" formaction="/findings/{{.Detail.Finding.ID}}/priority-preview">試算を表示</button><button class="btn btn-ghost" type="submit">プレビュー JSON を開く</button></form></details>
+{{end}}
 {{end}}
 {{end}}
 
@@ -82,6 +90,7 @@
 {{define "nativeRecord"}}
   <section class="card" aria-labelledby="finding-object-heading"><h2 id="finding-object-heading">検出記録</h2><dl class="finding-facts">
     <div><dt>Finding ID</dt><dd>{{.Detail.Finding.ID}}</dd></div>
+    {{with .Detail.Finding.Title}}<div><dt>検出元のタイトル</dt><dd>{{.}}</dd></div>{{end}}
     <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}}</dd></div>
     <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .Detail.Finding.SourceFindingID}}</dd></div>
     <div><dt>検出元の状態</dt><dd><span class="badge badge-info">{{if .Detail.Finding.SourceStatus}}{{.Detail.Finding.SourceStatus}}{{else}}unknown{{end}}</span></dd></div>

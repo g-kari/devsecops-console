@@ -75,6 +75,7 @@ func runApplication() string {
 	cleanupPreviousBinary()
 	configPath := flag.String("config", "config.yaml", "設定ファイルパス")
 	interactiveSetup := flag.Bool("setup", false, "ブラウザなしの対話型設定を実行して終了")
+	appSetup := flag.Bool("setup-github-app", false, "GitHub App で読み取り専用の監視を対話設定して終了")
 	terminalUI := flag.Bool("tui", false, "稼働中アプリに接続し、状態・設定をターミナルで操作")
 	terminalURL := flag.String("tui-url", "", "TUIのローカル接続先URL（省略時は--configのWeb設定）")
 	once := flag.Bool("once", false, "1回だけ実行して終了")
@@ -89,12 +90,16 @@ func runApplication() string {
 	updateInterval := flag.Duration("update-interval", 6*time.Hour, "常駐中のRelease更新確認間隔")
 	flag.Parse()
 
-	if *interactiveSetup {
+	if *interactiveSetup || *appSetup {
 		if *terminalUI || *once || *showVersion || *showWebURL || *checkUpdate || *applyUpdate {
 			slog.Error("--setupは--tui、--once、--version、--web-url、--check-update、--updateと同時に指定できません")
 			os.Exit(1)
 		}
-		if err := setup.Run(*configPath, os.Stdin, os.Stdout); err != nil {
+		runSetup := setup.Run
+		if *appSetup {
+			runSetup = setup.RunGitHubApp
+		}
+		if err := runSetup(*configPath, os.Stdin, os.Stdout); err != nil {
 			slog.Error("対話型セットアップ失敗", "error", err)
 			os.Exit(1)
 		}

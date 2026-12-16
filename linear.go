@@ -30,7 +30,7 @@ type linearOptions struct {
 	action, finding, team, issue, approve, title, retryID string
 }
 
-const linearUsage = "linear preview|create|link|sync --finding <UUID> --team <UUID> [--db store.db] [--title 件名] [--approve 確認コード] [--issue DEV-42] [--retry-id <予約 UUID>]"
+const linearUsage = "linear check [--team <UUID>]\nlinear preview|create|link|sync --finding <UUID> [--team <UUID>] [--db store.db] [--title 件名] [--approve 確認コード] [--issue DEV-42] [--retry-id <予約 UUID>]"
 
 func runLinearCLI(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -40,13 +40,16 @@ func runLinearCLI(args []string, out io.Writer) error {
 	o := linearOptions{action: args[0]}
 	fs := flag.NewFlagSet("linear "+o.action, flag.ContinueOnError)
 	fs.SetOutput(out)
-	dbPath := fs.String("db", "store.db", "本体の既存の data_path")
-	fs.StringVar(&o.finding, "finding", "", "対象の Finding UUID")
 	fs.StringVar(&o.team, "team", os.Getenv("LINEAR_TEAM_ID"), "Linear チーム UUID")
-	fs.StringVar(&o.issue, "issue", "", "link で関連付ける既存の Issue 番号または UUID")
-	fs.StringVar(&o.title, "title", "", "preview と create で使用する任意の件名")
-	fs.StringVar(&o.retryID, "retry-id", "", "未作成と確認できた場合だけ再利用する予約 UUID")
-	fs.StringVar(&o.approve, "approve", "", "create で指定する preview の確認コード")
+	var dbPath string
+	if o.action != "check" {
+		fs.StringVar(&dbPath, "db", "store.db", "本体の既存の data_path")
+		fs.StringVar(&o.finding, "finding", "", "対象の Finding UUID")
+		fs.StringVar(&o.issue, "issue", "", "link で関連付ける既存の Issue 番号または UUID")
+		fs.StringVar(&o.title, "title", "", "preview と create で使用する任意の件名")
+		fs.StringVar(&o.retryID, "retry-id", "", "未作成と確認できた場合だけ再利用する予約 UUID")
+		fs.StringVar(&o.approve, "approve", "", "create で指定する preview の確認コード")
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -61,14 +64,17 @@ func runLinearCLI(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if fi, err := os.Stat(*dbPath); err != nil || !fi.Mode().IsRegular() {
-		return errors.New("--db には本体で使用中の SQLite ファイルを指定してください")
+	var db *store.Store
+	if o.action != "check" {
+		if fi, err := os.Stat(dbPath); err != nil || !fi.Mode().IsRegular() {
+			return errors.New("--db には本体で使用中の SQLite ファイルを指定してください")
+		}
+		db, err = store.OpenConsoleStore(dbPath, o.action == "preview")
+		if err != nil {
+			return fmt.Errorf("対象の DB を開けません: %w", err)
+		}
+		defer func() { _ = db.Close() }()
 	}
-	db, err := store.OpenConsoleStore(*dbPath, o.action == "preview")
-	if err != nil {
-		return fmt.Errorf("対象の DB を開けません: %w", err)
-	}
-	defer func() { _ = db.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	result, err := runLinear(ctx, db, client, o)
@@ -80,6 +86,9 @@ func runLinearCLI(args []string, out io.Writer) error {
 }
 
 func (o linearOptions) valid() bool {
+	if o.action == "check" {
+		return linear.UUID(o.team) && o.finding == "" && o.issue == "" && o.approve == "" && o.title == "" && o.retryID == ""
+	}
 	if !linear.UUID(o.finding) || !linear.UUID(o.team) {
 		return false
 	}
@@ -115,9 +124,27 @@ func linearDraft(f model.Finding, title string) (string, string) {
 	return title, description
 }
 
+func linearDestination(ctx context.Context, api linearAPI, id string) (string, linear.Team, error) {
+	actor, team, err := api.Destination(ctx, id)
+	if err != nil {
+		return "", linear.Team{}, fmt.Errorf("送信先チームの確認: %w", err)
+	}
+	if team.ID != id || !linear.UUID(actor) {
+		return "", linear.Team{}, errors.New("チームまたは実行者が一致しません")
+	}
+	return actor, team, nil
+}
+
 func runLinear(ctx context.Context, db *store.Store, api linearAPI, o linearOptions) (string, error) {
 	if !o.valid() {
 		return "", errors.New(linearUsage)
+	}
+	if o.action == "check" {
+		_, team, err := linearDestination(ctx, api, o.team)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Linear チーム %s (%s) の読み取りを確認しました。起票権限は未確認です。", team.Key, team.ID), nil
 	}
 	detail, err := db.GetFindingDetail(ctx, o.finding)
 	if err != nil {
@@ -176,12 +203,9 @@ func runLinear(ctx context.Context, db *store.Store, api linearAPI, o linearOpti
 	if f.SourceStatus != model.SourceStatusActive || f.TriageStatus == model.TriageStatusClosed || f.TriageStatus == model.TriageStatusRiskAccepted {
 		return "", errors.New("現在の状態では新規起票できません")
 	}
-	actor, team, err := api.Destination(ctx, o.team)
+	actor, team, err := linearDestination(ctx, api, o.team)
 	if err != nil {
-		return "", fmt.Errorf("送信先チームの確認: %w", err)
-	}
-	if team.ID != o.team || !linear.UUID(actor) {
-		return "", errors.New("チームまたは実行者が一致しません")
+		return "", err
 	}
 	title, description := linearDraft(f, o.title)
 	// Bind the review to the whole local snapshot, not just the public fields.

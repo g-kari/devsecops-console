@@ -269,8 +269,9 @@ func filterByConfig(records []*model.AlertRecord, cfg *config.Config) []*model.A
 		return nil
 	}
 	var filtered []*model.AlertRecord
+	monitored := policy.MonitoringMatcher(cfg.Targets)
 	for _, r := range records {
-		if r != nil && r.ResolvedAt == nil && policy.IsMonitored(cfg.Targets, r.Alert.Owner, r.Alert.Repo) {
+		if r != nil && r.ResolvedAt == nil && monitored(r.Alert.Owner, r.Alert.Repo) {
 			filtered = append(filtered, r)
 		}
 	}

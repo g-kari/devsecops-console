@@ -53,14 +53,18 @@ func readFindingScope(ctx context.Context, tx *sql.Tx) (findingReadScope, error)
 		return scope, fmt.Errorf("query monitored repositories: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
+	monitored := policy.MonitoringMatcher(targets)
 	var blocked []string
 	for rows.Next() {
+		if err := ctx.Err(); err != nil {
+			return scope, fmt.Errorf("check monitored repositories: %w", err)
+		}
 		var id, nativeID string
 		if err := rows.Scan(&id, &nativeID); err != nil {
 			return scope, fmt.Errorf("read monitored repository: %w", err)
 		}
 		owner, repo, ok := strings.Cut(nativeID, "/")
-		if ok && !policy.IsMonitored(targets, owner, repo) {
+		if ok && !monitored(owner, repo) {
 			blocked = append(blocked, id)
 		}
 	}

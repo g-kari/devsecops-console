@@ -24,8 +24,10 @@
 <section class="card">
   <div class="finding-next"><h2>{{if .Candidate}}更新候補　{{end}}{{.Heading}}</h2>{{if gt (len .Rows) 1}}<span>同じ更新対象の記録 {{len .Rows}}件</span>{{end}}</div>
   {{range .Rows}}
-  <article class="finding-target">
-    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{else}} · <a href="{{.DetailURL}}#versions">環境を確認・入力</a>{{end}}</h3>
+  <article class="finding-target" id="action-{{.ID}}">
+    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{end}}</h3>
+    {{range .Context.Entries}}<p>手入力　{{.Environment}}{{with .DeployedVersion}} · 配備版 {{.}}{{end}}</p>{{end}}
+    <a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}配備情報を編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}環境を確認・入力{{end}}</a>
     <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}</p>
     {{if eq .Category "vulnerability"}}<p>{{findingOrUnknown .PackageEcosystem}} / {{findingOrUnknown .PackageName}}　記録版 {{findingOrUnknown .InstalledVersion}}　修正版 {{findingOrUnknown .FixedVersion}}</p>{{end}}
     {{with .Difference}}<p><strong>{{.}}</strong></p>{{end}}

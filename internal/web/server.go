@@ -215,6 +215,15 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 		}
+		if r.URL.Path == "/security" {
+			// Do not queue a speculative aggregate behind a settings writer or
+			// serve its empty response to a subsequent, intentional navigation.
+			w.Header().Add("Vary", "Sec-Purpose, Purpose")
+			if r.URL.RawQuery == "" && overviewPrefetch(r) {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		if r.Method == http.MethodPost && (r.URL.Path == "/reports/vulnerabilities/refresh" || r.URL.Path == "/settings/repositories/exclude" || r.URL.Path == "/settings/repositories/include" || r.URL.Path == "/settings/codex/login" || strings.HasPrefix(r.URL.Path, "/settings/rss/")) {
 			if !validCSRF(w, r) {
 				return
@@ -226,6 +235,10 @@ func (s *Server) Handler() http.Handler {
 		scoped := s.withFindingScope(r)
 		if scoped == nil {
 			w.Header().Set("Retry-After", "1")
+			if r.URL.Path == "/security" {
+				s.overviewUnavailable(w, r, "監視設定を更新しています", "最新の監視対象を確認できませんでした。少し待ってから概要を再読み込みしてください。")
+				return
+			}
 			http.Error(w, "監視設定を更新しています。少し待ってから再読み込みしてください。", http.StatusServiceUnavailable)
 			return
 		}
