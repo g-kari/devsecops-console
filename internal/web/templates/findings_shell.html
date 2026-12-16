@@ -11,12 +11,12 @@
     <span class="finding-env">{{if .AssetEnvironment}}{{.AssetEnvironment}}{{else}}環境不明{{end}}</span>
   </div>
   <div class="finding-item-main">
-    <h3><a href="{{.DetailURL}}">{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
+    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
     <p>{{.Step.Reason}}</p>
   </div>
   <div class="finding-status">
     <span class="badge {{findingSeverityClass .Severity}}"><span class="assistive">深刻度 </span>{{if eq .Severity "critical"}}重大{{else if eq .Severity "high"}}高{{else if eq .Severity "medium"}}中{{else if eq .Severity "low"}}低{{else if .Severity}}{{.Severity}}{{else}}不明{{end}}</span>
-    <span>{{if eq .SourceStatus "active"}}検出中{{else if eq .SourceStatus "resolved"}}検出元で解決{{else if eq .SourceStatus "suppressed"}}抑制中{{else}}状態不明{{end}}</span>
+    <span>{{template "nativeSourceStatus" .SourceStatus}}</span>
     {{if .KEV.Evidence}}{{if .KEV.Evidence.KEV}}<span class="finding-kev">KEV 掲載あり（{{.KEV.Freshness}}）</span>{{end}}{{end}}
   </div>
   <details class="finding-origin">
@@ -64,3 +64,5 @@
 <p class="console-record-kind">{{if eq .Source "dependabot"}}Dependabot の試行記録も、全試行の完全性を保証しません。{{else}}オフライン receipt 経路。失敗・入力検証エラーが記録されないため、成功後に失敗がなかったとは判断できません。{{end}}経過時間は収集元や feed の鮮度、SLA を示しません。</p>
 </article></li>{{end}}</ul>{{else}}<div class="finding-empty"><h3>このページに収集記録はありません</h3><p>未設定、未スキャン、対象外、未記録の失敗を区別する根拠はありません。正常なゼロ対象とは判定できません。</p></div>{{end}}
 {{end}}
+
+{{define "nativeSourceStatus"}}{{if eq . "active"}}検出中{{else if eq . "resolved"}}検出元で解決{{else if eq . "suppressed"}}抑制中{{else}}状態不明{{end}}{{end}}

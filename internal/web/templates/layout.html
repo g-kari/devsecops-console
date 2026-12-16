@@ -1071,6 +1071,125 @@
     @media (max-height: 480px) {
       .settings-page .settings-directory.settings-searchable { position: static; }
     }
+    /* The rail stays fixed. Measure the width left for actual work, also in Storybook. */
+    .findings-console main.container:has(> .fc-board) { container: findings / inline-size; }
+    .fc-board { display: flex; align-items: stretch; min-width: 0; }
+    .fc-pane {
+      flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; padding: 0 1.25rem 2rem;
+      font: 1rem/1.6 var(--font); color: var(--color-text); background: var(--color-bg);
+    }
+    .fc-queue { padding-inline-start: 0; }
+    .fc-decision { flex-grow: 1.12; }
+    .fc-pane + .fc-pane { border-inline-start: 1px solid var(--color-border); }
+    .fc-board[data-depth="1"] .fc-queue { padding: 0; }
+    .fc-board:not([data-depth="1"]) .fc-pane {
+      height: calc(100dvh - 3.5rem); min-height: 16rem; overflow: auto; scroll-padding-block: 1rem;
+    }
+    .fc-pane :is(a, button, summary) { scroll-margin-block: 1.5rem; }
+    .fc-pane .finding-item h3 a { scroll-margin-block: 23vh; }
+    .fc-pane :focus-visible { outline-offset: -2px; }
+    .fc-tools, .fc-tools > span {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
+      color: var(--color-muted); font-size: .875rem;
+    }
+    .fc-tools { justify-content: space-between; margin-block-end: .75rem; }
+    .fc-tools a, .fc-link { display: flex; align-items: center; min-height: 44px; color: var(--color-text); }
+    .fc-tools a { text-decoration: underline; text-underline-offset: .2em; }
+    .fc-meta { color: var(--color-muted); font-size: .9375rem; }
+    .fc-pane:not(.fc-queue) h2 { font-size: 1.5rem; line-height: 1.45; margin: .5rem 0 .75rem; }
+    .fc-pane:not(.fc-queue) h3 { font-size: 1.125rem; line-height: 1.5; margin: 1.25rem 0 .375rem; }
+    .fc-pane:not(.fc-queue) > p { margin-bottom: .75rem; }
+    .fc-link {
+      padding: .875rem .75rem; gap: .75rem; justify-content: space-between;
+      border-block-end: 1px solid var(--color-border); font-weight: 650; text-decoration: none;
+    }
+    .fc-link::after, .fc-board:not([data-depth="1"]) .fc-queue h3 a::after {
+      content: ""; flex: none; width: .5rem; height: .5rem;
+      border-block-start: 2px solid; border-inline-end: 2px solid; transform: rotate(45deg);
+      margin: .45rem .25rem .45rem auto;
+    }
+    .fc-link:hover { background: var(--color-surface); }
+    .fc-link + .fc-tools { margin-block-start: 1rem; }
+    .fc-facts { margin-block: .625rem 1rem; }
+    .fc-facts > div {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+      padding-block: .75rem; gap: .75rem; border-block-end: 1px solid var(--color-border);
+    }
+    .fc-facts dt { color: var(--color-muted); }
+    .fc-facts dd { margin: 0; font-weight: 550; }
+    .fc-pane > .card { border: 0; padding: 0; background: transparent; box-shadow: none; }
+    .fc-pane .finding-facts > div { grid-template-columns: 1fr; gap: .25rem; }
+    .fc-pane .finding-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .fc-pane .table-wrap { max-width: 100%; }
+    .fc-queue, .fc-fact { container-type: inline-size; }
+    @container (max-width: 48rem) {
+      .fc-pane .finding-item { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: 1rem .75rem .375rem; }
+      .fc-pane .finding-item > * { grid-column: 1; }
+      .fc-pane .finding-status, .fc-pane .finding-record-label { grid-area: auto / 1; }
+      .fc-pane .finding-item-main { grid-row: 1; }
+      .fc-pane .finding-item-main h3 a { display: flex; align-items: center; gap: .5rem; }
+      .fc-pane .finding-identity, .fc-pane .finding-status {
+        display: flex; align-items: center; justify-content: start; flex-direction: row;
+        gap: .375rem .75rem; flex-wrap: wrap; font-size: .875rem; max-width: 100%; text-align: start;
+      }
+      .fc-pane .finding-row-states, .fc-pane .finding-filter-grid, .fc-pane .finding-origin > summary {
+        grid-template-columns: minmax(0, 1fr); gap: .375rem;
+      }
+      .fc-pane .finding-work-heading { gap: .625rem; margin-bottom: .625rem; }
+      .fc-pane .finding-work-heading h1 { font-size: 1.375rem; }
+      .fc-pane .finding-view-switch { width: 100%; }
+      .fc-pane .finding-work-filters { --filter-room: 6.375rem; }
+      .fc-pane .finding-more-filters > summary { padding-inline: .125rem; }
+      .fc-pane .finding-list-header { flex-direction: row; align-items: center; }
+      .fc-pane .finding-origin .finding-record-title { font-size: .875rem; }
+      .fc-pane .finding-item-main p { font-size: .9375rem; }
+      .fc-pane .finding-asset-link { overflow-wrap: anywhere; min-width: 0; }
+      /* A narrow queue beside a decision keeps the item identity and status in view.
+         Expanding its record restores the full title and reasoning inline. */
+      .fc-board:not([data-depth="1"]) .finding-item { gap: .125rem; padding-block: .75rem .25rem; }
+      .fc-board:not([data-depth="1"]) .finding-item:not(:has(.finding-origin[open])) .finding-item-main p { display: none; }
+      .fc-board:not([data-depth="1"]) .finding-origin > summary {
+        grid-template-columns: auto minmax(0, 1fr); gap: .625rem; align-items: center; min-height: 44px;
+      }
+      .fc-board:not([data-depth="1"]) .finding-origin:not([open]) .finding-record-title {
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+    }
+    @container (max-width: 21rem) {
+      .fc-pane .finding-work-filters .finding-query-line { margin: 0; }
+      .fc-pane .finding-more-filters > summary { position: static; text-align: left; border: none; }
+      .fc-pane .finding-view-switch { grid-template-columns: minmax(0, 1fr) auto; }
+      .fc-pane .finding-view-switch label { grid-column: 1 / -1; }
+    }
+
+    /* The app uses fragment navigation. Stories exercise the same layout via data-depth. */
+    .fc-board[data-native] > :is(.fc-fact, .fc-origin):not(:target) { display: none; }
+    .fc-board[data-native]:has(> .fc-origin:target) > #versions { display: block; }
+    .fc-board:is([data-depth="4"], :has(> .fc-origin:target)) > .fc-queue { display: none; }
+    .fc-board .finding-item:is([aria-current], :has(.finding-item-main a[aria-current]), :has(h3 a:target)),
+    .fc-link[aria-current], .fc-board:has(#versions:target, #original:target) #open-versions,
+    .fc-board:has(#original:target) #open-original, .fc-board:has(#related:target) #open-related,
+    .fc-board:has(#audit:target) #open-audit, .fc-board:has(#events:target) #open-events,
+    .fc-board:has(#summary:target) #open-summary {
+      background: var(--color-surface); box-shadow: inset 4px 0 var(--color-text);
+    }
+    .fc-board .finding-item:has(h3 a:target) { padding-inline-start: .875rem; }
+    @container findings (max-width: 64rem) {
+      .fc-board:is([data-depth="3"], :has(> .fc-fact:target)) > .fc-queue,
+      .fc-board:is([data-depth="4"], :has(> .fc-origin:target)) > .fc-decision { display: none; }
+    }
+    @container findings (max-width: 43rem) {
+      .fc-board:not([data-depth="1"]) > .fc-queue,
+      .fc-board:is([data-depth="3"], :has(> .fc-fact:target)) > .fc-decision,
+      .fc-board[data-depth="4"] > .fc-fact,
+      .fc-board[data-native]:has(> .fc-origin:target) > #versions { display: none; }
+      .fc-board:not([data-depth="1"]) > .fc-pane {
+        padding-inline: 0; height: auto; overflow: visible; border: 0;
+      }
+    }
+    @media (forced-colors: active) {
+      .fc-board [aria-current], .fc-board a:target, .fc-board .fc-pane:target { outline: 2px solid Highlight; }
+    }
   </style>
 </head>
 <body class="{{block "bodyClass" .}}findings-console legacy-console{{end}}">

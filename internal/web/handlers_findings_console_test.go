@@ -352,7 +352,7 @@ func TestNativeConsoleTemplateUsesScopedResponsiveTokensAndProductionHandler(t *
 			t.Errorf("responsive/accessibility contract missing %q", text)
 		}
 	}
-	for _, name := range []string{"findings.html", "finding_detail.html", "findings_shell.html", "findings_error.html"} {
+	for _, name := range []string{"findings.html", "finding_queue.html", "finding_columns.html", "finding_detail.html", "findings_shell.html", "findings_error.html"} {
 		body, err := templateFS.ReadFile("templates/" + name)
 		if err != nil {
 			t.Fatal(err)

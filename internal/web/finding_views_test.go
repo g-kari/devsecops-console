@@ -115,3 +115,44 @@ func TestFindingStatusShortcutPreservesSearchAndRestartsAtFirstPage(t *testing.T
 		}
 	}
 }
+
+func TestFindingColumnsPreserveSelectionAndDistinguishRecordedVersions(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	id := seedConsoleDependabot(t, db, "portal", 1, "CVE-2099-0001")
+	seedConsoleDependabot(t, db, "worker", 2, "CVE-2099-0001")
+	before := nativeSnapshot(t, db)
+	for _, query := range []string{"", "limit=25&offset=0&q=portal&view=asset", "limit=25&offset=0&view=cve"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings?"+query, http.StatusOK)
+		prefix := "/findings/" + id + "?list="
+		_, rest, ok := strings.Cut(body, `href="`+prefix)
+		if !ok || !strings.Contains(body, `id="row-`+id+`"`) {
+			t.Fatalf("list %q missing contextual link or return anchor", query)
+		}
+		params, _, _ := strings.Cut(rest, `"`)
+		detail := nativeConsoleRequest(t, srv, http.MethodGet, prefix+html.UnescapeString(params), http.StatusOK)
+		for _, part := range []string{
+			`class="fc-pane fc-queue"`, `id="row-` + id + `" aria-current="true"`,
+			`class="fc-pane fc-decision"`, `href="#versions"`, `id="versions"`,
+			`href="#original"`, `id="original"`, `href="#events"`, `id="events"`,
+			`#row-` + id + `"`, "配備記録", "実際の配備版", "未確認", "AI要約・和訳", "監査結果",
+		} {
+			if !strings.Contains(detail, part) {
+				t.Errorf("context %q missing %q", query, part)
+			}
+		}
+		if query != "" && !strings.Contains(detail, html.EscapeString(query)+"#row-"+id) {
+			t.Errorf("return lost list query %q", query)
+		}
+		if query == "" && !strings.Contains(detail, "前の案件") && !strings.Contains(detail, "次の案件") {
+			t.Error("no adjacent item in a two-row list")
+		}
+	}
+	// A previously selected finding may no longer match after an update.
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+id+"?list=q%3Dworker", http.StatusOK)
+	if !strings.Contains(body, "現在のページにはありません") || strings.Contains(body, `aria-current="true"`) {
+		t.Fatal("wrong selection when the queue no longer contains the requested item")
+	}
+	if nativeSnapshot(t, db) != before {
+		t.Fatal("browsing columns modified saved data")
+	}
+}

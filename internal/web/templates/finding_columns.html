@@ -1,0 +1,90 @@
+{{define "nativeColumns"}}
+{{/* Same-document links keep the decision and its evidence on the same read.
+     The full, unfiltered detail URL remains available without list context. */}}
+<div class="fc-board" data-depth="2" data-native>
+  <div class="fc-pane fc-queue">{{template "nativeQueue" .Queue}}</div>
+  <section class="fc-pane fc-decision" id="decision" aria-label="対応判断" tabindex="-1">
+    <div class="fc-tools">
+      {{if .Position}}<a href="{{.BackURL}}#row-{{.Detail.Finding.ID}}">対応一覧へ戻る</a>{{else}}<a href="{{.BackURL}}">対応一覧へ戻る</a>{{end}}
+      {{if .Position}}
+      <span>
+        {{if .PrevItem}}<a href="{{.PrevItem}}">前の案件</a>{{end}}
+        <span><span class="assistive">ページ内の位置 </span>{{.Position}} / {{len .Queue.Rows}}</span>
+        {{if .NextItem}}<a href="{{.NextItem}}">次の案件</a>{{end}}
+      </span>
+      {{end}}
+    </div>
+    {{if not .Position}}<p class="finding-notice">この案件は一覧の現在のページにはありません。</p>{{end}}
+    {{template "fcIdentity" .}}
+    <h2>{{.Step.Task}}</h2>
+    <p class="fc-meta">{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else}}{{.Detail.Finding.ID}}{{end}}</p>
+    <h3>次にすること</h3>
+    <p>{{.Step.Reason}}</p>
+    <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
+    <h3>判断の根拠</h3>
+    <dl class="fc-facts">
+      <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}} · {{template "nativeSourceStatus" .Detail.Finding.SourceStatus}}</dd></div>
+      {{with .Detail.Finding.FixedVersion}}<div><dt>修正版</dt><dd>{{.}}</dd></div>{{end}}
+      <div><dt>未確認</dt><dd>実際の配備版・公開範囲</dd></div>
+    </dl>
+    <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
+    <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
+    <a class="fc-link" id="open-events" href="#events">対応履歴</a>
+    <a class="fc-link" id="open-related" href="#related">同じ CVE の記録</a>
+    <div class="fc-tools">
+      <a href="/findings/{{.Detail.Finding.ID}}">詳細を単独で開く</a>
+      <a href="{{.BackURL}}">一覧の先頭へ</a>
+    </div>
+  </section>
+  <section class="fc-pane fc-fact" id="versions" tabindex="-1" aria-label="{{template "fcVersionLabel" .}}">
+    <div class="fc-tools"><a href="#open-versions">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    <h2>{{template "fcVersionLabel" .}}</h2>
+    {{with .Detail.Finding}}
+    <dl class="fc-facts">
+      {{with .PackageName}}<div><dt>パッケージ</dt><dd>{{.}}</dd></div>{{end}}
+      {{if .PackageName}}<div><dt>検出元の版</dt><dd>{{findingOrUnknown .InstalledVersion}}</dd></div>{{end}}
+      <div><dt>最終検出（UTC）</dt><dd>{{findingTime .LastSeen}}</dd></div>
+      <div><dt>実際の配備版</dt><dd>未確認</dd></div>
+    </dl>
+    {{end}}
+    <p>検出元の記録だけでは、現在の配備状況は分かりません。</p>
+    <a class="fc-link" id="open-original" href="#original">元の記録</a>
+    <a class="fc-link" href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a>
+  </section>
+  <section class="fc-pane fc-fact" id="summary" tabindex="-1" aria-label="AI要約・和訳">
+    <div class="fc-tools"><a href="#open-summary">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    <h2>AI要約・和訳</h2>
+    <p>この画面では要約・和訳は未提供です。</p>
+    <h3>検出元のタイトル</h3>
+    <p>{{findingOrUnknown .Detail.Finding.Title}}</p>
+  </section>
+  <section class="fc-pane fc-fact" id="audit" tabindex="-1" aria-label="監査結果">
+    <div class="fc-tools"><a href="#open-audit">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    <h2>監査結果</h2>
+    <p>実環境での到達性と監査結果は未確認です。以下は検出元の観測記録です。</p>
+    {{template "nativeObservations" .}}
+  </section>
+  <section class="fc-pane fc-fact" id="events" tabindex="-1" aria-label="対応履歴">
+    <div class="fc-tools"><a href="#open-events">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    {{template "nativeEvents" .}}
+  </section>
+  <section class="fc-pane fc-fact" id="related" tabindex="-1" aria-label="同じ CVE の記録">
+    <div class="fc-tools"><a href="#open-related">対応判断へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    {{template "nativeRelated" .}}
+  </section>
+  <section class="fc-pane fc-origin" id="original" tabindex="-1" aria-label="元の記録">
+    <div class="fc-tools"><a href="#versions">{{template "fcVersionLabel" .}}へ戻る</a></div>
+    {{template "fcIdentity" .}}
+    {{template "nativeRecord" .}}
+    <a href="/api/v1/findings/{{.Detail.Finding.ID}}">JSON を開く</a>
+  </section>
+</div>
+{{end}}
+
+{{define "fcIdentity"}}<p class="fc-meta">{{findingOrUnknown .Detail.Asset.Environment}} ／ <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
+{{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}

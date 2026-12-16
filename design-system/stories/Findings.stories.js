@@ -60,7 +60,7 @@ function entry(row) {
       <span class="finding-env">${row.environment}</span>
     </div>
     <div class="finding-item-main">
-      <h3><a data-record="${row.id}" href="#record-${row.id}">${row.task}<span class="assistive">（${row.title}）</span></a></h3>
+      <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">${row.task}<span class="assistive">（${row.title}）</span></a></h3>
       <p>${row.reason}</p>
     </div>
     <div class="finding-status">
@@ -183,11 +183,31 @@ function results(mode, filtered, start, limit, status) {
     <p class="finding-section-note">架空の記録です。検索や表示の操作はこの画面内で完結します。</p>`;
 }
 
-function queue({ view }) {
+const facts = {
+  deployment: '配備記録',
+  summary: 'AI要約・和訳',
+  audit: '監査結果',
+  events: '対応履歴',
+};
+
+function factBody(row, key) {
+  if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
+  if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
+  if (key === 'events') return `<p>2099-05-10 ${row.observed} UTC</p>
+    <p>検出元での状態は「${statuses[row.status]}」です。社内の判断は未確認です。</p>`;
+  return `<dl class="fc-facts">
+    <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
+    <div><dt>最終検出</dt><dd>2099-05-10 ${row.observed} UTC</dd></div>
+    <div><dt>配備版</dt><dd>未確認</dd></div>
+  </dl><p>検出元の版から、実際の配備状況は判断できません。</p>`;
+}
+
+function queue({ view, expanded = false } = {}) {
   const root = document.createElement('div');
   const list = document.createElement('div');
-  const detail = document.createElement('div');
-  root.append(list, detail);
+  root.className = 'fc-board';
+  list.className = 'fc-pane fc-queue';
+  root.append(list);
   list.innerHTML = controls();
   const select = list.querySelector('#finding-view');
   const form = list.querySelector('.finding-work-filters');
@@ -198,7 +218,79 @@ function queue({ view }) {
   let start = 0;
   const limit = () => mode === 'focus' ? 1 : Number(filter.limit);
 
+  // Keep ancestor nodes mounted, including the query, scroll position and open disclosures.
+  function trimAfter(pane) {
+    while (root.lastElementChild !== pane) root.lastElementChild.remove();
+    pane.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    root.dataset.depth = root.childElementCount;
+  }
+
+  function openPane(opener, kind, title, backLabel, content, tools = '') {
+    const parent = opener.closest('.fc-pane');
+    trimAfter(parent);
+    (opener.closest('.finding-item') || opener).setAttribute('aria-current', 'true');
+    const pane = document.createElement('section');
+    pane.className = 'fc-pane fc-' + kind;
+    pane.setAttribute('aria-labelledby', 'heading-' + kind);
+    pane.innerHTML = `<div class="fc-tools">
+      <a href="#${opener.id}">${backLabel}</a>${tools}
+    </div><p class="fc-meta"></p><h2 id="heading-${kind}" tabindex="-1">${title}</h2>${content}`;
+    pane.querySelector('.fc-tools a').onclick = event => {
+      event.preventDefault();
+      trimAfter(parent);
+      opener.focus();
+    };
+    root.append(pane);
+    root.dataset.depth = root.childElementCount;
+    if (root.isConnected) pane.querySelector('h2').focus();
+    return pane;
+  }
+
+  function openDecision(link) {
+    const row = rows.find(item => item.id === link.dataset.record);
+    const links = [...list.querySelectorAll('[data-record]')];
+    const index = links.indexOf(link);
+    const tools = `<span>
+      <button class="btn btn-ghost" type="button" data-move="-1" ${index === 0 ? 'disabled' : ''}>前の案件</button>
+      ${index + 1} / ${links.length}
+      <button class="btn btn-ghost" type="button" data-move="1" ${index === links.length - 1 ? 'disabled' : ''}>次の案件</button>
+    </span>`;
+    const meta = row.environment + ' / ' + row.asset;
+    const factLink = key => `<a class="fc-link" id="open-${key}" data-fact="${key}" href="#heading-fact">${facts[key]}</a>`;
+    const decision = openPane(link, 'decision', row.title, '対応一覧へ戻る', `
+      <h3>次にすること</h3><p><strong>${row.task}</strong></p><p>${row.reason}</p>
+      ${factLink('deployment')}
+      <h3>判断の根拠</h3>
+      <dl class="fc-facts">
+        <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
+        <div><dt>未確認</dt><dd>実際の配備版</dd></div>
+      </dl>
+      ${factLink('summary')}${factLink('audit')}${factLink('events')}`, tools);
+    decision.querySelector('.fc-meta').textContent = meta;
+    for (const button of decision.querySelectorAll('[data-move]')) {
+      button.onclick = () => openDecision(links[index + Number(button.dataset.move)]);
+    }
+    for (const action of decision.querySelectorAll('[data-fact]')) {
+      action.onclick = event => {
+        event.preventDefault();
+        const key = action.dataset.fact;
+        const fact = openPane(action, 'fact', facts[key], '対応判断へ戻る',
+          factBody(row, key) + (key === 'deployment'
+            ? '<a class="fc-link" id="open-origin" href="#heading-origin">元の記録</a>' : ''));
+        fact.querySelector('.fc-meta').textContent = meta;
+        const origin = fact.querySelector('#open-origin');
+        if (!origin) return;
+        origin.onclick = next => {
+          next.preventDefault();
+          const record = openPane(origin, 'origin', '元の記録', facts[key] + 'へ戻る', evidence(row));
+          record.querySelector('.fc-meta').textContent = meta;
+        };
+      };
+    }
+  }
+
   function show(offset = 0) {
+    trimAfter(list);
     start = offset;
     select.value = mode;
     const filtered = rows.filter(row => matches(row, filter));
@@ -254,26 +346,14 @@ function queue({ view }) {
       list.querySelector(asset ? 'h2' : '#finding-q').focus();
     } else if (record) {
       event.preventDefault();
-      const row = rows.find(item => item.id === record);
-      list.hidden = true;
-      detail.innerHTML = `<div class="finding-topline"><a href="#findings-heading">対応一覧へ戻る</a></div>
-        <header class="finding-page-heading"><h1 tabindex="-1" id="record-${row.id}">${row.title}</h1></header>
-        <section class="card"><h2>この資産で次に確認すること</h2>
-          <p class="finding-next"><strong>${row.task}</strong><span>${row.reason}</span></p>
-          <p class="finding-target">対象資産 ${row.asset} ／ 環境 ${row.environment}</p>
-          <p>${[row.cve, row.version].filter(Boolean).join(' · ')}</p>
-        </section>
-        <section class="card"><h2>検出記録</h2>${evidence(row)}</section>`;
-      detail.querySelector('h1').focus();
-      detail.querySelector('a').onclick = back => {
-        back.preventDefault();
-        detail.replaceChildren();
-        list.hidden = false;
-        target.focus();
-      };
+      openDecision(target);
     }
   };
   show();
+  if (expanded) {
+    openDecision(list.querySelector('[data-record]'));
+    root.querySelector('#open-deployment').click();
+  }
   return root;
 }
 
@@ -317,6 +397,34 @@ export const Queue = {
     await userEvent.click(change);
     change.blur();
     window.scrollTo({ top: 0, behavior: 'instant' });
+  },
+};
+
+export const Columns = {
+  name: '対応判断と配備記録',
+  render: () => queue({ view: 'list', expanded: true }),
+  play: async ({ canvas, userEvent }) => {
+    const link = name => canvas.getByRole('link', { name });
+    const heading = name => canvas.getByRole('heading', { name });
+    await expect(heading('配備記録')).toBeVisible();
+    const origin = link('元の記録');
+    origin.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(heading('元の記録')).toHaveFocus();
+    await expect(canvas.getByText('dependabot-A01', { selector: '.fc-origin dd' })).toBeVisible();
+    await userEvent.click(link('配備記録へ戻る'));
+    await expect(origin).toHaveFocus();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(link('配備記録')).toHaveFocus();
+    await userEvent.click(canvas.getByRole('button', { name: '次の案件' }));
+    await expect(heading('受注処理の依存関係')).toBeVisible();
+    await userEvent.click(link('監査結果'));
+    await expect(heading('監査結果')).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: '元の記録' })).toBeNull();
+    await userEvent.click(link('対応判断へ戻る'));
+    await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
+    await userEvent.click(link('配備記録'));
+    await expect(heading('配備記録')).toHaveFocus();
   },
 };
 
