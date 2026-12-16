@@ -23,6 +23,12 @@ npm run storybook
 
 [配色ツールバー](https://storybook.js.org/docs/essentials/toolbars-and-globals)・[表示幅](https://storybook.js.org/docs/essentials/viewport)・[アクセシビリティ検査](https://storybook.js.org/docs/writing-tests/accessibility-testing) の詳細は Storybook の公式資料にあります。
 
+### 対応一覧の操作
+
+**画面例 → 対応一覧 → 対応判断と配備記録** は、最初の作業と配備記録を開いた状態で表示します。「元の記録」を選ぶと右に詳細が開き、画面に収まらない左側の列は順に隠れます。幅を変えながら、右端の「戻る」で元の操作にフォーカスが戻ることを確認してください。「観点の切り替え」では検索と絞り込みの後に作業を開き、一覧に戻っても条件と選択行が保たれるかを確認できます。
+
+配備版は未確認の例です。検出元の版や修正版と区別して表示します。Storybook 内の移動はサンプルデータだけで再現しており、実際の配備先や外部ツールには接続しません。
+
 ## 変更するとき
 
 - 共通の色・文字・間隔・部品のスタイルは [本体の layout.html](../internal/web/templates/layout.html) で管理します。`.storybook/preview.js` が先頭の `<style>` を使います。プレビューでは固定サイドバーの余白だけを調整します。

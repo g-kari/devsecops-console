@@ -27,6 +27,8 @@ type nativeFindingSignal struct {
 type nativeFindingRow struct {
 	store.FindingView
 	DigestAsset bool
+	InQueue     bool
+	Selected    bool
 	DetailURL   string
 	Step        findingStep
 	EPSS        nativeFindingSignal
@@ -57,6 +59,10 @@ type nativeFindingsPage struct {
 }
 
 type nativeFindingDetailPage struct {
+	Queue       *nativeFindingsPage
+	PrevItem    string
+	NextItem    string
+	Position    int
 	Title       string
 	Detail      store.FindingDetail
 	BackURL     string
@@ -163,22 +169,32 @@ func (s *Server) handleNativeFindings(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
+	data, err := s.findingQueue(r, state, "")
+	if err != nil {
+		s.nativeFindingReadError(w, r, "query_findings", err)
+		return
+	}
+	s.renderNativeFindings(w, r, http.StatusOK, "findings.html", data)
+}
+
+// The left column uses exactly the same bounded query as the standalone list.
+func (s *Server) findingQueue(r *http.Request, state findingListState, selected string) (*nativeFindingsPage, error) {
 	query := state.FindingQuery
 	if state.View == "focus" {
 		query.Limit = 1
 	}
 	page, err := s.store.QueryFindingsPage(r.Context(), query)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "Native Findings read failed", "operation", "query_findings", "error", err)
-		s.nativeFindingsError(w, r, http.StatusInternalServerError)
-		return
+		return nil, fmt.Errorf("read findings page: %w", err)
 	}
 	data := nativeFindingsPage{
 		Title: "対応一覧 | Findings", Query: state, Page: page, Rows: nativeFindingRows(page),
 		SwitchFields: nativeFindingQueryValues(state.FindingQuery),
 	}
-	if r.URL.RawQuery != "" {
-		attachFindingList(data.Rows, state.values().Encode())
+	attachFindingList(data.Rows, state.values().Encode())
+	for i := range data.Rows {
+		data.Rows[i].InQueue = true
+		data.Rows[i].Selected = data.Rows[i].ID == selected
 	}
 	data.Groups = groupFindingRows(data.Rows, state.View)
 	// Switching source status starts at the first page and preserves the view and all other filters.
@@ -213,7 +229,31 @@ func (s *Server) handleNativeFindings(w http.ResponseWriter, r *http.Request) {
 		data.Sources = append(data.Sources, nativeSourceCount{name, count})
 	}
 	sort.Slice(data.Sources, func(i, j int) bool { return data.Sources[i].Name < data.Sources[j].Name })
-	s.renderNativeFindings(w, r, http.StatusOK, "findings.html", data)
+	return &data, nil
+}
+
+// Follow the displayed groups, not the original ungrouped database order.
+func (p *nativeFindingDetailPage) setNeighbors() {
+	var previous string
+	var position int
+	visit := func(rows []nativeFindingRow) {
+		for _, row := range rows {
+			position++
+			if row.Selected {
+				p.Position = position
+				p.PrevItem = previous
+			} else if p.Position != 0 && position == p.Position+1 {
+				p.NextItem = row.DetailURL
+			}
+			previous = row.DetailURL
+		}
+	}
+	if len(p.Queue.Groups) == 0 {
+		visit(p.Queue.Rows)
+	}
+	for _, group := range p.Queue.Groups {
+		visit(group.Rows)
+	}
 }
 
 func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Request) {
@@ -232,8 +272,9 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 	}
 	// The return context is a validated list query, never an arbitrary URL.
 	back, list := "/findings", ""
+	var state findingListState
 	if values.Has("list") {
-		state, err := parseFindingList(values.Get("list"))
+		state, err = parseFindingList(values.Get("list"))
 		if err != nil {
 			s.nativeFindingsError(w, r, http.StatusBadRequest)
 			return
@@ -267,6 +308,12 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 	}
 	data.RelatedURL = "/api/v1/findings/" + id + "/related?" + values.Encode()
 	if list != "" {
+		data.Queue, err = s.findingQueue(r, state, id)
+		if err != nil {
+			s.nativeFindingReadError(w, r, "query_findings", err)
+			return
+		}
+		data.setNeighbors()
 		values.Set("list", list)
 		attachFindingList(data.Rows, list)
 	}
@@ -370,7 +417,14 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 	for key, value := range nativeFuncs {
 		funcs[key] = value
 	}
-	tmpl, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/findings_shell.html", "templates/"+page)
+	files := []string{"templates/layout.html", "templates/findings_shell.html", "templates/" + page}
+	if page == "findings.html" || page == "finding_detail.html" {
+		files = append(files, "templates/finding_queue.html")
+	}
+	if page == "finding_detail.html" {
+		files = append(files, "templates/finding_columns.html")
+	}
+	tmpl, err := template.New("").Funcs(funcs).ParseFS(templateFS, files...)
 	var body bytes.Buffer
 	if err == nil {
 		err = tmpl.ExecuteTemplate(&body, "layout", data)
