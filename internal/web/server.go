@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	registerOpenAPI(mux)
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
+	s.registerAISettings(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)
 	mux.HandleFunc("GET /alerts/{id}", s.handleDetail)
 	mux.HandleFunc("POST /alerts/{id}/approve", s.handleApprove)
@@ -222,7 +223,7 @@ func (s *Server) Handler() http.Handler {
 		if s.serveManualEnrichmentAPI(w, r) {
 			return
 		}
-		mux.ServeHTTP(w, r)
+		mux.ServeHTTP(w, s.withFindingScope(r))
 	})
 }
 

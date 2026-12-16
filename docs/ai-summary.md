@@ -4,6 +4,10 @@
 
 ## 接続先を確認する
 
+本体を起動している端末の localhost で「設定」→「AI 接続先」を開きます。ローカルの Hermes と最大8件の OpenAI 互換サービスを使い分けられます。プロキシ経由や別端末からのアクセスは対象外です。画面には URL やキーの値を表示しません。「モデル一覧を取得」を押した接続先だけに問い合わせます。生成操作や自動評価は開始しません。
+
+互換サービスの1件目は下記の変数、2〜8件目は `DEVSECOPS_AI_2_BASE_URL` と `DEVSECOPS_AI_2_API_KEY` の数字を置き換えてペアで設定します。解除は対象のペアを削除します。設定変更後は本体を再起動し、CLI では `--provider compatible-2` から `--provider compatible-8` を指定できます。
+
 - `--provider hermes` はローカルの Hermes Proxy の既定 URL `http://127.0.0.1:8645/v1` を使います。プロキシの先で外部サービスが利用されるかは、その設定を確認してください。
 - `--provider compatible` は環境変数 `DEVSECOPS_AI_BASE_URL` と `DEVSECOPS_AI_API_KEY` を使います。ベース URL は `https://your-provider.example/v1` のように API のルートまでを指定します。ループバック IP に限り HTTP とキーの省略を許可します。キーは実行環境から渡し、引数、資料、リポジトリには書かないでください。
 

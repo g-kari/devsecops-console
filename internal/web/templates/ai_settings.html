@@ -1,0 +1,69 @@
+{{define "pageTitle"}}AI 接続先 | DevSecOps Console{{end}}
+{{define "liveUpdates"}}<!-- Keep diagnostics independent of the log stream. -->{{end}}
+{{define "content"}}
+<div class="settings-page">
+  <div class="settings-heading">
+    <h1>AI 接続先</h1>
+    <a class="btn btn-ghost interactive-scale" href="/settings#ai-evaluation">AI 評価の設定へ戻る</a>
+  </div>
+  <p>和訳・要約に使う接続先から、モデル一覧だけを取得します。原文や検出記録は送りません。</p>
+  {{if .Checked.ID}}
+  <section class="card" aria-labelledby="models-heading">
+    <h2 id="models-heading">{{.Checked.Name}}</h2>
+    {{if .Failed}}
+      <p class="msg msg-error" role="alert">一覧を取得できませんでした。接続先の起動状態、URL、認証設定とモデル一覧へのアクセス権を確認してください。</p>
+    {{else}}
+      <p role="status">モデルを {{.ModelCount}} 件取得しました。生成可否は未確認です。</p>
+      <details class="finding-context" open>
+        <summary>モデル ID{{if gt .ModelCount 100}}（先頭100件）{{end}}</summary>
+        <ul class="settings-list">
+          {{range .Models}}<li><code>{{.}}</code></li>{{end}}
+        </ul>
+      </details>
+      <details class="finding-context">
+        <summary>端末で一覧を取得する・和訳と要約に使う</summary>
+        <p>同じ設定の端末で実行してください。生成するときは MODEL_ID を置き換え、公開情報だけの JSON を用意します。</p>
+        <code>./dependabot-alert-notice ai models --provider {{.Checked.ID}}</code>
+        <code>./dependabot-alert-notice ai generate --provider {{.Checked.ID}} --model MODEL_ID --public &lt; public.json</code>
+        <p>資料の形式と Windows での手順は docs/ai-summary.md を参照してください。</p>
+      </details>
+    {{end}}
+  </section>
+  {{end}}
+  <section class="card" aria-labelledby="profiles-heading">
+    <h2 id="profiles-heading">接続先を確認する</h2>
+    <p class="field-hint">直近で取得できた接続先の番号だけをこのブラウザーに記憶します。自動評価や CLI の設定は変わりません。</p>
+    <ul class="settings-list">
+      {{range .Profiles}}{{if .Configured}}
+      <li class="settings-entry">
+        <div>
+          <strong>{{.Name}}</strong>
+          {{if eq .ID $.Last}}<span class="badge badge-info">前回取得</span>{{end}}
+          <p class="field-hint">{{if .BaseVariable}}URL 設定あり ｜ <code>{{.BaseVariable}}</code>{{else}}この端末の既定のプロキシ ｜ 127.0.0.1:8645{{end}}</p>
+        </div>
+        <form method="post" action="/settings/ai">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button type="submit" class="btn btn-ghost interactive-scale" name="profile" value="{{.ID}}" aria-label="{{.Name}} のモデル一覧を取得">モデル一覧を取得</button>
+        </form>
+      </li>
+      {{end}}{{end}}
+    </ul>
+  </section>
+  <section class="card" aria-labelledby="setup-heading">
+    <h2 id="setup-heading">OpenAI 互換サービスを追加する</h2>
+    <p>本体を起動する環境で、接続先ごとに URL とキーを対で設定して本体を再起動してください。削除する場合は両方を解除します。</p>
+    <p class="field-hint">URL は HTTPS の API ルートまで指定します。例 <code>https://provider.example/v1</code>。ループバック IP では HTTP とキーの省略が可能です。キーを画面に入力する必要はありません。</p>
+    <details class="finding-context">
+      <summary>接続先ごとの環境変数を表示</summary>
+      <ul class="settings-list">
+        {{range .Profiles}}{{if .BaseVariable}}
+        <li class="settings-entry">
+          <div><strong>{{.Name}}</strong> <span class="field-hint">{{if .Configured}}URL 設定あり{{else}}未設定{{end}}</span></div>
+          <div><code>{{.BaseVariable}}</code><code>{{.KeyVariable}}</code></div>
+        </li>
+        {{end}}{{end}}
+      </ul>
+    </details>
+  </section>
+</div>
+{{end}}
