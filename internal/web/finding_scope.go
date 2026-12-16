@@ -1,0 +1,25 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
+)
+
+// Snapshot targets before taking any database locks. The same request can
+// read a detail, a related page and a queue under a single monitoring policy.
+func (s *Server) withFindingScope(r *http.Request) *http.Request {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return r
+	}
+	path := r.URL.Path
+	if path != "/security" && path != "/assets" && !strings.HasPrefix(path, "/assets/") &&
+		path != "/findings" && !strings.HasPrefix(path, "/findings/") &&
+		path != "/api/v1/findings" && !strings.HasPrefix(path, "/api/v1/findings/") {
+		return r
+	}
+	s.cfgMu.RLock()
+	defer s.cfgMu.RUnlock()
+	return r.WithContext(store.WithFindingTargets(r.Context(), s.cfg.Targets))
+}

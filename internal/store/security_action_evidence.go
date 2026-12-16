@@ -30,7 +30,9 @@ func (s *Store) QueryActionEvidence(ctx context.Context, query FindingQuery) ([]
 	if err := validateFindingQuery(query); err != nil {
 		return nil, 0, fmt.Errorf("validate action query: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return nil, 0, fmt.Errorf("wait for action evidence: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -38,8 +40,13 @@ func (s *Store) QueryActionEvidence(ctx context.Context, query FindingQuery) ([]
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return nil, 0, err
+	}
 	where, args := findingQuerySQL(query)
-	from := " FROM findings f JOIN assets a ON a.id=f.asset_id" + where
+	from := " FROM " + scope.table + " f JOIN assets a ON a.id=f.asset_id" + where
+	args = append(scope.args, args...)
 	var total int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count action records: %w", err)

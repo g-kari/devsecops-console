@@ -85,7 +85,9 @@ func (s *Store) QueryFindingsPage(ctx context.Context, query FindingQuery) (Find
 	if err := validateFindingQuery(query); err != nil {
 		return FindingPage{}, fmt.Errorf("validate finding query: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return FindingPage{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -107,7 +109,9 @@ func (s *Store) QueryAssetsPage(ctx context.Context, limit, offset int) (AssetPa
 	if err := validateSecurityPagination(limit, offset); err != nil {
 		return AssetPage{}, fmt.Errorf("validate asset query: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return AssetPage{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -134,7 +138,9 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	if id == "" || !validSecurityQueryText(id, 128) {
 		return FindingDetail{}, fmt.Errorf("get finding detail: %w", ErrFindingNotFound)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return FindingDetail{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -350,7 +356,12 @@ func readFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, exclud
 }
 
 func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, where string, args []any) (FindingPage, error) {
-	from := ` FROM findings AS f JOIN assets AS a ON a.id=f.asset_id` + where
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return FindingPage{}, err
+	}
+	from := " FROM " + scope.table + " AS f JOIN assets AS a ON a.id=f.asset_id" + where
+	args = append(scope.args, args...)
 	page := FindingPage{Items: make([]FindingView, 0), Limit: query.Limit, Offset: query.Offset}
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&page.Total); err != nil {
 		return FindingPage{}, fmt.Errorf("count finding page: %w", err)

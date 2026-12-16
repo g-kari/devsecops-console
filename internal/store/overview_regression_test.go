@@ -76,7 +76,7 @@ func TestLargeOverviewUsesLatestObservationIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.db.Query("EXPLAIN QUERY PLAN " + overviewSourcesSQL())
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN " + overviewSourcesSQL("findings"))
 	if err != nil {
 		t.Fatal(err)
 	}

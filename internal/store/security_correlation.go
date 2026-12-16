@@ -31,7 +31,9 @@ func (s *Store) QueryRelatedFindings(ctx context.Context, id string, query Findi
 	if id == "" || !validSecurityQueryText(id, 128) {
 		return RelatedFindingPage{}, fmt.Errorf("get related anchor: %w", ErrFindingNotFound)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return RelatedFindingPage{}, fmt.Errorf("wait for related findings: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
