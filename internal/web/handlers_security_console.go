@@ -53,8 +53,42 @@ func nativeConsolePath(path string) bool {
 	return false
 }
 
+func overviewPrefetch(r *http.Request) bool {
+	for _, header := range []string{"Sec-Purpose", "Purpose"} {
+		for _, value := range r.Header.Values(header) {
+			purpose, _, _ := strings.Cut(value, ";")
+			if strings.EqualFold(strings.TrimSpace(purpose), "prefetch") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Server) overviewUnavailable(w http.ResponseWriter, r *http.Request, title, message string) {
+	s.renderNativeFindings(w, r, http.StatusServiceUnavailable, "findings_error.html", struct {
+		Title, Message string
+		Status         int
+	}{title, message, http.StatusServiceUnavailable})
+}
+
+// Give the normal 8s query deadline time to render an actionable error. If
+// a driver is still unwinding, bound the HTTP wait independently of that work.
+func (s *Server) overviewHandler(limit time.Duration) http.Handler {
+	bounded := http.TimeoutHandler(http.HandlerFunc(s.handleNativeOverview), limit,
+		`<!doctype html><html lang="ja"><meta charset="utf-8"><title>概要</title><h1>概要の読み込みを中断しました</h1><p><a href="/security">概要を再読み込み</a>　<a href="/findings">対応一覧へ</a></p></html>`)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Context().Err() != nil {
+			w.Header().Set("Retry-After", "5")
+			s.overviewUnavailable(w, r, "概要の読み込みを中断しました", "しばらく待ってから概要を再読み込みしてください。")
+			return
+		}
+		bounded.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) registerSecurityConsole(mux *http.ServeMux) {
-	mux.HandleFunc("GET /security", s.handleNativeOverview)
+	mux.Handle("GET /security", s.overviewHandler(9*time.Second))
 	mux.HandleFunc("GET /assets", s.handleNativeAssets)
 	mux.HandleFunc("GET /assets/{id}", s.handleNativeAsset)
 	mux.HandleFunc("GET /integrations", s.handleNativeIntegrations)
@@ -102,16 +136,16 @@ func (s *Server) handleNativeOverview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	overview, err := s.store.QuerySecurityOverview(ctx, at)
+	if r.Context().Err() != nil {
+		return
+	}
 	summary := time.Since(started)
 	w.Header().Set("Server-Timing", fmt.Sprintf("overview;dur=%d", summary.Milliseconds()))
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			slog.WarnContext(r.Context(), "Overview deadline reached", "elapsed_ms", summary.Milliseconds())
 			w.Header().Set("Retry-After", "5")
-			s.renderNativeFindings(w, r, http.StatusServiceUnavailable, "findings_error.html", struct {
-				Title, Message string
-				Status         int
-			}{"概要の集計に時間がかかっています", "集計を中断しました。しばらく待ってから概要を再読み込みするか、対応一覧を開いてください。", http.StatusServiceUnavailable})
+			s.overviewUnavailable(w, r, "概要の集計に時間がかかっています", "集計を中断しました。しばらく待ってから概要を再読み込みするか、対応一覧を開いてください。")
 			return
 		}
 		slog.ErrorContext(r.Context(), "Security overview read failed", "error", err)
@@ -124,6 +158,9 @@ func (s *Server) handleNativeOverview(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	collectionStart := time.Now()
 	data.Collections, err = s.store.QueryConnectorStatusPage(collectionCtx, store.ConnectorStatusQuery{AsOf: at, Limit: 5})
+	if r.Context().Err() != nil {
+		return
+	}
 	collection := time.Since(collectionStart)
 	w.Header().Add("Server-Timing", fmt.Sprintf("collections;dur=%d", collection.Milliseconds()))
 	if summary+collection >= time.Second {

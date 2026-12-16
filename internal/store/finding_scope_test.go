@@ -2,12 +2,46 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
+
+func TestOverviewBulkExclusionAndRestoration(t *testing.T) {
+	s := newSecurityQueryTestStore(t)
+	const n = 4000
+	for _, statement := range []string{
+		`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<=4000)
+		 INSERT INTO assets(id,type,provider,account,region,native_id,environment,criticality,body_json)
+		 SELECT n,'repository','github','example','','example/service-'||n,'','','{}' FROM seq`,
+		`INSERT INTO findings(id,category,asset_id,canonical_key,severity,triage_status,source_status,first_seen,last_seen,fingerprint,body_json)
+		 SELECT 'f-'||id,'vulnerability',id,id,'low','new','active','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','hash','{}' FROM assets`,
+		`INSERT INTO observations(id,source,account,source_finding_id,finding_id,ingest_run_id,raw_ref,observed_at,fingerprint,body_json)
+		 SELECT 'o-'||id,'dependabot','example',id,id,'test-run','','2026-01-01T00:00:00Z','hash','{}' FROM findings`,
+	} {
+		if _, err := s.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	excluded := make([]string, n)
+	for i := range excluded {
+		excluded[i] = fmt.Sprintf(" SERVICE-%d ", i+1)
+	}
+	for _, blocked := range [][]string{excluded, nil} {
+		start := time.Now()
+		ctx := WithFindingTargets(t.Context(), []config.Target{{Owner: "EXAMPLE", Excludes: blocked}})
+		view, err := s.QuerySecurityOverview(ctx, start)
+		want := n + 1 - len(blocked)
+		if err != nil || view.Total != want || view.Active != want || view.Assets != n+1 ||
+			view.AssetsWithoutFindings != len(blocked) || len(view.Sources) != 1 || view.Sources[0].Count != want {
+			t.Fatalf("excluded %d, want %d remaining: %+v, %v", len(blocked), want, view, err)
+		}
+		t.Logf("excluded=%d, active=%d, elapsed=%v", len(blocked), view.Active, time.Since(start))
+	}
+}
 
 func TestFindingScopeBeforeCountPagingAndSourceProjection(t *testing.T) {
 	s := newSecurityQueryTestStore(t)

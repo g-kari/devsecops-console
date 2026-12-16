@@ -37,6 +37,7 @@ type findingActionGroup struct {
 
 type findingActionRow struct {
 	store.ActionEvidence
+	Context    deploymentView
 	DetailURL  string
 	CVEURL     string
 	Notes      string
@@ -67,6 +68,22 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := buildFindingActions(items, state, time.Now().UTC())
+	ids := make([]string, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+	}
+	contexts, err := s.store.FindingContexts(r.Context(), ids)
+	if err != nil {
+		s.nativeFindingReadError(w, r, "action_context", err)
+		return
+	}
+	list := state.values().Encode()
+	for _, group := range data.Groups {
+		for i := range group.Rows {
+			row := &group.Rows[i]
+			row.Context = newDeploymentView(row.ID, row.AssetEnvironment, contexts[row.ID], list, "actions")
+		}
+	}
 	data.Total = total
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/actions", state.values(), total, query.Limit, state.Offset)
 	s.renderNativeFindings(w, r, http.StatusOK, "finding_actions.html", data)
@@ -197,7 +214,7 @@ func actionEvidenceNotes(e store.ActionEvidence, at time.Time) string {
 		notes = append(notes, "対象のリビジョンを特定できません")
 	}
 	if missingActionField(e.AssetEnvironment) {
-		notes = append(notes, "環境不明")
+		notes = append(notes, "検出元の環境不明")
 	}
 	if e.Category == "vulnerability" && (missingActionField(e.PackageName) || missingActionField(e.PackageEcosystem) ||
 		missingActionField(e.InstalledVersion) || missingActionField(e.FilePath)) {

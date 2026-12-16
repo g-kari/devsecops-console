@@ -27,6 +27,7 @@ func TestSettingsDirectoryLinksReachRenderedGroups(t *testing.T) {
 				t.Error("expected a labelled, local-only settings search")
 			}
 			for id, labels := range map[string][]string{
+				"linear-setup":          {"課題", "Issue", "チーム", "接続確認"},
 				"notification-settings": {"通知する重要度", "通知をまとめる間隔"},
 				"slack-settings":        {"承認許可ユーザー", "App Token", "Slack User ID"},
 				"poll-settings":         {"取得する重要度", "承認/却下機能"},
@@ -46,7 +47,8 @@ func TestSettingsDirectoryLinksReachRenderedGroups(t *testing.T) {
 				}
 			}
 			for id, visible := range map[string]bool{
-				"github-app": true, "startup": true, "settings-all": true, "appearance": true, "monitor-targets": true, "rss-feeds": true,
+				"linear-setup": true,
+				"github-app":   true, "startup": true, "settings-all": true, "appearance": true, "monitor-targets": true, "rss-feeds": true,
 				"poll-settings": true, "notification-settings": true, "slack-settings": true, "discord-settings": true,
 				"ai-evaluation": true, "cli-paths": true, "settings-save": true,
 				"codex-auth": provider == "codex", "sandbox-settings": provider != "hermes",

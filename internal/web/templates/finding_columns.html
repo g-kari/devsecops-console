@@ -17,7 +17,6 @@
     {{if not .Position}}<p class="finding-notice">この案件は一覧の現在のページにはありません。</p>{{end}}
     {{template "fcIdentity" .}}
     <h2>{{.Step.Task}}</h2>
-    <p class="fc-meta">{{if .Detail.Finding.Title}}{{.Detail.Finding.Title}}{{else}}{{.Detail.Finding.ID}}{{end}}</p>
     <h3>次にすること</h3>
     <p>{{.Step.Reason}}</p>
     <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
@@ -28,7 +27,7 @@
       <div><dt>配備情報</dt><dd>{{if .Context.Entries}}手入力 {{len .Context.Entries}}件 · <a href="#versions">内容を確認</a>{{else}}<a href="{{.Context.EditURL}}">{{if .Detail.Asset.Environment}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>{{end}}</dd></div>
     </dl>
     <a class="fc-link" href="/findings/{{.Detail.Finding.ID}}/priority-preview">優先度を試算</a>
-    <a class="fc-link" id="open-summary" href="#summary">AI要約・和訳</a>
+    <a class="fc-link" id="open-summary" href="#summary">{{if .Review}}AI の一次整理{{if .Review.Evaluation}}を読む{{end}}{{else}}AI要約・和訳{{end}}</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
     <a class="fc-link" id="open-linear" href="#linear">Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</a>
     {{template "nativeInvestigations" .}}
@@ -54,12 +53,13 @@
     <a class="fc-link" id="open-original" href="#original">元の記録</a>
     <a class="fc-link" href="/assets/{{.Detail.Asset.ID}}">資産の詳細</a>
   </section>
-  <section class="fc-pane fc-fact" id="summary" tabindex="-1" aria-label="AI要約・和訳">
+  <section class="fc-pane fc-fact" id="summary" tabindex="-1" aria-label="AI の一次整理・和訳">
     <div class="fc-tools"><a href="#open-summary">対応判断へ戻る</a></div>
     {{template "fcIdentity" .}}
-    <h2>AI要約・和訳</h2>
-    <p>この画面では要約・和訳は未提供です。</p>
+    {{if .Review}}<h2>AI の一次整理</h2>{{template "savedReview" .}}{{end}}
+    <h3>公開資料の AI要約・和訳</h3>
     <p>公開資料の翻訳と要約は端末で実行できます。結果は端末に表示し、検出内容をここから送信することはありません。</p>
+    <a class="fc-link" href="{{.AISettingsURL}}">AI 接続先を確認</a>
     <details class="finding-context"><summary>手動で翻訳する手順</summary>
       <p>接続先を設定し、本体のコマンドに続けて実行してください。公開を確認した資料だけを指定します。</p>
       <p><code>ai models --provider compatible</code></p>
@@ -100,8 +100,32 @@
 </div>
 {{end}}
 
-{{define "fcIdentity"}}<p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
+{{define "fcIdentity"}}
+{{template "findingSubject" .Detail.Finding}}
+<p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
+
+{{define "savedReview"}}
+  {{with .Review.Evaluation}}
+    <p class="fc-meta">AI 生成 · {{.Provenance.Provider}} / {{if .Provenance.Model}}{{.Provenance.Model}}{{else}}既定モデル{{end}} · {{.Provenance.EvaluatedAt.UTC.Format "2006-01-02 15:04"}} UTC{{if .Provenance.Reused}} · 同じ入力の評価を再利用{{end}}</p>
+    <h3>想定される影響</h3>
+    <p class="pre-wrap">{{findingOrUnknown .Impact}}</p>
+    <h3>確認する利用条件</h3>
+    <p class="pre-wrap">{{findingOrUnknown .Reasoning}}</p>
+    <p>AI の提案　<strong>{{if eq .Recommendation "manual-review"}}担当者が確認（manual-review）{{else}}{{findingOrUnknown .Recommendation}}{{end}}</strong></p>
+    <p class="finding-notice">実際の環境と照合して担当者が判断してください。この提案で承認・解消は行われません。</p>
+  {{else}}
+    <p>{{.Review.Status}}</p>
+    <a href="/settings#ai-evaluation">AI 評価の設定を確認</a>
+  {{end}}
+  <h3>担当者が確認すること</h3>
+  <ul class="review-checks">
+    <li>{{if .Context.Names}}対象環境　{{.Context.Names}}{{else}}<a href="{{.Context.EditURL}}#environment">利用環境を入力</a>{{end}}</li>
+    <li>{{if .Context.Entries}}<a href="{{if .Queue}}#versions{{else}}#deployment{{end}}">配備版と公開範囲を照合</a>{{else}}<a href="{{.Context.VersionsURL}}#version">配備版と公開範囲を入力</a>{{end}}</li>
+    <li><a href="{{if .Queue}}#original{{else}}#finding-object-heading{{end}}">検出元の記録と照合</a></li>
+  </ul>
+  {{if .Review.AlertID}}<a class="fc-link" href="/alerts/{{.Review.AlertID}}">元のアラートで評価と対応状況を確認</a>{{end}}
+{{end}}
 
 {{define "nativeLinear"}}
 {{if .Linear}}
@@ -129,6 +153,7 @@
 {{end}}
 <details class="finding-context"{{if not .Linear}} open{{end}}>
   <summary>チームごとに Issue を関連付ける</summary>
+  <a href="/settings#linear-setup">Linear の初期設定と接続確認</a>
   <p>端末で本体のコマンド名に続けて実行します。環境変数 LINEAR_API_KEY と LINEAR_TEAM_ID を設定し、必要に応じて --db で本体の DB を指定してください。</p>
   <h3>既存の Issue を使う</h3>
   <p>例の DEV-42 を対象の番号に置き換えます。</p>
@@ -136,6 +161,8 @@
   <h3>新規起票の内容を確認する</h3>
   <code>linear preview --finding {{.Detail.Finding.ID}}</code>
   <p>確認だけでは作成されません。出力された送信先と内容を確認してから、作成に進んでください。</p>
+  <p>許可する場合のみ、確認コードを置き換えて実行します。結果が不明な場合は再送せず、状態を照合してください。</p>
+  <code>linear create --finding {{.Detail.Finding.ID}} --approve 確認コード</code>
 </details>
 {{end}}
 

@@ -123,6 +123,8 @@ func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
 	}
 	list := state.values().Encode()
 	switch values.Get("panel") {
+	case "actions":
+		return "/findings/actions?" + list + "#action-" + id, nil
 	case "queue":
 		return "/findings?" + list + "#row-" + id, nil
 	case "decision", "versions":
@@ -158,6 +160,10 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 	detail, err := s.store.GetFindingDetail(r.Context(), id)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "context_detail", err)
+		return
+	}
+	if detail.OutsideMonitoring(r.Context()) {
+		http.Redirect(w, r, "/findings/"+url.PathEscape(id), http.StatusSeeOther)
 		return
 	}
 	back, err := deploymentBackURL(r, id, detail.Asset.ID)

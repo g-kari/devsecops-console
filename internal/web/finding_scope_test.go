@@ -41,6 +41,16 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		t.Fatalf("before exclusion: %+v", got)
 	}
 	change("exclude")
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "/settings/finding-context/"+hide, strings.NewReader("csrf_token=test&operation=save&environment=test&revision=0"))
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "test"})
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/findings/"+hide {
+			t.Fatalf("stale %s editor did not return to history: %d", method, rec.Code)
+		}
+	}
 	reportResult := httptest.NewRecorder()
 	handler.ServeHTTP(reportResult, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities?repo=example/excluded&page=2", nil))
 	report := reportResult.Body.String()
@@ -67,7 +77,8 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 	findingsAPIRequest(t, srv, http.MethodGet, "/api/v1/findings/"+hide, http.StatusOK)
 	for _, suffix := range []string{"", "?list=limit%3D5"} {
 		history := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide+suffix, http.StatusOK)
-		if !strings.Contains(history, "監視対象外の保存履歴") || strings.Contains(history, "この資産で次に確認すること") || strings.Contains(history, "linear preview") {
+		if !strings.Contains(history, "監視対象外の保存履歴") || strings.Contains(history, "この資産で次に確認すること") || strings.Contains(history, "linear preview") ||
+			strings.Contains(history, "case create") || strings.Contains(history, "priority-preview") {
 			t.Error("bookmark should show retained history without active prompts")
 		}
 	}

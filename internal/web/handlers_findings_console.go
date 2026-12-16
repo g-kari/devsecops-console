@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/evaluator"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -60,9 +61,11 @@ type nativeFindingsPage struct {
 }
 
 type nativeFindingDetailPage struct {
+	Review         *findingReview
 	Investigations []store.InvestigationSummary
 	Context        deploymentView
 	HistoryOnly    bool
+	AISettingsURL  string
 
 	Linear      []store.LinearLink
 	Queue       *nativeFindingsPage
@@ -325,6 +328,11 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.HistoryOnly = detail.OutsideMonitoring(r.Context())
+	data.Review = s.savedFindingReview(r, detail)
+	data.AISettingsURL = "/settings#ai-setup"
+	if localAISettingsRequest(r) {
+		data.AISettingsURL = "/settings/ai"
+	}
 	data.Context = newDeploymentView(id, detail.Asset.Environment, contexts[id], list, "decision")
 	data.Step = data.Step.withDeployment(data.Context)
 	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
@@ -362,6 +370,37 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		data.NextURL += "#related"
 	}
 	s.renderNativeFindings(w, r, http.StatusOK, "finding_detail.html", data)
+}
+
+type findingReview struct {
+	AlertID    int
+	Status     string
+	Evaluation *model.Evaluation
+}
+
+func (s *Server) savedFindingReview(r *http.Request, detail store.FindingDetail) *findingReview {
+	record, err := s.store.FindingReview(r.Context(), detail)
+	if err != nil {
+		slog.WarnContext(r.Context(), "Saved review unavailable", "error", err)
+		return &findingReview{Status: "保存済みの評価を読み込めませんでした。"}
+	}
+	if record == nil {
+		return nil
+	}
+	review := &findingReview{AlertID: record.Alert.ID}
+	switch {
+	case record.EvalStatus == model.EvalStatusEvaluating:
+		review.Status = "評価中です。完了後に再読み込みしてください。"
+	case record.EvalStatus == model.EvalStatusFailed:
+		review.Status = "評価に失敗しました。評価先と実行環境を確認してください。"
+	case record.Evaluation == nil:
+		review.Status = "完了した評価はまだありません。"
+	case !evaluator.MatchesSavedInput(record.Alert, record.Evaluation.Provenance):
+		review.Status = "現在の入力との一致を確認できない過去の評価です。元のアラートで確認してください。"
+	default:
+		review.Evaluation = record.Evaluation
+	}
+	return review
 }
 
 func (s *Server) nativeFindingReadError(w http.ResponseWriter, r *http.Request, operation string, err error) {

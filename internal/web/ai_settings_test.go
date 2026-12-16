@@ -116,6 +116,10 @@ func TestAISettingsChecksOnlyTheSelectedProfile(t *testing.T) {
 		!strings.Contains(post.Header().Get("Set-Cookie"), lastAIProfile+"=compatible-2") {
 		t.Fatal("expected one check, a model list and only the successful profile ID remembered")
 	}
+	if strings.Count(post.Body.String(), "ai generate --provider compatible-2 --model example-model --public") != 2 ||
+		!strings.Contains(post.Body.String(), "Windows PowerShell") {
+		t.Fatal("missing model-specific commands for both platforms")
+	}
 	failed := httptest.NewRecorder()
 	r := aiRequest("POST", "csrf_token=test-token&profile=hermes")
 	r.AddCookie(&http.Cookie{Name: lastAIProfile, Value: "compatible-2"})

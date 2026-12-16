@@ -62,7 +62,11 @@
   {{else if .Rows}}
     {{template "nativeFindingRows" .Rows}}
   {{else}}
-    <div class="finding-empty"><h3>一致する Finding がありません</h3><p>検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。</p><a class="btn btn-ghost" href="/findings">すべての Findings を見る</a></div>
+    <div class="finding-empty"><h3>一致する Finding がありません</h3>
+      {{if or .Query.Search .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID .Query.Offset}}
+        <p>検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。</p><a class="btn btn-ghost" href="/findings">すべての Findings を見る</a>
+      {{else}}{{template "monitoringSetup"}}{{end}}
+    </div>
   {{end}}
   <nav class="pagination" aria-label="Findings のページ">
     {{if .PreviousURL}}<a class="btn btn-ghost interactive-scale" rel="prev" href="{{.PreviousURL}}">{{if eq .Query.View "focus"}}前の1件{{else}}前へ{{end}}</a>{{end}}

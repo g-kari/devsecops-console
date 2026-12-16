@@ -44,3 +44,22 @@ func TestMonitoringPrecedenceAndUnconfiguredRepos(t *testing.T) {
 		t.Fatal("no targets should not enable monitoring")
 	}
 }
+
+func TestMonitoringMatcherAgreesWithSingleRepositoryPolicy(t *testing.T) {
+	for _, targets := range [][]config.Target{
+		nil,
+		{{Owner: "ORG", Repo: "only", Excludes: []string{"other"}}, {Owner: "org"}},
+		{{Owner: "ORG", Repo: "only"}, {Owner: " Org ", Excludes: []string{" ONLY "}}},
+		{{Owner: "ORG", Repo: "only", Excludes: []string{"only"}}},
+		{{Owner: "org", Excludes: []string{"Kit"}}},
+	} {
+		match := MonitoringMatcher(targets)
+		for _, owner := range []string{"", " org ", "elsewhere"} {
+			for _, repo := range []string{"", "  ", " Only ", "other", "Kit", "Kit"} {
+				if want := IsMonitored(targets, owner, repo); match(owner, repo) != want {
+					t.Errorf("%+v %q/%q: expected monitored=%v", targets, owner, repo, want)
+				}
+			}
+		}
+	}
+}
