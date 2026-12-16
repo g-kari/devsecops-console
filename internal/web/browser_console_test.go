@@ -371,6 +371,7 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 	}
 	for _, finding := range findings.Items {
 		allowedPaths["/findings/"+finding.ID] = true
+		allowedPaths["/settings/finding-context/"+finding.ID] = true
 	}
 	for _, record := range s.store.List() {
 		allowedPaths[fmt.Sprintf("/alerts/%d", record.Alert.ID)] = true
