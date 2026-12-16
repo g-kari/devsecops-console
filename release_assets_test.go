@@ -47,7 +47,7 @@ func TestReleaseWorkflowUsesModuleGoVersionAndTestsMacArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(body)
-	for _, required := range []string{"go-version-file: go.mod", "workflow_dispatch:", "go test", "macos-", "--version", "Start.command", "needs: [mac-build, mac-test]", "contents: write", "gh release upload"} {
+	for _, required := range []string{"go-version-file: go.mod", "workflow_dispatch:", "go test", "macos-", "--version", "Start.command", "needs: [mac-build, mac-test, screenshots]", "contents: write", "gh release upload"} {
 		if !strings.Contains(text, required) {
 			t.Errorf("release workflow missing %q", required)
 		}
@@ -130,12 +130,18 @@ func TestReleaseWorkflowPublishesStableTagsOnlyAfterAssetUpload(t *testing.T) {
 		return index, found
 	}
 
-	release := requireNeeds("release", "mac-build", "mac-test")
+	requireNeeds("screenshots", "prepare-tag")
+	release := requireNeeds("release", "mac-build", "mac-test", "screenshots")
 	requireNeeds("release-linux-smoke", "release")
 	requireNeeds("release-windows-smoke", "release")
 	publish := requireNeeds("publish", "release", "release-linux-smoke", "release-windows-smoke")
-	findStep(release, "gh release upload")
+	_, upload := findStep(release, "gh release upload")
 	verifyIndex, verify := findStep(publish, "gh release download")
+	for _, asset := range []string{"screenshots.zip", "console-preview.png", "console-preview-dark.png"} {
+		if !strings.Contains(upload.Run, "gallery/"+asset) || !strings.Contains(verify.Run, asset) || !strings.Contains(verify.Run, `cmp "gallery/$name"`) {
+			t.Errorf("missing gallery upload or verification: %s", asset)
+		}
+	}
 	publishIndex, publication := findStep(publish, "gh release edit")
 	if verifyIndex >= publishIndex {
 		t.Fatal("publication must follow draft asset readback")

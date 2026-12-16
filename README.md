@@ -12,6 +12,17 @@ GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価
 
 共通セキュリティ基盤は [Phase 0](docs/security-phase0.md)、Trivy JSONのoffline取込と読み取り専用Findings APIは [Phase 1の最初の実装](docs/security-phase1.md) を参照してください。GitHub Code Scanning JSONのoffline取込は [Phase 1の次の実装](docs/security-code-scanning.md) を参照してください。Secret Scanningの秘密値を含まないoffline metadata取込は [Phase 1の第三の実装](docs/security-secret-scanning.md) を参照してください。EPSS/KEVのoffline証拠付加は [Phase 1の第四の実装](docs/security-enrichment.md) を参照してください。出典ID・native ID検索・同一CVEの関連Finding APIは [Phase 1の第五の実装](docs/security-correlation.md) を参照してください。既存Dependabotの承認・評価・通知フローは維持します。
 
+## 最新の安定版の画面
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/g-kari/devsecops-console/releases/latest/download/console-preview-dark.png">
+  <img alt="対応一覧（固定デモデータ）" src="https://github.com/g-kari/devsecops-console/releases/latest/download/console-preview.png">
+</picture>
+
+[スクリーンショットをまとめてダウンロード](https://github.com/g-kari/devsecops-console/releases/latest/download/screenshots.zip)。概要・対応一覧・資産台帳・設定の表示範囲を、PC（1440×1000）とスマホ（390×844）の明暗両方で撮影します。`current/` に公開版、`compare/` に左が前の安定版、右が公開版の比較画像、`revisions.json` に比較したコミットを収録します。画像とリンクはこの機能を含む最初の安定版の公開後から利用できます。
+
+PRでは Actions の **UI screenshots → ui-gallery** から同じ形式の比較を取得できます（14日間）。左がベース、右がPRの先端です。実データや本番URLは使わず、各版のブラウザーテスト用データを使います。テストデータ自体の変更も差分に含まれます。
+
 ## 30秒デモ
 
 [![デモ：同じCVEのDependabotとTrivyの検出を並べて確認](docs/media/devsecops-console-demo.png)](docs/media/devsecops-console-demo.mp4)
