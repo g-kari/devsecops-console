@@ -11,7 +11,7 @@
     <span class="finding-env">{{if .AssetEnvironment}}{{.AssetEnvironment}}{{else}}環境不明{{end}}</span>
   </div>
   <div class="finding-item-main">
-    <h3><a href="{{.DetailURL}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
+    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
     <p>{{.Step.Reason}}</p>
   </div>
   <div class="finding-status">

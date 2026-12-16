@@ -1125,6 +1125,7 @@
     @container (max-width: 48rem) {
       .fc-pane .finding-item { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: 1rem .75rem .375rem; }
       .fc-pane .finding-item > * { grid-column: 1; }
+      .fc-pane .finding-status, .fc-pane .finding-record-label { grid-area: auto / 1; }
       .fc-pane .finding-item-main { grid-row: 1; }
       .fc-pane .finding-item-main h3 a { display: flex; align-items: center; gap: .5rem; }
       .fc-pane .finding-identity, .fc-pane .finding-status {
@@ -1143,6 +1144,16 @@
       .fc-pane .finding-origin .finding-record-title { font-size: .875rem; }
       .fc-pane .finding-item-main p { font-size: .9375rem; }
       .fc-pane .finding-asset-link { overflow-wrap: anywhere; min-width: 0; }
+      /* A narrow queue beside a decision keeps the item identity and status in view.
+         Expanding its record restores the full title and reasoning inline. */
+      .fc-board:not([data-depth="1"]) .finding-item { gap: .125rem; padding-block: .75rem .25rem; }
+      .fc-board:not([data-depth="1"]) .finding-item:not(:has(.finding-origin[open])) .finding-item-main p { display: none; }
+      .fc-board:not([data-depth="1"]) .finding-origin > summary {
+        grid-template-columns: auto minmax(0, 1fr); gap: .625rem; align-items: center; min-height: 44px;
+      }
+      .fc-board:not([data-depth="1"]) .finding-origin:not([open]) .finding-record-title {
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
     }
     @container (max-width: 21rem) {
       .fc-pane .finding-work-filters .finding-query-line { margin: 0; }

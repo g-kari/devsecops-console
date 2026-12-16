@@ -1592,6 +1592,37 @@ async function main() {
     await navigate(session, base+fixture.cleared_source_url);
     const cleared=await ev(session, `(()=>{const link=[...document.querySelectorAll('a')].find(a=>a.getAttribute('href')?.startsWith('/findings?asset_id='));return{all:link?!new URL(link.href).searchParams.has('source'):false,anchor:!!document.querySelector('a[href="/findings/${fixture.anchor_id}"]')}})()`);
     assert(cleared.all&&cleared.anchor, 'cleared source inherited return-list source');
+    // Walk the contextual finding from the grouped queue using keyboard links.
+    // Only the newest panes should remain visible as the viewport fills up.
+    await navigate(session, base+'/findings?limit=5&view=asset');
+    const row=await ev(session, "document.querySelector('.fc-queue .finding-item-main h3 a')?.id");
+    assert(row, 'grouped finding lacks a return anchor');
+    const visiblePanes=()=>ev(session, `Array.from(document.querySelectorAll('.fc-board > .fc-pane'))
+      .filter(p=>p.getClientRects().length).map(p=>p.classList[1])`);
+    const expectPanes=async (...names)=>assert.deepEqual(await visiblePanes(), viewport.mobile?names.slice(-1):names);
+    assert(await ev(session, `Array.from(document.querySelectorAll('.fc-queue .finding-item')).every(item=>{
+      const task=item.querySelector('.finding-item-main').getBoundingClientRect();
+      const state=item.querySelector('.finding-status').getBoundingClientRect();
+      return task.bottom<=state.top||state.bottom<=task.top||task.right<=state.left||state.right<=task.left;
+    })`), 'finding action and status overlap');
+    await follow(session, '.fc-queue .finding-item-main h3 a');
+    await expectPanes('fc-queue', 'fc-decision');
+    assert.equal(await ev(session, "document.querySelector('.fc-queue h3 a[aria-current]')?.id"), row);
+    if(!viewport.mobile)await follow(session, '.fc-queue h3 a[aria-current]');
+    await follow(session, '#open-versions');
+    await expectPanes('fc-queue', 'fc-decision', 'fc-fact');
+    await follow(session, '#open-original');
+    await expectPanes('fc-decision', 'fc-fact', 'fc-origin');
+    await follow(session, '#original a[href="#versions"]');
+    await expectPanes('fc-queue', 'fc-decision', 'fc-fact');
+    await follow(session, '#versions a[href="#open-versions"]');
+    await expectPanes('fc-queue', 'fc-decision');
+    const queueReturn=new URL(await follow(session, '#decision .fc-tools a'));
+    assert.equal(queueReturn.searchParams.get('view'), 'asset');
+    assert.equal(queueReturn.searchParams.get('limit'), '5');
+    assert.equal(queueReturn.hash, '#'+row);
+    assert(await ev(session, "!!document.querySelector('.fc-queue h3 a:target')"), 'return missed selected row');
+    checks.flows.push({check:'finding columns, keyboard and grouped queue return',viewport:viewport.name,passed:true});
     // Leave both legacy log streams, then restore the page through real browser
     // history. This covers history-cached documents as well as fresh reloads.
     await navigate(session, base+'/logs');

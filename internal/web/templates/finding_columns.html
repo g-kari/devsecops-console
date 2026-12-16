@@ -9,7 +9,7 @@
       {{if .Position}}
       <span>
         {{if .PrevItem}}<a href="{{.PrevItem}}">前の案件</a>{{end}}
-        <span aria-label="ページ内の位置">{{.Position}} / {{len .Queue.Rows}}</span>
+        <span><span class="assistive">ページ内の位置 </span>{{.Position}} / {{len .Queue.Rows}}</span>
         {{if .NextItem}}<a href="{{.NextItem}}">次の案件</a>{{end}}
       </span>
       {{end}}

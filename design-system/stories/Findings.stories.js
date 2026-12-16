@@ -275,9 +275,11 @@ function queue({ view, expanded = false } = {}) {
         event.preventDefault();
         const key = action.dataset.fact;
         const fact = openPane(action, 'fact', facts[key], '対応判断へ戻る',
-          factBody(row, key) + '<a class="fc-link" id="open-origin" href="#heading-origin">元の記録</a>');
+          factBody(row, key) + (key === 'deployment'
+            ? '<a class="fc-link" id="open-origin" href="#heading-origin">元の記録</a>' : ''));
         fact.querySelector('.fc-meta').textContent = meta;
         const origin = fact.querySelector('#open-origin');
+        if (!origin) return;
         origin.onclick = next => {
           next.preventDefault();
           const record = openPane(origin, 'origin', '元の記録', facts[key] + 'へ戻る', evidence(row));
@@ -418,6 +420,7 @@ export const Columns = {
     await expect(heading('受注処理の依存関係')).toBeVisible();
     await userEvent.click(link('監査結果'));
     await expect(heading('監査結果')).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: '元の記録' })).toBeNull();
     await userEvent.click(link('対応判断へ戻る'));
     await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
     await userEvent.click(link('配備記録'));
