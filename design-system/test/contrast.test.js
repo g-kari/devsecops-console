@@ -67,6 +67,8 @@ const textPairs = [
   ['md-sys-color-on-primary', 'button-hover'],
   ['sidebar-text', 'sidebar-bg'],
   ['sidebar-active', 'sidebar-hover'],
+  ['sidebar-active', 'sidebar-bg'],
+  ['color-bg', 'color-text'],
 ];
 
 const controlPairs = [

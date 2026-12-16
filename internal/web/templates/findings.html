@@ -1,11 +1,11 @@
 {{define "content"}}
 <header class="finding-page-heading finding-work-heading">
-  <h1>対応一覧</h1>
+  <h1>対応一覧 <span class="finding-count">{{.Page.Total}}件</span></h1>
   <form method="get" action="/findings" class="finding-view-switch">
     {{range $name, $values := .SwitchFields}}<input type="hidden" name="{{$name}}" value="{{index $values 0}}">{{end}}
     <label for="finding-view">観点</label>
     <select id="finding-view" name="view">
-      <option value="list" {{if eq .Query.View "list"}}selected{{end}}>一覧（最終検出順）</option>
+      <option value="list" {{if eq .Query.View "list"}}selected{{end}}>最終検出順</option>
       <option value="action" {{if eq .Query.View "action"}}selected{{end}}>作業別</option>
       <option value="asset" {{if eq .Query.View "asset"}}selected{{end}}>資産別</option>
       <option value="environment" {{if eq .Query.View "environment"}}selected{{end}}>環境別</option>
@@ -15,40 +15,40 @@
     <button type="submit" class="btn btn-ghost interactive-scale">切り替え</button>
   </form>
 </header>
-<div class="finding-work-summary">
-  <span>検索に一致 <strong>{{.Page.Total}}</strong> 件</span>
-  <span>このページの Active <strong>{{.Active}}</strong></span>
-  <span>このページの Resolved <strong>{{.Resolved}}</strong></span>
-  <a href="{{.APIURL}}">JSON</a>
-</div>
 <form method="get" action="/findings" class="finding-work-filters" role="search" aria-label="Findings を絞り込む">
   <input type="hidden" name="view" value="{{.Query.View}}">
   <div class="finding-query-line">
-    <label for="finding-q">検索</label>
-    <input id="finding-q" name="q" type="text" maxlength="256" value="{{.Query.Search}}" placeholder="資産名、タイトル、CVE、パッケージ、検出元の ID" aria-describedby="finding-search-hint">
-    <button type="submit" class="btn btn-primary interactive-scale">検索する</button>
+    <label for="finding-q" class="assistive">検索</label>
+    <input id="finding-q" name="q" type="text" maxlength="256" value="{{.Query.Search}}" placeholder="資産名・CVE など" aria-describedby="finding-search-hint">
+    <button type="submit" class="btn btn-primary interactive-scale">検索</button>
   </div>
-  <p class="field-hint" id="finding-search-hint">部分一致。% と _ も文字として検索します。検索すると先頭ページに戻ります。</p>
-  <details class="finding-more-filters" {{if or .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID}}open{{end}}>
-    <summary>絞り込みと表示件数{{if or .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID}}（絞り込み中）{{end}}</summary>
+  <details class="finding-more-filters">
+    <summary>絞り込み{{if or .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID}}中{{end}}</summary>
+    <p class="field-hint" id="finding-search-hint">タイトル、パッケージ、検出元の ID も検索できます。部分一致で、% と _ も文字として扱います。</p>
     <div class="finding-filter-grid">
       <div class="field"><label for="finding-source">検出元</label><input id="finding-source" type="text" name="source" maxlength="64" value="{{.Query.Source}}" list="finding-sources" placeholder="すべて"><datalist id="finding-sources"><option value="dependabot"><option value="trivy"><option value="github_code_scanning"><option value="github_secret_scanning"></datalist></div>
-      <div class="field"><label for="finding-severity">Severity</label><select id="finding-severity" name="severity"><option value="">すべて</option><option value="critical" {{if eq .Query.Severity "critical"}}selected{{end}}>critical</option><option value="high" {{if eq .Query.Severity "high"}}selected{{end}}>high</option><option value="medium" {{if eq .Query.Severity "medium"}}selected{{end}}>medium</option><option value="low" {{if eq .Query.Severity "low"}}selected{{end}}>low</option><option value="unknown" {{if eq .Query.Severity "unknown"}}selected{{end}}>unknown</option></select></div>
-      <div class="field"><label for="finding-source-status">検出元の状態</label><select id="finding-source-status" name="source_status"><option value="">すべて (解決済みを含む)</option><option value="active" {{if eq .Query.SourceStatus "active"}}selected{{end}}>active</option><option value="resolved" {{if eq .Query.SourceStatus "resolved"}}selected{{end}}>resolved</option><option value="suppressed" {{if eq .Query.SourceStatus "suppressed"}}selected{{end}}>suppressed</option><option value="unknown" {{if eq .Query.SourceStatus "unknown"}}selected{{end}}>unknown</option></select></div>
+      <div class="field"><label for="finding-severity">深刻度</label><select id="finding-severity" name="severity"><option value="">すべて</option><option value="critical" {{if eq .Query.Severity "critical"}}selected{{end}}>critical</option><option value="high" {{if eq .Query.Severity "high"}}selected{{end}}>high</option><option value="medium" {{if eq .Query.Severity "medium"}}selected{{end}}>medium</option><option value="low" {{if eq .Query.Severity "low"}}selected{{end}}>low</option><option value="unknown" {{if eq .Query.Severity "unknown"}}selected{{end}}>不明</option></select></div>
+      <div class="field"><label for="finding-source-status">検出元の状態</label><select id="finding-source-status" name="source_status"><option value="">すべて（解決済みを含む）</option><option value="active" {{if eq .Query.SourceStatus "active"}}selected{{end}}>検出中</option><option value="resolved" {{if eq .Query.SourceStatus "resolved"}}selected{{end}}>検出元で解決</option><option value="suppressed" {{if eq .Query.SourceStatus "suppressed"}}selected{{end}}>抑制中</option><option value="unknown" {{if eq .Query.SourceStatus "unknown"}}selected{{end}}>不明</option></select></div>
       <div class="field"><label for="finding-asset">Asset ID</label><input id="finding-asset" name="asset_id" type="text" maxlength="128" value="{{.Query.AssetID}}" placeholder="完全一致"></div>
       <div class="field"><label for="finding-cve">CVE</label><input id="finding-cve" name="cve" type="text" maxlength="28" value="{{.Query.CVEID}}" placeholder="CVE-2026-0001"></div>
       <div class="field"><label for="finding-limit">1 ページの件数</label><input id="finding-limit" name="limit" type="number" min="1" max="200" value="{{.Query.Limit}}" aria-describedby="finding-limit-hint" required><p class="field-hint" id="finding-limit-hint">最大200件。「1件ずつ」でのみ1件に固定します。</p></div>
     </div>
     <div class="finding-filter-actions"><button type="submit" class="btn btn-primary interactive-scale">条件を適用</button><a href="/findings?view={{.Query.View}}">条件をリセット</a></div>
   </details>
+  {{if or .Query.Search .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID}}
+  <div class="finding-applied">
+    {{with .Query.Search}}<span>検索「{{.}}」</span>{{end}}{{with .Query.Source}}<span>検出元 {{.}}</span>{{end}}{{with .Query.Severity}}<span>深刻度 {{.}}</span>{{end}}{{with .Query.SourceStatus}}<span>状態 {{if eq . "active"}}検出中{{else if eq . "resolved"}}検出元で解決{{else if eq . "suppressed"}}抑制中{{else}}{{.}}{{end}}</span>{{end}}{{with .Query.AssetID}}<span>資産 {{.}}</span>{{end}}{{with .Query.CVEID}}<span>{{.}}</span>{{end}}
+    <a href="/findings?view={{.Query.View}}">すべて解除</a>
+  </div>
+  {{end}}
 </form>
 <section class="finding-results" aria-labelledby="findings-heading">
-  <div class="section-heading">
+  <div class="section-heading finding-list-header">
     <h2 id="findings-heading">{{if eq .Query.View "focus"}}1件ずつ確認{{else if eq .Query.View "action"}}作業別{{else if eq .Query.View "asset"}}資産別{{else if eq .Query.View "environment"}}環境別{{else if eq .Query.View "cve"}}CVE別{{else}}次に確認すること{{end}}</h2>
-    <p class="text-muted">{{.First}}{{if ne .First .Last}}–{{.Last}}{{end}} / {{.Page.Total}} 件</p>
+    <a href="{{.StatusURL}}">{{if .Query.SourceStatus}}全状態を表示{{else}}検出中のみ{{end}}</a>
   </div>
   {{if .Groups}}
-    <p class="finding-section-note">このページの記録だけを分類しています。異なる資産や検出元の記録は個別に確認できます。</p>
+    <p class="finding-section-note">このページの記録を分類しています。</p>
     {{range .Groups}}
       <section aria-label="{{.Label}}">
         <div class="finding-group-heading"><strong>{{.Label}}</strong><span>{{len .Rows}} 件</span></div>
@@ -66,6 +66,7 @@
     {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">{{if eq .Query.View "focus"}}次の1件{{else}}次へ{{end}}</a>{{end}}
   </nav>
 </section>
+  <div class="finding-work-summary"><span>このページの Active（検出中） <strong>{{.Active}}</strong>件</span><span>このページの Resolved（解決済み） <strong>{{.Resolved}}</strong>件</span><a href="{{.APIURL}}">一覧の JSON</a></div>
   <details class="finding-source-mix"><summary>表示中の検出元（{{len .Sources}}種類）</summary>{{if .Sources}}<ul>{{range .Sources}}<li><span>{{.Name}}</span><meter value="{{.Count}}" min="0" max="{{len $.Page.Items}}" aria-label="{{.Name}}: 表示中 {{.Count}} 件">{{.Count}}</meter><strong>{{.Count}}</strong></li>{{end}}</ul>{{else}}<p class="text-muted">表示中の Finding はありません。</p>{{end}}</details>
-<p class="finding-section-note">Findings は読み取り専用です。検出元の状態とローカルトリアージは別の指標です。承認・マージは <a href="/">Alerts</a> で扱います。</p>
+<p class="finding-section-note">検出元の状態と社内の判断は別に記録されます。承認やマージは<a href="/">アラート・承認</a>から行えます。</p>
 {{end}}

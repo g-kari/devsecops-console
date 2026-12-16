@@ -1,23 +1,44 @@
 {{define "content"}}
-<h1>設定</h1>
+<div class="settings-page">
+<header class="settings-heading">
+  <h1>設定</h1>
+  <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テスト</a>
+</header>
 {{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}
 {{if .Flash}}<div class="msg msg-success" role="status">{{.Flash}}</div>{{end}}
-<nav class="settings-jump" aria-label="設定項目">
-  <a href="#appearance">表示</a>
-  <a href="#monitor-targets">監視対象</a>
-  {{if .Repositories}}<a href="#observed-repos">取得済み</a>{{end}}
-  <a href="#rss-feeds">RSS・Atom</a>
-  <a href="#poll-settings">監視間隔・ログ</a>
-  <a href="#notification-settings">通知</a>
-  <a href="#slack-settings">Slack</a>
-  <a href="#discord-settings">Discord</a>
-  <a href="#cli-paths">CLI</a>
-  {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth">Codex 認証</a>{{end}}
-  <a href="#ai-evaluation">AI評価</a>
-  {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings">実行環境</a>{{end}}
-  <a href="#settings-save">保存へ</a>
+<nav class="settings-directory" aria-label="設定項目">
+  <div class="settings-search" hidden>
+    <label for="settings-search">設定を探す</label>
+    <input type="search" id="settings-search" aria-controls="settings-links" placeholder="例　承認者、配色、ログ" autocomplete="off">
+    <button type="button" class="btn btn-ghost interactive-scale" aria-expanded="false" aria-controls="settings-links">目次</button>
+    <span role="status"></span>
+  </div>
+  <div id="settings-links">
+    <div>
+      <strong>表示と監視</strong>
+      <a href="#appearance" data-terms="端末に合わせる ライト ダーク モード テーマ 配色を保存">表示・配色</a>
+      <a href="#monitor-targets" data-terms="所有者 監視ターゲット 除外リポジトリ名 GitHub リポジトリ名 組織全体">監視対象</a>
+      {{if .Repositories}}<a href="#observed-repos" data-terms="監視中 対象外">取得済みリポジトリ</a>{{end}}
+      <a href="#rss-feeds" data-terms="フィード名 RSS / Atom URL 配信元 レポート 定期取得 更新間隔 最大件数 / フィード 保存期間（日）">RSS・Atom</a>
+      <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認/却下機能 取得する重要度 直近活動フィルタ">監視間隔・ログ</a>
+    </div>
+    <div>
+      <strong>通知と承認</strong>
+      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度">通知の間隔・条件</a>
+      <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する">Slack・承認者</a>
+      <a href="#discord-settings" data-terms="通知先 Webhook URL">Discord</a>
+    </div>
+    <div>
+      <strong>AIと実行環境</strong>
+      <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度">AI評価</a>
+      {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth" data-terms="ログイン">Codex 認証</a>{{end}}
+      <a href="#cli-paths" data-terms="コマンド gh パス claude パス codex パス">CLI のパス</a>
+      {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 実行方式 隔離 イメージ Claude用 Codex用 メモリ制限 CPU制限 タイムアウト Docker Podman サンドボックス">実行環境</a>{{end}}
+      <a href="#settings-save" data-terms="リセット 設定を保存 変更を取り消す">保存・取り消し</a>
+    </div>
+  </div>
 </nav>
-<section class="card" id="appearance" aria-labelledby="appearance-title">
+<section class="card" id="appearance" tabindex="-1" aria-labelledby="appearance-title">
   <h2 id="appearance-title">表示</h2>
   <form method="POST" action="/settings/appearance" class="appearance-form">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -32,8 +53,8 @@
   <p class="field-hint" id="appearance-hint">このブラウザの全画面に適用します。ほかの設定は一緒に保存されません。</p>
 </section>
 
-<section class="card" id="monitor-targets">
-  <h2>監視ターゲット <span class="badge badge-info">{{len .Config.Targets}}件</span></h2>
+<section class="card" id="monitor-targets" tabindex="-1">
+  <h2>監視対象 <span class="badge badge-info">{{len .Config.Targets}}件</span></h2>
   <p class="field-hint">所有者ごとにリポジトリを登録できます。組織全体を監視する場合は、除外するリポジトリを追加できます。</p>
   <ul class="settings-list">
     {{range $i, $t := .Config.Targets}}
@@ -67,7 +88,7 @@
         </form>
       </div>
     </li>
-    {{else}}<li class="text-muted">ターゲットなし</li>{{end}}
+    {{else}}<li class="text-muted">監視対象はまだ登録されていません。</li>{{end}}
   </ul>
   <form method="POST" action="/settings/targets/add" class="form-row">
     <div class="field"><label for="target-owner">所有者（必須）</label><input type="text" id="target-owner" name="owner" placeholder="your-org" required></div>
@@ -77,7 +98,7 @@
 </section>
 
 {{if .Repositories}}
-<section class="card" id="observed-repos">
+<section class="card" id="observed-repos" tabindex="-1">
   <h2>取得済みリポジトリ <span class="badge badge-info">{{len .Repositories}}件</span></h2>
   <p class="field-hint">対象外にしても既存アラートと評価履歴は保持されます。</p>
   <ul class="settings-list">
@@ -98,7 +119,7 @@
 </section>
 {{end}}
 
-<section class="card" id="rss-feeds">
+<section class="card" id="rss-feeds" tabindex="-1">
   <div class="section-heading">
     <h2>脆弱性RSS / Atom <span class="badge badge-info">{{len .Config.RSS.Feeds}}件</span></h2>
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
@@ -145,7 +166,7 @@
 
 {{/* メイン設定フォーム */}}
 {{if eq .Config.Evaluator.Provider "codex"}}
-<section class="card" id="codex-auth">
+<section class="card" id="codex-auth" tabindex="-1">
   <div class="section-heading"><div><h2>Codex 認証</h2><p class="field-hint">Codex CLIのログイン情報を使用します。認証情報はこのアプリに保存しません。</p></div><span id="codex-auth-status" class="badge badge-pending">確認中</span></div>
   <div class="form-row">
     <form method="POST" action="/settings/codex/login" class="inline-form"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="btn btn-primary" type="submit">ブラウザでCodexを認証</button></form>
@@ -156,9 +177,13 @@
 {{end}}
 <form method="POST" action="/settings" class="settings-general">
   <input type="hidden" name="revision" value="{{.Revision}}">
+  <div class="settings-scope">
+    <span>ここから下の変更はまとめて保存します。</span>
+    <a href="#settings-save">保存欄へ</a>
+  </div>
 
-<div class="card" id="poll-settings">
-  <h2>ポーリング</h2>
+<div class="card" id="poll-settings" tabindex="-1">
+  <h2>監視間隔とログ</h2>
   <div class="table-wrap">
     <table>
       <tbody>
@@ -167,7 +192,7 @@
           <td>
             <div class="input-row">
               <input type="text" id="poll_interval" name="poll_interval" value="{{.Config.PollInterval}}">
-              <span class="field-hint">例: 30m, 1h, 5m</span>
+              <span class="field-hint">30m で30分ごと、1h で1時間ごとに取得します。</span>
             </div>
           </td>
         </tr>
@@ -190,12 +215,12 @@
                 <option value="false" {{if not .Config.DisableApproval}}selected{{end}}>有効（デフォルト）</option>
                 <option value="true"  {{if .Config.DisableApproval}}selected{{end}}>無効（閲覧専用）</option>
               </select>
-              <span class="field-hint">無効にするとボタンが非表示になり、エンドポイントも 403 を返します</span>
+              <span class="field-hint">無効にすると承認・却下ボタンが消え、APIからも操作できなくなります。</span>
             </div>
           </td>
         </tr>
         <tr>
-          <th><label for="fetch_min_severity">取得最低重要度</label></th>
+          <th><label for="fetch_min_severity">取得する重要度</label></th>
           <td>
             <div class="input-row">
               <select id="fetch_min_severity" name="fetch_min_severity">
@@ -204,7 +229,7 @@
                 <option value="high"   {{if eq .Config.FetchMinSeverity "high"   }}selected{{end}}>high 以上</option>
                 <option value="critical" {{if eq .Config.FetchMinSeverity "critical"}}selected{{end}}>critical のみ</option>
               </select>
-              <span class="field-hint">この重要度未満のアラートはGitHub APIから取得しません（件数削減に効果的）</span>
+              <span class="field-hint">指定した重要度以上のアラートをGitHubから取得します。</span>
             </div>
           </td>
         </tr>
@@ -213,7 +238,7 @@
           <td>
             <div class="input-row">
               <select id="active_months" name="active_months">
-                <option value="0"  {{if eq .Config.ActiveMonths 0 }}selected{{end}}>無効（全リポ対象）</option>
+                <option value="0"  {{if eq .Config.ActiveMonths 0 }}selected{{end}}>無効（すべて対象）</option>
                 <option value="3"  {{if eq .Config.ActiveMonths 3 }}selected{{end}}>直近3か月</option>
                 <option value="6"  {{if eq .Config.ActiveMonths 6 }}selected{{end}}>直近6か月</option>
                 <option value="12" {{if eq .Config.ActiveMonths 12}}selected{{end}}>直近12か月</option>
@@ -228,8 +253,8 @@
   </div>
 </div>
 
-<div class="card" id="notification-settings">
-  <h2>通知設定</h2>
+<div class="card" id="notification-settings" tabindex="-1">
+  <h2>通知の間隔と条件</h2>
   <div class="table-wrap">
     <table>
       <tbody>
@@ -238,7 +263,7 @@
           <td><div class="field"><input id="notification_interval" type="text" name="notification_interval" value="{{.Config.NotificationInterval}}"><p class="field-hint">1hで1時間ごとにリポジトリ別の一覧を更新します。変更がない場合は送りません。0sで都度通知に戻せます。</p></div></td>
         </tr>
         <tr>
-          <th><label for="notify_min_severity">通知最低重要度</label></th>
+          <th><label for="notify_min_severity">通知する重要度</label></th>
           <td>
             <div class="input-row">
               <select id="notify_min_severity" name="notify_min_severity">
@@ -256,7 +281,7 @@
   </div>
 </div>
 
-<div class="card" id="slack-settings">
+<div class="card" id="slack-settings" tabindex="-1">
   <h2>Slack</h2>
   <p class="field-hint">SlackとDiscordは併用できます。通知先はそれぞれ1件ずつ設定できます。</p>
   <div class="table-wrap">
@@ -317,7 +342,7 @@
   </fieldset>
 </div>
 
-<div class="card" id="discord-settings">
+<div class="card" id="discord-settings" tabindex="-1">
   <h2>Discord</h2>
   <div class="table-wrap">
     <table>
@@ -337,7 +362,7 @@
   </div>
 </div>
 
-<div class="card" id="cli-paths">
+<div class="card" id="cli-paths" tabindex="-1">
   <h2>CLI のパス</h2>
   <div class="table-wrap">
     <table>
@@ -363,7 +388,7 @@
   </div>
 </div>
 
-<div class="card" id="ai-evaluation">
+<div class="card" id="ai-evaluation" tabindex="-1">
   <h2>AI評価</h2>
   <div class="table-wrap">
     <table>
@@ -387,12 +412,12 @@
                 <option value="false" {{if not .Config.Evaluator.AutoEval}}selected{{end}}>無効（デフォルト）</option>
                 <option value="true"  {{if .Config.Evaluator.AutoEval}}selected{{end}}>有効</option>
               </select>
-              <span class="field-hint">有効時: ポーリング毎に対象重要度を自動評価</span>
+              <span class="field-hint">有効にすると、取得のたびに条件に合うアラートを評価します。</span>
             </div>
           </td>
         </tr>
         <tr>
-          <th><label for="eval_min_severity">評価最低重要度</label></th>
+          <th><label for="eval_min_severity">評価する重要度</label></th>
           <td>
             <div class="input-row">
               <select id="eval_min_severity" name="eval_min_severity">
@@ -411,8 +436,8 @@
 </div>
 
 {{if ne .Config.Evaluator.Provider "hermes"}}
-<div class="card" id="sandbox-settings">
-  <h2>Evaluator サンドボックス</h2>
+<div class="card" id="sandbox-settings" tabindex="-1">
+  <h2>実行環境とサンドボックス</h2>
   <div class="table-wrap">
     <table>
       <tbody>
@@ -460,13 +485,80 @@
 </div>
 {{end}}
 
-<div class="input-row" id="settings-save">
+<div class="input-row" id="settings-save" tabindex="-1">
   <button type="submit" class="btn btn-primary">設定を保存</button>
   <button type="reset" class="btn btn-ghost">変更を取り消す</button>
-  <a href="/settings/connectivity" class="btn btn-ghost">疎通テスト</a>
-  <span class="field-hint">監視間隔・通知・CLI・AIの変更はまとめて保存します。次のポーリングから反映されます。</span>
+  <span class="field-hint">監視間隔・ログ・通知・承認・CLI・AIの変更をまとめて保存します。</span>
 </div>
 </form>
+</div>
+<script data-cfasync="false">
+(function() {
+  const directory = document.querySelector('.settings-directory');
+  const search = directory.querySelector('.settings-search');
+  const field = search.querySelector('input');
+  const toggle = search.querySelector('button');
+  const status = search.querySelector('[role="status"]');
+  const groups = directory.querySelector('#settings-links');
+  const normalize = value => value.normalize('NFKC').toLowerCase().trim();
+  // Index the fixed link captions and synonyms only. Never inspect form values.
+  const entries = Array.from(groups.querySelectorAll('a'), link => ({
+    link, terms: normalize(link.textContent + ' ' + (link.dataset.terms || ''))
+  }));
+  function close() {
+    groups.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    field.value = '';
+    status.textContent = '';
+  }
+  function show() {
+    const query = normalize(field.value);
+    const words = query.split(/\s+/);
+    let matches = 0;
+    for (const { link, terms } of entries) {
+      link.hidden = !words.every(word => terms.includes(word));
+      if (!link.hidden) matches++;
+    }
+    for (const group of groups.children) {
+      group.hidden = !group.querySelector('a:not([hidden])');
+    }
+    groups.hidden = false;
+    groups.scrollTop = 0;
+    toggle.setAttribute('aria-expanded', 'true');
+    status.textContent = query ? (matches ? matches + '項目' : '該当する設定はありません。別の言葉で検索してください。') : '';
+  }
+  field.addEventListener('input', show);
+  toggle.addEventListener('click', () => groups.hidden ? show() : close());
+  directory.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+      field.focus();
+    } else if (event.target === field && event.key === 'Enter') {
+      event.preventDefault();
+      show();
+      const matches = groups.querySelectorAll('a:not([hidden])');
+      if (matches.length === 1) matches[0].click();
+      else if (matches.length) matches[0].focus();
+    }
+  });
+  groups.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link) return;
+    close();
+    document.getElementById(link.hash.slice(1))?.focus({preventScroll: true});
+  });
+  function dismiss(event) {
+    if (!groups.hidden && !directory.contains(event.target)) close();
+  }
+  document.addEventListener('focusin', dismiss);
+  document.addEventListener('click', dismiss);
+  close();
+  search.hidden = false;
+  directory.classList.add('settings-searchable');
+})();
+</script>
 <script data-cfasync="false" id="settings-members-js">
 function initMembers(root) {
   const group = root.querySelector('.settings-members');

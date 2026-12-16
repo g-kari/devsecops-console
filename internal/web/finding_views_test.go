@@ -89,3 +89,29 @@ func TestFindingViewsRejectUnknownOrDuplicateState(t *testing.T) {
 	nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+id+"?list=https%3A%2F%2Fexample.invalid", http.StatusBadRequest)
 	findingsAPIRequest(t, srv, http.MethodGet, "/api/v1/findings?view=focus", http.StatusBadRequest)
 }
+
+func TestFindingStatusShortcutPreservesSearchAndRestartsAtFirstPage(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedConsoleDependabot(t, db, "portal", 1, "CVE-2099-0001")
+	for _, tc := range []struct{ status, href, label string }{
+		{"", "/findings?limit=5&amp;offset=0&amp;q=portal&amp;source=dependabot&amp;source_status=active&amp;view=asset", "検出中のみ"},
+		{"&source_status=active", "/findings?limit=5&amp;offset=0&amp;q=portal&amp;source=dependabot&amp;view=asset", "全状態を表示"},
+		{"&source_status=resolved", "/findings?limit=5&amp;offset=0&amp;q=portal&amp;source=dependabot&amp;view=asset", "全状態を表示"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings?view=asset&limit=5&offset=5&q=portal&source=dependabot"+tc.status, http.StatusOK)
+		if !strings.Contains(body, `href="`+tc.href+`">`+tc.label+`</a>`) {
+			t.Errorf("filter %q missing %s link to %s", tc.status, tc.label, tc.href)
+		}
+	}
+	page := nativeConsoleRequest(t, srv, http.MethodGet, "/findings?source_status=active", http.StatusOK)
+	_, row, ok := strings.Cut(page, `<article class="finding-item">`)
+	brief, info, hasDetails := strings.Cut(row, `<details class="finding-origin">`)
+	if !ok || !hasDetails || !strings.Contains(brief, "example/portal") || !strings.Contains(brief, "利用中の版を確認") || !strings.Contains(brief, "配備状況は未確認") {
+		t.Fatal("missing visible asset, next action or reason")
+	}
+	for _, key := range []string{"<dt>EPSS</dt>", "<dt>KEV</dt>", "<dt>Finding ID</dt>", "<dt>ローカルトリアージ</dt>"} {
+		if strings.Contains(brief, key) || !strings.Contains(info, key) {
+			t.Errorf("%s must remain inside the record disclosure", key)
+		}
+	}
+}
