@@ -261,6 +261,7 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 - bulk 操作は対象一覧と部分成功/失敗を明示し、scope 外や途中に変更された対象を黙って処理しない。同じ idempotency key の異なる要求は conflict とする。
 - Investigation は複数 Finding/Asset を紐付ける一つの調査案件であり、Finding を統合しない。owner、status、timeline、仮説、証拠参照、判断、次の行動、関連案件を記録する。case を閉じても所属 Finding を一律に解消しない。
 - Remediation Action は計画、承認待ち、実行中、成功、失敗、結果不明、取消などを区別する。Issue/PR URL、対象 commit/resource、提案差分、実行 receipt と再検査を関連付ける。
+- [Linear 連携](linear.md) の初段は、端末での送信内容の確認と個別起票、既存 Issue の関連付け、UUID による手動照合、読み取り専用の判断欄。Finding とチームごとの予約と履歴を保存し、外部の完了から解消を推定しない。Web からの起票、継続同期、複数人の承認、再検査は別工程。
 - Issue 作成、PR 作成・マージ、設定変更などは対象・操作・差分・影響・承認者を明確にし、実行直前に権限と最新状態を再検査する。AI は提案と根拠を返し、外部変更を独断で行わない。
 - 再検査は同じ対象 scope と新しい検査証拠を結ぶ。新 artifact/version への置換も明示する。Action 成功、PR merge、スキャン失敗だけで解消しない。明示 source 解消または完全性を満たす検査で確認する。
 

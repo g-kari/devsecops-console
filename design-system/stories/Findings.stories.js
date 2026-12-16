@@ -188,9 +188,18 @@ const facts = {
   summary: 'AI要約・和訳',
   audit: '監査結果',
   events: '対応履歴',
+  linear: 'Linear の課題',
 };
 
 function factBody(row, key) {
+  if (key === 'linear') {
+    if (row.id !== 'A01') return '<p>関連付けた Issue はありません。</p>';
+    return `<p>最後に確認した状態です。Linear で完了しても、この案件の解消にはなりません。</p>
+      <h3>APP</h3><p>APP-42（架空の Issue）</p>
+      <dl class="fc-facts"><div><dt>状態</dt><dd>対応中</dd></div>
+      <div><dt>確認日時（UTC）</dt><dd>2099-05-10 10:42</dd></div></dl>
+      <h3>OPS</h3><p class="finding-notice">起票結果が未確認です。再送せず、保存済みの Issue ID で照合してください。</p>`;
+  }
   if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
   if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
   if (key === 'events') return `<p>2099-05-10 ${row.observed} UTC</p>
@@ -265,7 +274,7 @@ function queue({ view, expanded = false } = {}) {
         <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
         <div><dt>未確認</dt><dd>実際の配備版</dd></div>
       </dl>
-      ${factLink('summary')}${factLink('audit')}${factLink('events')}`, tools);
+      ${factLink('summary')}${factLink('audit')}${factLink('linear')}${factLink('events')}`, tools);
     decision.querySelector('.fc-meta').textContent = meta;
     for (const button of decision.querySelectorAll('[data-move]')) {
       button.onclick = () => openDecision(links[index + Number(button.dataset.move)]);
@@ -416,6 +425,11 @@ export const Columns = {
     await expect(origin).toHaveFocus();
     await userEvent.click(link('対応判断へ戻る'));
     await expect(link('配備記録')).toHaveFocus();
+    await userEvent.click(link('Linear の課題'));
+    await expect(canvas.getByText('APP-42（架空の Issue）')).toBeVisible();
+    await expect(canvas.getByText(/起票結果が未確認/)).toBeVisible();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(link('Linear の課題')).toHaveFocus();
     await userEvent.click(canvas.getByRole('button', { name: '次の案件' }));
     await expect(heading('受注処理の依存関係')).toBeVisible();
     await userEvent.click(link('監査結果'));
