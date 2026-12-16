@@ -7,12 +7,18 @@
 {{range .}}
 <li><article class="finding-item">
   <div class="finding-item-main">
-    <div class="finding-inline"><span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</span><span class="finding-caption">{{.Category}}</span></div>
-    <h3><a href="/findings/{{.ID}}">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}Finding {{.ID}}{{end}}</a></h3>
-    <p class="finding-source"><span class="finding-source-label">{{findingOrUnknown .Source}}</span><span>{{findingOrUnknown .SourceFindingID}}</span></p>
+    <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
+    <div class="finding-inline"><span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</span><span class="finding-caption">{{.Category}}</span>{{if and .VulnerabilityID .Title (ne .VulnerabilityID .Title)}}<span class="finding-caption">{{.VulnerabilityID}}</span>{{end}}</div>
+    <h3><a href="{{.DetailURL}}">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}Finding {{.ID}}{{end}}</a></h3>
     {{if .PackageName}}<p class="finding-caption">{{.PackageName}}{{if .InstalledVersion}} @ {{.InstalledVersion}}{{end}}{{if .FixedVersion}} → {{.FixedVersion}}{{end}}</p>{{end}}
-    <p class="finding-caption">Asset ID: <a href="/assets/{{.AssetID}}">{{.AssetID}}</a></p>
-    <p class="finding-caption">Finding ID: {{.ID}}{{if .VulnerabilityID}} / {{.VulnerabilityID}}{{end}}</p>
+    <p class="finding-target">資産 <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a> ／ 環境 {{findingOrUnknown .AssetEnvironment}}</p>
+    <details class="finding-origin">
+      <summary>出典と記録番号（{{findingOrUnknown .Source}}）</summary>
+      <p class="finding-source"><span class="finding-source-label">{{findingOrUnknown .Source}}</span><span>{{findingOrUnknown .SourceFindingID}}</span></p>
+      <p class="finding-caption">最終検出 (UTC) {{findingTime .LastSeen}}</p>
+      <p class="finding-caption">Asset ID: {{.AssetID}}</p>
+      <p class="finding-caption">Finding ID: {{.ID}}</p>
+    </details>
   </div>
   <dl class="finding-row-states">
     <div><dt>検出元の状態</dt><dd>{{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>

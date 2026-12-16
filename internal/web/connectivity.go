@@ -51,7 +51,7 @@ type connectivityResult struct {
 }
 
 func (s *Server) handleConnectivity(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "connectivity.html", nil)
+	s.render(w, r, "connectivity.html", nil)
 }
 
 func (s *Server) handleConnectivityStream(w http.ResponseWriter, r *http.Request) {

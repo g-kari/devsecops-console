@@ -44,6 +44,9 @@ type FindingView struct {
 	model.Finding
 	Source          string `json:"source,omitempty"`
 	SourceFindingID string `json:"source_finding_id,omitempty"`
+	// Display-only labels, read in the same snapshot as the source record.
+	AssetNativeID    string `json:"-"`
+	AssetEnvironment string `json:"-"`
 }
 
 // FindingPage contains filtered findings and the matching total before paging.
@@ -314,13 +317,18 @@ func canonicalFindingCVE(id string) bool {
 // chooses the latest matching observation, not unrelated newer provenance.
 func projectFinding(ctx context.Context, tx *sql.Tx, finding model.Finding, source string) (FindingView, error) {
 	view := FindingView{Finding: finding}
-	query := "SELECT source,source_finding_id FROM observations WHERE finding_id=?"
+	// The source condition belongs in the join: an asset can have a
+	// retained finding with no observations. Never drop its display labels.
+	query := `SELECT COALESCE(o.source,''),COALESCE(o.source_finding_id,''),a.native_id,a.environment
+		FROM assets a LEFT JOIN observations o ON o.finding_id=?`
 	args := []any{finding.ID}
 	if source != "" {
-		query += " AND source=?"
+		query += " AND o.source=?"
 		args = append(args, source)
 	}
-	err := tx.QueryRowContext(ctx, query+" ORDER BY "+securityTimeDescending("observed_at")+", id DESC LIMIT 1", args...).Scan(&view.Source, &view.SourceFindingID)
+	query += " WHERE a.id=? ORDER BY " + securityTimeDescending("o.observed_at") + ", o.id DESC LIMIT 1"
+	args = append(args, finding.AssetID)
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&view.Source, &view.SourceFindingID, &view.AssetNativeID, &view.AssetEnvironment)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return FindingView{}, fmt.Errorf("read finding provenance: %w", err)
 	}

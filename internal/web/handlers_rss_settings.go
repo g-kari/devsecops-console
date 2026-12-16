@@ -65,20 +65,41 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 
 func (s *Server) handleRSSAdd(w http.ResponseWriter, r *http.Request) {
 	s.updateRSS(w, r, func(cfg *config.Config) error {
-		name := strings.TrimSpace(r.FormValue("name"))
-		feedURL := strings.TrimSpace(r.FormValue("url"))
-		if name == "" || feedURL == "" {
-			return fmt.Errorf("%w: 名前とURLを入力してください", errRSSInput)
+		feed := config.RSSFeed{Enabled: true}
+		if err := applyFeedFields(r, cfg, &feed); err != nil {
+			return err
 		}
-		for _, existing := range cfg.RSS.Feeds {
-			if strings.EqualFold(existing.URL, feedURL) {
-				return fmt.Errorf("%w: このURLは登録済みです", errRSSConflict)
-			}
-		}
-		cfg.RSS.Feeds = append(cfg.RSS.Feeds, config.RSSFeed{Name: name, URL: feedURL, Enabled: true})
+		cfg.RSS.Feeds = append(cfg.RSS.Feeds, feed)
 		cfg.RSS.Enabled = true
 		return nil
 	})
+}
+
+func (s *Server) handleRSSEdit(w http.ResponseWriter, r *http.Request) {
+	s.updateRSS(w, r, func(cfg *config.Config) error {
+		i, err := s.rssIndex(r, cfg)
+		if err != nil {
+			return err
+		}
+		return applyFeedFields(r, cfg, &cfg.RSS.Feeds[i])
+	})
+}
+
+// Editing a feed must not restart a paused feed or the global schedule.
+func applyFeedFields(r *http.Request, cfg *config.Config, feed *config.RSSFeed) error {
+	name := strings.TrimSpace(r.FormValue("name"))
+	feedURL := strings.TrimSpace(r.FormValue("url"))
+	if name == "" || feedURL == "" {
+		return fmt.Errorf("%w: 名前とURLを入力してください", errRSSInput)
+	}
+	for i := range cfg.RSS.Feeds {
+		existing := &cfg.RSS.Feeds[i]
+		if existing != feed && strings.EqualFold(existing.URL, feedURL) {
+			return fmt.Errorf("%w: このURLは登録済みです", errRSSConflict)
+		}
+	}
+	feed.Name, feed.URL = name, feedURL
+	return nil
 }
 
 func (s *Server) handleRSSConfig(w http.ResponseWriter, r *http.Request) {

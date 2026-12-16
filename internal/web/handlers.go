@@ -324,7 +324,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		pagination = repoPagination
 	}
 
-	s.render(w, "dashboard.html", struct {
+	s.render(w, r, "dashboard.html", struct {
 		CVEGroups       []CVEGroup
 		RepoGroups      []RepoGroup
 		ViewMode        string
@@ -525,7 +525,7 @@ func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 	if record.ResolvedAt != nil && len(timeline.History) > 0 {
 		score = timeline.History[0].Result
 	}
-	s.render(w, "detail.html", struct {
+	s.render(w, r, "detail.html", struct {
 		*model.AlertRecord
 		DisableApproval bool
 		Monitored       bool
@@ -626,7 +626,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		return logs[i].Timestamp.After(logs[j].Timestamp)
 	})
 
-	s.render(w, "logs.html", struct {
+	s.render(w, r, "logs.html", struct {
 		Logs []model.LogEntry
 	}{Logs: logs})
 }
@@ -637,10 +637,9 @@ type settingsData struct {
 	Config            *config.Config
 	Flash             string // 保存成功メッセージ
 	Error             string
-	EnvBotToken       bool   // SLACK_BOT_TOKEN が環境変数で設定されているか
-	EnvAppToken       bool   // SLACK_APP_TOKEN が環境変数で設定されているか
-	EnvDiscordWebhook bool   // DISCORD_WEBHOOK_URL が環境変数で設定されているか
-	AllowedUserIDsStr string // Config.Slack.AllowedUserIDs のカンマ区切り文字列（テンプレート表示用）
+	EnvBotToken       bool // SLACK_BOT_TOKEN が環境変数で設定されているか
+	EnvAppToken       bool // SLACK_APP_TOKEN が環境変数で設定されているか
+	EnvDiscordWebhook bool // DISCORD_WEBHOOK_URL が環境変数で設定されているか
 	Repositories      []repositoryStatus
 	Revision          uint64
 	CSRFToken         string
@@ -681,12 +680,11 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(repos, func(i, j int) bool { return repos[i].Owner+"/"+repos[i].Repo < repos[j].Owner+"/"+repos[j].Repo })
 
-	s.render(w, "settings.html", settingsData{
+	s.render(w, r, "settings.html", settingsData{
 		Config:            cfg,
 		EnvBotToken:       os.Getenv("SLACK_BOT_TOKEN") != "",
 		EnvAppToken:       os.Getenv("SLACK_APP_TOKEN") != "",
 		EnvDiscordWebhook: os.Getenv("DISCORD_WEBHOOK_URL") != "",
-		AllowedUserIDsStr: strings.Join(cfg.Slack.AllowedUserIDs, ","),
 		Repositories:      repos,
 		Revision:          cfg.ConfigRevision,
 		CSRFToken:         issueCSRF(w, r),
@@ -809,6 +807,34 @@ func (s *Server) handleRepositoryInclude(w http.ResponseWriter, r *http.Request)
 	s.updateRepositoryExclude(w, r, false)
 }
 
+// Each visible row posts the same name. Older clients send a comma-separated
+// list. A missing field leaves the stored scope unchanged.
+func slackApprovers(r *http.Request, current []string) ([]string, error) {
+	rows, present := r.PostForm["slack_allowed_user_ids"]
+	if !present {
+		return current, nil
+	}
+	seen := make(map[string]bool)
+	var ids []string
+	for _, row := range rows {
+		for part := range strings.SplitSeq(row, ",") {
+			id := strings.TrimSpace(part)
+			if id != "" && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	allowAll := r.PostForm.Get("slack_allow_all") == "true"
+	if len(ids) == 0 && len(current) > 0 && !allowAll {
+		return nil, errors.New("全員に承認を許可する場合は確認欄にチェックしてください")
+	}
+	if len(ids) > 0 && allowAll {
+		return nil, errors.New("承認者の指定と全員の許可は同時に設定できません")
+	}
+	return ids, nil
+}
+
 func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "フォームパース失敗", http.StatusBadRequest)
@@ -823,6 +849,15 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	defer unlock()
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
+	if r.PostForm.Has("revision") && r.PostForm.Get("revision") != strconv.FormatUint(s.cfg.ConfigRevision, 10) {
+		http.Error(w, "設定が更新されています。再読み込みしてから保存してください", http.StatusConflict)
+		return
+	}
+	approvers, err := slackApprovers(r, s.cfg.Slack.AllowedUserIDs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	original, cloneErr := config.Clone(*s.cfg)
 	if cloneErr != nil {
 		http.Error(w, "設定の読み込みに失敗しました", http.StatusInternalServerError)
@@ -861,22 +896,10 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// slack（トークンは環境変数未設定時のみYAML保存）
-	s.cfg.Slack.ChannelID = r.FormValue("slack_channel_id")
-
-	// slack承認許可ユーザー（カンマ区切り → スライス）
-	if v := r.FormValue("slack_allowed_user_ids"); v != "" {
-		parts := strings.Split(v, ",")
-		var ids []string
-		for _, p := range parts {
-			p = strings.TrimSpace(p)
-			if p != "" {
-				ids = append(ids, p)
-			}
-		}
-		s.cfg.Slack.AllowedUserIDs = ids
-	} else {
-		s.cfg.Slack.AllowedUserIDs = nil // 空=全員許可
+	if r.PostForm.Has("slack_channel_id") {
+		s.cfg.Slack.ChannelID = r.PostForm.Get("slack_channel_id")
 	}
+	s.cfg.Slack.AllowedUserIDs = approvers
 	if os.Getenv("SLACK_BOT_TOKEN") == "" {
 		if v := r.FormValue("slack_bot_token"); v != "" {
 			s.cfg.Slack.BotToken = v
@@ -889,12 +912,14 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// discord.webhook_url（環境変数未設定時のみYAML保存）
-	if os.Getenv("DISCORD_WEBHOOK_URL") == "" {
-		s.cfg.Discord.WebhookURL = r.FormValue("discord_webhook_url")
+	if os.Getenv("DISCORD_WEBHOOK_URL") == "" && r.PostForm.Has("discord_webhook_url") {
+		s.cfg.Discord.WebhookURL = r.PostForm.Get("discord_webhook_url")
 	}
 
 	// 承認/却下機能の有効・無効
-	s.cfg.DisableApproval = r.FormValue("disable_approval") == "true"
+	if r.PostForm.Has("disable_approval") {
+		s.cfg.DisableApproval = r.PostForm.Get("disable_approval") == "true"
+	}
 
 	// 取得最低重要度（空=全件取得）
 	if v := r.FormValue("fetch_min_severity"); v == "critical" || v == "high" || v == "medium" || v == "low" || v == "" {
@@ -972,9 +997,14 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		if err := config.Save(s.cfgPath, s.cfg); err != nil {
 			*s.cfg = original
 			slog.Error("設定保存失敗", "error", err)
-			s.render(w, "settings.html", settingsData{
-				Config: s.cfg,
-				Error:  "設定の保存に失敗しました: " + err.Error(),
+			s.render(w, r, "settings.html", settingsData{
+				Config:            s.cfg,
+				Revision:          s.cfg.ConfigRevision,
+				CSRFToken:         issueCSRF(w, r),
+				EnvBotToken:       os.Getenv("SLACK_BOT_TOKEN") != "",
+				EnvAppToken:       os.Getenv("SLACK_APP_TOKEN") != "",
+				EnvDiscordWebhook: os.Getenv("DISCORD_WEBHOOK_URL") != "",
+				Error:             "設定の保存に失敗しました: " + err.Error(),
 			})
 			return
 		}
