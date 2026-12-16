@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -164,6 +165,9 @@ func Run(path string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("設定保存: %w", err)
 	}
 	_, err = fmt.Fprintln(out, "設定を保存しました。--setupを外し、同じ--configと作業ディレクトリで起動してください。")
+	if err == nil && runtime.GOOS == "windows" {
+		_, err = fmt.Fprintln(out, "ログイン時の自動起動は変更していません。正式版と同じフォルダーの config.yaml を使う場合、startup --help で登録・解除の手順を確認できます。")
+	}
 	return err
 }
 

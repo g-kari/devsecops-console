@@ -33,6 +33,17 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "startup" {
+		launch, err := runStartupCLI(os.Args[2:], os.Stdout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if !launch {
+			return
+		}
+		os.Args = os.Args[:1]
+	}
 	if len(os.Args) > 1 && os.Args[1] == "ai" {
 		if err := summary.Run(context.Background(), os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
