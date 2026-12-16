@@ -6,6 +6,8 @@ import {runInNewContext} from 'node:vm';
 const root=process.argv[2]??new URL('../internal/web/templates/',import.meta.url);
 function element() {
   return {children:[],className:'',textContent:'',innerHTML:'',classList:{add(){},remove(){}},
+    setAttribute(k,v){this[k]=v;},get childElementCount(){return this.children.length;},
+    get firstElementChild(){return this.children[0];},removeChild(n){this.children.splice(this.children.indexOf(n),1);},
     appendChild(n){this.children.push(n);},remove(){}};
 }
 for(const file of ['layout.html','logs.html']) {
@@ -36,6 +38,14 @@ for(const file of ['layout.html','logs.html']) {
     current.onmessage(message);assert.equal(container.children.length,0,'history replay must not toast');
     stale.handlers.ready();current.onmessage(message);assert.equal(container.children.length,0,'stale ready must not unlock current stream');
     current.handlers.ready();current.onmessage(message);assert.equal(container.children.length,1,'live log should toast');
+    current.onerror();current.onopen();current.onmessage(message);
+    assert.equal(container.children.length,1,'automatic reconnect must not replay toasts');
+    current.handlers.ready();
+    for(let i=0;i<6;i++)current.onmessage({data:JSON.stringify({message:' ',level:'error'})});
+    assert.equal(container.children.length,2,'too many notifications');
+    const last=container.children.at(-1);
+    assert.equal(last.role,'alert');assert(last.children[0].textContent.trim());
+    assert.equal(last.children[1].href,'/logs');
   } else {
     const status=nodes.get('stream-status');current.onopen();assert.equal(status.textContent,'● ライブ');
     stale.onerror();assert.equal(status.textContent,'● ライブ','stale errors must not alter restored status');

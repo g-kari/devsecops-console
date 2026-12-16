@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -96,14 +97,37 @@ func (s *Server) handleNativeOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	at := s.consoleTime()
-	overview, err := s.store.QuerySecurityOverview(r.Context(), at)
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	overview, err := s.store.QuerySecurityOverview(ctx, at)
+	summary := time.Since(started)
+	w.Header().Set("Server-Timing", fmt.Sprintf("overview;dur=%d", summary.Milliseconds()))
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			slog.WarnContext(r.Context(), "Overview deadline reached", "elapsed_ms", summary.Milliseconds())
+			w.Header().Set("Retry-After", "5")
+			s.renderNativeFindings(w, r, http.StatusServiceUnavailable, "findings_error.html", struct {
+				Title, Message string
+				Status         int
+			}{"概要の集計に時間がかかっています", "集計を中断しました。しばらく待ってから概要を再読み込みするか、対応一覧を開いてください。", http.StatusServiceUnavailable})
+			return
+		}
 		slog.ErrorContext(r.Context(), "Security overview read failed", "error", err)
 		s.nativeConsoleError(w, r, http.StatusInternalServerError)
 		return
 	}
 	data := nativeOverviewPage{Title: "Overview", Overview: overview}
-	data.Collections, err = s.store.QueryConnectorStatusPage(r.Context(), store.ConnectorStatusQuery{AsOf: at, Limit: 5})
+	// Keep a slow optional summary from blocking an already available overview.
+	collectionCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	collectionStart := time.Now()
+	data.Collections, err = s.store.QueryConnectorStatusPage(collectionCtx, store.ConnectorStatusQuery{AsOf: at, Limit: 5})
+	collection := time.Since(collectionStart)
+	w.Header().Add("Server-Timing", fmt.Sprintf("collections;dur=%d", collection.Milliseconds()))
+	if summary+collection >= time.Second {
+		slog.WarnContext(r.Context(), "Slow overview", "overview_ms", summary.Milliseconds(), "collections_ms", collection.Milliseconds())
+	}
 	data.CollectionError = err != nil
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Overview collection summary read failed", "error", err)
