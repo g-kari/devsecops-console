@@ -40,7 +40,7 @@
     <div>
       <strong>AIと実行環境</strong>
       <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度" class="interactive-scale">AI評価</a>
-      <a href="/settings/ai" data-terms="ローカル OpenAI 互換 モデル一覧 要約 翻訳 Hermes" class="interactive-scale">AI 接続先（端末限定）</a>
+      <a href="{{if .LocalAI}}/settings/ai{{else}}#ai-setup{{end}}" data-terms="ローカル OpenAI 互換 モデル一覧 要約 翻訳 Hermes" class="interactive-scale">AI 接続先</a>
       {{if eq .Config.Evaluator.Provider "codex"}}<a href="#codex-auth" data-terms="ログイン" class="interactive-scale">Codex 認証</a>{{end}}
       <a href="#cli-paths" data-terms="コマンド gh パス claude パス codex パス" class="interactive-scale">CLI のパス</a>
       {{if ne .Config.Evaluator.Provider "hermes"}}<a href="#sandbox-settings" data-terms="AI 実行方式 隔離 イメージ Claude用 Codex用 メモリ制限 CPU制限 タイムアウト Docker Podman サンドボックス" class="interactive-scale">実行環境</a>{{end}}
@@ -55,9 +55,21 @@
   </div>
 </nav>
 <div class="settings-content" id="settings-all" tabindex="-1">
+{{if not .LocalAI}}
+<section class="card" id="ai-setup" tabindex="-1">
+  <h2>AI 接続先</h2>
+  <p>和訳・要約には Hermes と最大8件の OpenAI 互換サービスを利用できます。</p>
+  <ol>
+    <li>本体を起動する端末で、接続先の API ルートを <code>DEVSECOPS_AI_BASE_URL</code>、キーを <code>DEVSECOPS_AI_API_KEY</code> に設定します。</li>
+    <li>複数の場合は <code>DEVSECOPS_AI_2_BASE_URL</code> と <code>DEVSECOPS_AI_2_API_KEY</code> の数字を 2〜8 に変えて追加します。</li>
+    <li>本体を再起動し、同じ端末の localhost で「設定」→「AI 接続先」を開くと、接続先ごとにモデル一覧を取得できます。</li>
+  </ol>
+  <p class="field-hint">この接続では設定値を表示しません。自動評価の設定は <a href="#ai-evaluation">AI評価</a> から変更できます。</p>
+</section>
+{{end}}
 <section class="card" id="github-app" tabindex="-1">
   <h2>GitHub App</h2>
-  <p>監視の認証方法　<strong>{{if eq .Config.GitHubAuth.Mode "github_app"}}GitHub App（設定済み）{{else}}GitHub CLI{{end}}</strong></p>
+  <p>監視の認証方法　<strong>{{if eq .Config.GitHubAuth.Mode "github_app"}}GitHub App（選択中）{{else}}GitHub CLI{{end}}</strong></p>
   <p>GitHub.com の指定リポジトリから Dependabot のアラートを読み取ります。監視と疎通テストには gh コマンドが不要です。PR のマージや本体更新には使いません。</p>
   <ol>
     <li>GitHub App に Dependabot alerts の読み取り権限を付けて、対象リポジトリにインストールします。</li>
@@ -69,7 +81,7 @@
       </ul>
     </li>
     <li><a href="#monitor-targets">監視対象</a>の所有者とリポジトリ名をそれぞれ指定します。複数登録できます。</li>
-    <li><code>config.yaml</code> の <code>github_auth</code> に <code>mode: github_app</code> と <code>host: github.com</code> を設定し、本体を再起動してください。</li>
+    <li>所有者だけを指定した対象は、すべてリポジトリ単位に変更します。<code>config.yaml</code> の <code>github_auth</code> から <code>token_env</code> と <code>expected_login</code> を削除し、 <code>mode: github_app</code> と <code>host: github.com</code> を設定し、本体を再起動してください。</li>
   </ol>
   <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テストを開く</a>
 </section>

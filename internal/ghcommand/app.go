@@ -230,7 +230,7 @@ func (a *installationApp) token(ctx context.Context, repo string) (string, error
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	if cached.value != "" && a.now().Add(5 * time.Minute).Before(cached.expires) {
+	if cached.value != "" && a.now().Add(5*time.Minute).Before(cached.expires) {
 		return cached.value, nil
 	}
 	owner, name, _ := strings.Cut(repo, "/")
