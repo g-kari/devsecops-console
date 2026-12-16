@@ -92,3 +92,14 @@ func (scope findingReadScope) assetTable(id string) string {
 	}
 	return "findings"
 }
+
+// OutsideMonitoring identifies a retained Dependabot detail opened from a
+// bookmark. Use the request snapshot instead of reading configuration twice.
+func (d FindingDetail) OutsideMonitoring(ctx context.Context) bool {
+	targets, scoped := ctx.Value(findingTargetsKey{}).([]config.Target)
+	if !scoped || d.Finding.Source != "dependabot" || d.Asset.Provider != "github" || d.Asset.Type != "repository" {
+		return false
+	}
+	owner, repo, ok := strings.Cut(d.Asset.NativeID, "/")
+	return ok && !policy.IsMonitored(targets, owner, repo)
+}
