@@ -18,7 +18,7 @@ type Store struct {
 	notificationMu sync.Mutex
 	mu             sync.RWMutex
 	db             *sql.DB
-	logsMu         sync.RWMutex // Logging may run synchronously while mu is already held.
+	logsMu         sync.RWMutex
 	logs           []model.LogEntry // ログはセッション限定のin-memory
 	logSubs        []chan model.LogEntry
 	logSubsMu      sync.Mutex
