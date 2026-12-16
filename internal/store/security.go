@@ -19,6 +19,9 @@ import (
 //go:embed migrations/002_security.sql
 var securitySchema string
 
+//go:embed migrations/010_observations_latest.sql
+var latestObservationSchema string
+
 //go:embed migrations/003_security_enrichment.sql
 var securityEnrichmentSchema string
 
@@ -122,6 +125,9 @@ func (s *Store) migrateSecurity() error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO app_migrations(version,applied_at) VALUES(2,?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("security migration記録失敗: %w", err)
 		}
+	}
+	if _, err := tx.ExecContext(ctx, latestObservationSchema); err != nil {
+		return fmt.Errorf("index latest observations: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, securityEnrichmentSchema); err != nil {
 		return fmt.Errorf("security enrichment migration: %w", err)

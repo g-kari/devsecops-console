@@ -11,8 +11,16 @@
     <span class="finding-env">{{if .AssetEnvironment}}{{.AssetEnvironment}}{{else}}環境不明{{end}}</span>
   </div>
   <div class="finding-item-main">
-    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>{{.Step.Task}}<span class="assistive">（{{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}）</span></a></h3>
-    <p>{{.Step.Reason}}</p>
+    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
+      <span class="finding-labels">
+        <span class="finding-subject">
+          <strong>{{if .PackageName}}{{.PackageName}}{{else if .RuleID}}{{.RuleID}}{{else if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else}}{{.ID}}{{end}}</strong>
+          {{if .PackageName}}{{if .InstalledVersion}}<span>検出時の版 {{.InstalledVersion}}</span>{{end}}{{if .FixedVersion}}<span>修正版 {{.FixedVersion}}</span>{{end}}{{end}}
+          {{if and .VulnerabilityID (or .PackageName .RuleID (and .Title (ne .Title .VulnerabilityID)))}}<span class="finding-reference">{{.VulnerabilityID}}</span>{{end}}
+        </span>
+        <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}配備状況は未確認{{else}}{{.Step.Reason}}{{end}}</span></span>
+      </span>
+    </a></h3>
   </div>
   <div class="finding-status">
     <span class="badge {{findingSeverityClass .Severity}}"><span class="assistive">深刻度 </span>{{if eq .Severity "critical"}}重大{{else if eq .Severity "high"}}高{{else if eq .Severity "medium"}}中{{else if eq .Severity "low"}}低{{else if .Severity}}{{.Severity}}{{else}}不明{{end}}</span>
@@ -20,7 +28,8 @@
     {{if .KEV.Evidence}}{{if .KEV.Evidence.KEV}}<span class="finding-kev">KEV 掲載あり（{{.KEV.Freshness}}）</span>{{end}}{{end}}
   </div>
   <details class="finding-origin">
-    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}{{if and .VulnerabilityID .Title (ne .VulnerabilityID .Title)}} · {{.VulnerabilityID}}{{end}}{{if .PackageName}} · {{.PackageName}}{{if .InstalledVersion}} {{.InstalledVersion}}{{end}}{{if .FixedVersion}} → {{.FixedVersion}}{{end}}{{end}}</span></summary>
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span></summary>
+    <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
     <dl class="finding-row-states">
       <div><dt>検出元の状態</dt><dd>{{findingOrUnknown .Source}} · {{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
       <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>

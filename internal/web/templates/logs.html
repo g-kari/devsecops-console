@@ -1,3 +1,4 @@
+{{define "liveUpdates"}}<!-- The logs page owns its stream. -->{{end}}
 {{define "content"}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:1rem">
   <h1 style="margin:0">ログ</h1>
@@ -37,6 +38,7 @@
 
     source.onopen = function() {
       if (es !== source) return;
+      initialized = false;
       status.textContent = '● ライブ';
       status.className = 'badge badge-approved';
     };

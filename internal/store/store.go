@@ -18,6 +18,7 @@ type Store struct {
 	notificationMu sync.Mutex
 	mu             sync.RWMutex
 	db             *sql.DB
+	logsMu         sync.RWMutex
 	logs           []model.LogEntry // ログはセッション限定のin-memory
 	logSubs        []chan model.LogEntry
 	logSubsMu      sync.Mutex
@@ -803,9 +804,9 @@ func (s *Store) UpdateDiscordMessageID(alertID int, messageID string) error {
 }
 
 func (s *Store) AddLog(entry model.LogEntry) {
-	s.mu.Lock()
+	s.logsMu.Lock()
 	s.logs = append(s.logs, entry)
-	s.mu.Unlock()
+	s.logsMu.Unlock()
 
 	// 購読者に通知（ブロックしない）
 	s.logSubsMu.Lock()
@@ -819,8 +820,8 @@ func (s *Store) AddLog(entry model.LogEntry) {
 }
 
 func (s *Store) ListLogs() []model.LogEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.logsMu.RLock()
+	defer s.logsMu.RUnlock()
 	result := make([]model.LogEntry, len(s.logs))
 	copy(result, s.logs)
 	return result
