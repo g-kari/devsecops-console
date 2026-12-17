@@ -25,6 +25,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          CREATE_TAG: ${{ github.event.inputs.create_tag }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -33,6 +34,11 @@ jobs:
             git switch --detach "$HEAD_SHA"
           else
             [[ "$RELEASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+            # A workflow repair can land on main after the release tag was created.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && "$CREATE_TAG" == false ]]; then
+              git merge-base --is-ancestor "refs/tags/$RELEASE_TAG^{commit}" HEAD
+              git switch --detach "refs/tags/$RELEASE_TAG^{commit}"
+            fi
             test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
             git merge-base --is-ancestor HEAD origin/main
             tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
@@ -48,7 +54,8 @@ jobs:
           cache: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          # Both revisions run browser_console_qa.mjs, which accepts Node 22 or 24.
+          node-version: 24
           package-manager-cache: false
       - name: Prepare Chrome fonts and PNG tools
         working-directory: after
