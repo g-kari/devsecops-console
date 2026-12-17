@@ -6,6 +6,13 @@
   "platformAutomerge": true,
   "packageRules": [
     {
+      "description": "Keep screenshot comparisons compatible with the browser QA runtime of both revisions",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/ui-gallery.yml"],
+      "matchPackageNames": ["node"],
+      "allowedVersions": "24.x"
+    },
+    {
       "matchUpdateTypes": [
         "minor",
         "patch"
