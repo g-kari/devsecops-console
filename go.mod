@@ -3,7 +3,7 @@ module github.com/g-kari/dependabot-alert-notice
 go 1.27.5
 
 require (
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/mattn/go-isatty v0.0.24
 	github.com/slack-go/slack v0.36.0
