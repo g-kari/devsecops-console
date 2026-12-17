@@ -33,3 +33,7 @@
 - `design-system` で `npm test` の44件、Storybook ビルド、`npm run test:stories` の26件が成功しました。ログの再接続、保存検索、ブラウザー検証スクリプトの自己テストも実行しました。
 - 一時 SQLite と Go のテストサーバー上で Chromium を操作し、幅320、390、1440、1520px で撮影しました。画面全体と表示中の各列に横方向のはみ出しがなく、テスト中の外部リクエストは0件でした。
 - 実際の GitHub App のインストールと読み取り権限、Linear の認証とチーム、AI 接続先の応答、正式配布版での Windows サインインと解除は各利用環境で別途確認が必要です。
+
+## スマホで設定を探す
+
+幅390pxのダーク表示で「項目一覧」を開き、同じ位置までスクロールしました。[修正前（0e18e08）](media/console/settings-exclusions-before.png)は目次が除外リストに重なりました。[修正後](media/console/settings-exclusions-after.png)はテスト用のリポジトリ9件すべてで「除外を解除」をタップできました。[幅320pxで「表示・配色」を選んだ画面](media/console/settings-appearance-320.png)では、目次が閉じて配色の選択欄と保存ボタンが見えます。

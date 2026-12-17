@@ -644,8 +644,7 @@ function initSettings(root, view) {
     const id = view?.location.hash.slice(1);
     clearSearch();
     const target = select(id || 'monitor-targets', Boolean(id));
-    if (id) target.scrollIntoView({ block: 'nearest' });
-    else showLinks(true);
+    if (id) target.scrollIntoView({ block: narrow.matches ? 'start' : 'nearest' });
   }
   field.addEventListener('input', filterLinks);
   toggle.addEventListener('click', () => groups.hidden ? filterLinks() : clearSearch());
@@ -676,9 +675,6 @@ function initSettings(root, view) {
   general.addEventListener('invalid', () => select(content.id, false), true);
   view?.addEventListener('hashchange', fromLocation);
   if (view) narrow.addEventListener('change', () => showLinks(Boolean(field.value)));
-  content.addEventListener('focusin', () => {
-    if (narrow.matches && !groups.hidden) clearSearch();
-  });
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
   fromLocation();
