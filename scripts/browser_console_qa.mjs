@@ -1489,9 +1489,37 @@ async function main() {
   async function inspect(session, info, viewport, start) {
     if(info.name==='legacy-settings'){
       await until(session, CODEX_READY, 'synthetic Codex status');
+      if(viewport.mobile) {
+        const layout=await ev(session, `(()=>{
+          const nav=document.querySelector('.settings-directory');
+          const toggle=nav.querySelector('button');
+          const links=document.querySelector('#settings-links');
+          const panel=document.querySelector('#monitor-targets');
+          const top=panel.getBoundingClientRect().top;
+          if(links.hidden)toggle.click();
+          const pushed=panel.getBoundingClientRect().top>top;
+          const exclude=document.querySelector('#exclude-0');
+          exclude.scrollIntoView({block:'center'});
+          const overlap=nav.getBoundingClientRect().bottom>panel.getBoundingClientRect().top;
+          const before=exclude.getBoundingClientRect().top;
+          exclude.focus({preventScroll:true});
+          return {pushed, overlap, stable:exclude.getBoundingClientRect().top===before,
+            expanded:!links.hidden && toggle.getAttribute('aria-expanded')==='true'};
+        })()`);
+        assert.equal(layout.overlap, false, 'settings directory covers the form after scrolling to exclusions');
+        assert(layout.pushed, 'opening settings must move the panel down');
+        assert(layout.expanded && layout.stable, 'focusing exclusions should not collapse the directory or move the field');
+      }
       await ev(session, `document.querySelector('#settings-links a[href="#codex-auth"]').focus()`);
       await key(session, 'Enter', 'Enter', 13);
       await until(session, "document.querySelector('#codex-auth-status').getClientRects().length>0", 'keyboard settings panel');
+      if(viewport.mobile) {
+        assert(await ev(session, `(()=>{
+          const title=document.querySelector('#codex-auth h2').getBoundingClientRect();
+          return document.querySelector('#settings-links').hidden && document.activeElement.id==='codex-auth'
+            && title.top>=0 && title.bottom<=innerHeight;
+        })()`), 'keyboard selection should close the directory and reveal the focused panel');
+      }
     }
     if(info.name==='legacy-logs')await until(session, "document.querySelector('#stream-status')?.textContent.includes('ライブ')", 'actual log SSE');
     const data=await ev(session, `(()=>{const main=document.querySelector('main'),ids=[...document.querySelectorAll('[id]')].map(n=>n.id),labels=[...document.querySelectorAll('label')],refs=[...document.querySelectorAll('[aria-labelledby],[aria-describedby]')].flatMap(n=>((n.getAttribute('aria-labelledby')||'')+' '+(n.getAttribute('aria-describedby')||'')).trim().split(/\\s+/).filter(Boolean));return {text:document.body.innerText.slice(0,40000),duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),unboundLabels:labels.filter(n=>!n.control).map(n=>n.textContent.slice(0,80)),missingRefs:refs.filter(id=>!document.getElementById(id)),current:[...document.querySelectorAll('.finding-nav [aria-current="page"]')].map(n=>n.getAttribute('href')),overflow:main?main.scrollWidth>main.clientWidth+1:true,unsafeLinks:[...document.querySelectorAll('a[href]')].filter(n=>!n.href.startsWith(location.origin+'/')&&!n.href.startsWith(location.origin+'#')).map(n=>n.getAttribute('href')).slice(0,8),injected:window.__qa_injected===true,rich:!![...document.querySelectorAll('.markdown-body strong')].find(n=>n.textContent.includes('Synthetic browser Markdown')),reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}})()`);
