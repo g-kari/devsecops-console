@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
@@ -55,7 +56,9 @@ func readSBOM(ctx context.Context, tx *sql.Tx, condition string, args ...any) (S
 	return record, nil
 }
 
-func latestSBOM(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SBOMUpdate, error) {
+// latestSBOMAttempt retains the observation clock even when the payload of
+// this attempt has since been superseded by a late report.
+func latestSBOMAttempt(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SBOMUpdate, error) {
 	r, err := readSBOM(ctx, tx, "scope=? AND kind=? AND stale=0 ORDER BY rowid DESC LIMIT 1", scope, kind)
 	if err != nil {
 		return adapter.SBOMUpdate{}, err
@@ -66,10 +69,71 @@ func latestSBOM(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SB
 	return r.Update, nil
 }
 
-// The collection clock controls current availability. Independently, even a
-// late or partial report establishes a source, version and generation time.
+// latestSBOM is the shared view for queries and matching. Neither an obsolete
+// attempt nor a late replacement is evidence of a current inventory or feed.
+func latestSBOM(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SBOMUpdate, error) {
+	current, err := latestSBOMAttempt(ctx, tx, scope, kind)
+	if err != nil || current.Version == 0 {
+		return current, err
+	}
+	stale, err := staleSBOMRevision(ctx, tx, current)
+	if stale || errors.Is(err, ErrIngestConflict) {
+		return adapter.SBOMUpdate{SBOMRequest: adapter.SBOMRequest{Status: "unknown"}}, nil
+	}
+	return current, err
+}
+
+// Rebuild the bounds from revision metadata, including late and partial
+// reports. Older importers could accept a source change or a generation
+// rollback, so the last row at the highest version is insufficient.
+func staleSBOMRevision(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT version, json_extract(body_json,'$.update.source'),
+		json_extract(body_json,'$.update.generated_at'), json_extract(body_json,'$.update.status'),
+		json_extract(body_json,'$.update.digest') FROM sbom_updates
+		WHERE scope=? AND kind=? AND version>0 ORDER BY rowid`, u.Scope, u.Kind)
+	if err != nil {
+		return false, fmt.Errorf("query SBOM revisions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var highest int64
+	var generated time.Time
+	for rows.Next() {
+		var version int64
+		var source, timestamp, status, digest string
+		if err := rows.Scan(&version, &source, &timestamp, &status, &digest); err != nil {
+			return false, fmt.Errorf("read SBOM revision metadata: %w", err)
+		}
+		// The first versioned report pins the source. A mixed legacy
+		// revision can only be superseded by a new version of that source.
+		if (highest == 0 || version == u.Version) && source != u.Source {
+			return false, ErrIngestConflict
+		}
+		if version == u.Version && status == "complete" && u.Status == "complete" && digest != u.Digest {
+			return false, ErrIngestConflict
+		}
+		if version < highest {
+			continue // A late lower version cannot advance the generation clock.
+		}
+		at, err := time.Parse(time.RFC3339Nano, timestamp)
+		if err != nil {
+			return false, fmt.Errorf("parse SBOM generation time: %w", err)
+		}
+		highest = version
+		if at.After(generated) {
+			generated = at
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate SBOM revision metadata: %w", err)
+	}
+	if u.Version >= highest && u.GeneratedAt.Before(generated) {
+		return false, ErrIngestConflict
+	}
+	return u.Version < highest, nil
+}
+
 func staleSBOM(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, error) {
-	current, err := latestSBOM(ctx, tx, u.Scope, u.Kind)
+	current, err := latestSBOMAttempt(ctx, tx, u.Scope, u.Kind)
 	if err != nil {
 		return false, err
 	}
@@ -77,32 +141,8 @@ func staleSBOM(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, err
 	if u.Version == 0 {
 		return late, nil
 	}
-	// Rebuild the comparison point from committed history, including stale
-	// rows. Within one version generation times must never go backwards, so
-	// the last row at the highest version carries the latest generation.
-	highest, err := readSBOM(ctx, tx, `scope=? AND kind=? AND version>0
-		ORDER BY version DESC, rowid DESC LIMIT 1`, u.Scope, u.Kind)
-	if err != nil {
-		return false, err
-	}
-	known := highest.Update
-	if known.Source != "" && known.Source != u.Source {
-		return false, ErrIngestConflict
-	}
-	if u.Version >= known.Version && u.GeneratedAt.Before(known.GeneratedAt) {
-		return false, ErrIngestConflict
-	}
-	if u.Status == "complete" {
-		prior, err := readSBOM(ctx, tx, `scope=? AND kind=? AND version=?
-			AND json_extract(body_json,'$.update.status')='complete' LIMIT 1`, u.Scope, u.Kind, u.Version)
-		if err != nil {
-			return false, err
-		}
-		if prior.RunID != "" && prior.Update.Digest != u.Digest {
-			return false, ErrIngestConflict
-		}
-	}
-	return late || u.Version < known.Version, nil
+	stale, err := staleSBOMRevision(ctx, tx, u)
+	return late || stale, err
 }
 
 // ImportSBOM validates before touching storage. The attempt, version history,

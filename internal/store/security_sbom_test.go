@@ -392,6 +392,166 @@ func TestSBOMRevisionHistoryAfterRestart(t *testing.T) {
 	}
 }
 
+func sbomMatchInput(t *testing.T, kind string, version int, pkg string) []byte {
+	t.Helper()
+	if kind == "feed" {
+		return sbomFeed(version, pkg)
+	}
+	return sbomDocument(t, version, pkg, false)
+}
+
+func TestSBOMSupersededRevisionNeverMatchesPeer(t *testing.T) {
+	for _, kind := range []string{"sbom", "feed"} {
+		peer := "feed"
+		if kind == "feed" {
+			peer = "sbom"
+		}
+		for _, order := range [][3]int{{1, 3, 2}, {3, 1, 2}, {1, 2, 3}, {2, 1, 3}, {2, 3, 1}, {3, 2, 1}} {
+			t.Run(fmt.Sprintf("%s/%d%d%d", kind, order[0], order[1], order[2]), func(t *testing.T) {
+				open := sbomTestDatabase(t)
+				s := open()
+				hours := [...]int{0, 5, 6, 4}
+				packages := [...]string{"", "1.0.0", "", ""}
+				var v3 SBOMResult
+				for _, v := range order {
+					r := applySBOM(t, s, sbomRequest(kind, hours[v]), sbomMatchInput(t, kind, v, packages[v]))
+					if v == 3 {
+						v3 = r
+					}
+				}
+				s = open()
+				wantRun := v3.RunID
+				if order[0] != 3 {
+					wantRun = "" // No current observation of the highest version.
+				}
+				other := applySBOM(t, s, sbomRequest(peer, 7), sbomMatchInput(t, peer, 1, "1.0.0"))
+				if other.Observations != 0 || other.PeerRunID != wantRun {
+					t.Errorf("peer reused superseded version: %+v, want zero observations and peer %q", other, wantRun)
+				}
+				state, err := s.QuerySBOMCurrent(t.Context(), sbomRequest(kind, 7).Target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if wantRun == "" {
+					status := state.FeedStatus
+					if kind == "sbom" {
+						status = state.InventoryStatus
+						if state.Components != nil || state.EmbeddedMatches != nil {
+							t.Errorf("obsolete inventory exposed: %+v", state)
+						}
+					}
+					if status != "unknown" || state.FeedMatches != nil {
+						t.Errorf("expected unknown until recovery: %+v", state)
+					}
+				} else if state.FeedMatches == nil || *state.FeedMatches != 0 {
+					t.Errorf("complete empty v3 must have zero matches: %+v", state)
+				}
+				checkSBOMCurrentRun(t, s, kind, wantRun)
+				if r := applySBOM(t, s, sbomRequest(kind, 4), sbomMatchInput(t, kind, 3, "")); !r.Replay || r.RunID != v3.RunID || r.Stale != v3.Stale {
+					t.Fatalf("changed v3 receipt: %+v", r)
+				}
+				checkSBOMCurrentRun(t, s, kind, wantRun)
+				if r := applySBOM(t, s, sbomRequest(kind, 3), sbomMatchInput(t, kind, 3, "")); !r.Stale {
+					t.Fatalf("lost observation clock: %+v", r)
+				}
+				current := applySBOM(t, s, sbomRequest(kind, 8), sbomMatchInput(t, kind, 3, ""))
+				if current.Stale || current.PeerRunID != other.RunID || current.Observations != 0 {
+					t.Fatalf("new v3 observation did not recover: %+v", current)
+				}
+				checkSBOMCurrentRun(t, s, kind, current.RunID)
+				if r := applySBOM(t, s, sbomRequest(kind, 9), sbomMatchInput(t, kind, 4, "1.0.0")); r.Stale || r.Observations != 1 {
+					t.Fatalf("v4 did not match: %+v", r)
+				}
+			})
+		}
+	}
+}
+
+// Save an attempt as accepted by the original importer, bypassing today's
+// admission checks. Old receipts are immutable, including their stale flags.
+func saveLegacySBOM(t *testing.T, s *Store, req adapter.SBOMRequest, raw []byte) {
+	t.Helper()
+	u, err := adapter.ParseSBOMUpdate(req, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := saveSBOM(t.Context(), tx, SBOMRecord{SBOMResult{RunID: u.RunID}, u}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSBOMLegacyRevisionHistory(t *testing.T) {
+	for _, kind := range []string{"sbom", "feed"} {
+		t.Run(kind+"/accepted_older_version", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			applySBOM(t, s, sbomRequest(kind, 5), revisionAt(t, kind, 1, 1))
+			applySBOM(t, s, sbomRequest(kind, 4), revisionAt(t, kind, 3, 3))
+			req, raw := sbomRequest(kind, 6), revisionAt(t, kind, 2, 2)
+			saveLegacySBOM(t, s, req, raw)
+			s = open()
+			checkSBOMCurrentRun(t, s, kind, "")
+			if r := applySBOM(t, s, req, raw); !r.Replay || r.Stale {
+				t.Fatalf("rewrote legacy receipt: %+v", r)
+			}
+			r := applySBOM(t, s, sbomRequest(kind, 7), revisionAt(t, kind, 3, 3))
+			checkSBOMCurrentRun(t, s, kind, r.RunID)
+		})
+		t.Run(kind+"/multiple_highest_rows", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			applySBOM(t, s, sbomRequest(kind, 3), revisionAt(t, kind, 1, 3))
+			partial := sbomRequest(kind, 5)
+			partial.Status = "partial"
+			applySBOM(t, s, partial, revisionAt(t, kind, 2, 4))
+			saveLegacySBOM(t, s, sbomRequest(kind, 6), revisionAt(t, kind, 2, 1))
+			s = open()
+			checkSBOMCurrentRun(t, s, kind, "")
+			req := sbomRequest(kind, 7)
+			before := journalSnapshot(t, s, false)
+			for _, v := range []int{2, 3} {
+				if _, err := s.ImportSBOM(t.Context(), req, revisionAt(t, kind, v, 2)); !errors.Is(err, ErrIngestConflict) || journalSnapshot(t, s, false) != before {
+					t.Fatalf("v%d ignored 04:00 generation bound: %v", v, err)
+				}
+			}
+			r := applySBOM(t, s, req, revisionAt(t, kind, 3, 4))
+			checkSBOMCurrentRun(t, s, kind, r.RunID)
+		})
+		t.Run(kind+"/changed_source", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			gap := sbomRequest(kind, 5)
+			gap.Status = "missing"
+			applySBOM(t, s, gap, nil)
+			applySBOM(t, s, sbomRequest(kind, 4), revisionAt(t, kind, 1, 1))
+			other := func(v int) []byte {
+				raw := revisionAt(t, kind, v, v)
+				if kind == "sbom" {
+					return bytes.Replace(raw, []byte("urn:uuid:3"), []byte("urn:uuid:4"), 1)
+				}
+				return bytes.Replace(raw, []byte("fixture-db"), []byte("other-db"), 1)
+			}
+			saveLegacySBOM(t, s, sbomRequest(kind, 6), other(2))
+			s = open()
+			checkSBOMCurrentRun(t, s, kind, "")
+			req := sbomRequest(kind, 7)
+			if _, err := s.ImportSBOM(t.Context(), req, other(3)); !errors.Is(err, ErrIngestConflict) {
+				t.Fatalf("legacy row replaced original source: %v", err)
+			}
+			r := applySBOM(t, s, req, revisionAt(t, kind, 3, 3))
+			checkSBOMCurrentRun(t, s, kind, r.RunID)
+		})
+	}
+}
+
 func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 	for _, kind := range []string{"sbom", "feed"} {
 		t.Run(kind, func(t *testing.T) {
@@ -401,6 +561,13 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 				applySBOM(t, s, sbomRequest("sbom", 1), sbomDocument(t, 1, "1.0.0", false))
 			}
 			applySBOM(t, s, sbomRequest(kind, 2), revisionAt(t, kind, 1, 1))
+			partial := sbomRequest(kind, 1)
+			partial.Status = "partial"
+			late := applySBOM(t, s, partial, revisionAt(t, kind, 2, 1))
+			if !late.Stale {
+				t.Fatalf("projected late partial v2: %+v", late)
+			}
+			checkSBOMCurrentRun(t, s, kind, "")
 			if _, err := s.db.Exec(`CREATE TRIGGER reject_audit BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -413,6 +580,7 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 				t.Fatal(err)
 			}
 			s = open()
+			checkSBOMCurrentRun(t, s, kind, "")
 			r := applySBOM(t, s, sbomRequest(kind, 4), revisionAt(t, kind, 2, 4))
 			if r.Stale || r.Observations != 1 {
 				t.Fatalf("rolled-back v3 blocked v2: %+v", r)
