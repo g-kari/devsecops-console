@@ -26,15 +26,16 @@ type FindingDelivery struct {
 	AttemptID, Status string
 	RetryAt           time.Time
 	Delivered         NotificationSnapshot
+	Attempt           NotificationSnapshot
 }
 
 // FindingDelivery returns an unresolved attempt even after process restart.
 func (s *Store) FindingDelivery(ctx context.Context, key string) (FindingDelivery, error) {
 	var d FindingDelivery
-	var body string
+	var body, attempt string
 	var retry int64
-	err := s.db.QueryRowContext(ctx, `SELECT attempt_id,status,retry_at,delivered FROM finding_delivery_receipts WHERE group_key=?`, key).
-		Scan(&d.AttemptID, &d.Status, &retry, &body)
+	err := s.db.QueryRowContext(ctx, `SELECT attempt_id,status,retry_at,delivered,attempt FROM finding_delivery_receipts WHERE group_key=?`, key).
+		Scan(&d.AttemptID, &d.Status, &retry, &body, &attempt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, nil
 	}
@@ -44,6 +45,11 @@ func (s *Store) FindingDelivery(ctx context.Context, key string) (FindingDeliver
 	d.RetryAt = time.Unix(0, retry)
 	if err := json.Unmarshal([]byte(body), &d.Delivered); err != nil {
 		return FindingDelivery{}, fmt.Errorf("decode finding receipt: %w", err)
+	}
+	if d.Status == "unknown" {
+		if err := json.Unmarshal([]byte(attempt), &d.Attempt); err != nil {
+			return FindingDelivery{}, fmt.Errorf("decode outstanding finding attempt: %w", err)
+		}
 	}
 	return d, nil
 }

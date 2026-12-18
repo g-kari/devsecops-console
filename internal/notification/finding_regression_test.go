@@ -2,7 +2,10 @@ package notification
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +223,119 @@ func TestFindingBatchRevertedUpdateDependsOnConfirmedOutcome(t *testing.T) {
 		if delivered && (!strings.Contains(got, "高 1") || !strings.Contains(got, "更新 1")) || !delivered && got != "" {
 			t.Fatalf("delivered=%t, unexpected follow-up: %q", delivered, got)
 		}
+	}
+}
+
+func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		flushOnAck, legacy bool
+	}{
+		{"flush before restart", true, false},
+		{"restart immediately", false, false},
+		{"previously persisted raw fingerprint", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDigestFixture(t)
+			f.allowed = f.allowed[:1]
+			at := func(minutes int) time.Time { return f.start.Add(time.Duration(minutes) * time.Minute) }
+			b := f.batch(t, "slack", "empty-window")
+			f.run(t, f.allowed[0], at(0), "success", "full", "open", model.SeverityHigh)
+			queueDigest(t, b, at(0))
+			var id string
+			err := b.Flush(t.Context(), at(60), func(_ context.Context, attempt, text string) Delivery {
+				if !strings.Contains(text, "高 1") {
+					t.Fatal(text)
+				}
+				id = attempt
+				return Delivery{}
+			})
+			if !errors.Is(err, ErrDeliveryUnknown) {
+				t.Fatal(err)
+			}
+			// A verified zero is not a resolution. Both receipts have the
+			// same visible coverage and the retained high finding is unchanged.
+			f.run(t, f.allowed[0], at(65), "success", "full", "", "")
+			if tc.legacy {
+				// Reproduce a pending raw fingerprint written before the fix.
+				current, err := f.db.FindingNotificationSnapshot(t.Context(), at(65), f.cfg, f.allowed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				keepConfirmedStatus(nil, current)
+				body, err := json.Marshal(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := f.db.ScheduleFindingUpdate(t.Context(), b.scope, id, fmt.Sprintf("%x", sha256.Sum256(body)), at(125)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				queueDigest(t, b, at(65))
+			}
+			if err := b.Reconcile(t.Context(), id, true, at(300)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.flushOnAck {
+				if got := flushDigest(t, b, at(300)); got != "" {
+					t.Fatalf("empty change sent: %q", got)
+				}
+			}
+			f.open(t)
+			b = f.batch(t, "slack", "empty-window")
+			if due, err := f.db.DueNotifications(b.scope, at(300)); err != nil || len(due) != 0 {
+				t.Errorf("empty window survived reconciliation: %d batches, %v", len(due), err)
+			}
+			f.run(t, f.allowed[0], at(305), "success", "full", "open", model.SeverityCritical)
+			queueDigest(t, b, at(305))
+			for _, early := range []time.Time{at(305), at(365).Add(-time.Nanosecond)} {
+				if got := flushDigest(t, b, early); got != "" {
+					t.Fatalf("early change at %v: %q", early, got)
+				}
+			}
+			if got := flushDigest(t, b, at(365)); !strings.Contains(got, "更新 1") || !strings.Contains(got, "重大 1") || strings.Contains(got, "解消") {
+				t.Fatalf("missing critical change at 365 minutes: %q", got)
+			}
+			f.open(t)
+			b = f.batch(t, "slack", "empty-window")
+			queueDigest(t, b, at(365))
+			if got := flushDigest(t, b, at(425)); got != "" {
+				t.Fatalf("duplicate change after restart: %q", got)
+			}
+		})
+	}
+}
+
+func TestFindingBatchReconciledRealChangeSurvivesMonitoringHold(t *testing.T) {
+	f := newDigestFixture(t)
+	// Other subscriptions remain visible when the repository is excluded.
+	b := f.batch(t, "discord", "held")
+	f.run(t, f.allowed[0], f.start, "success", "full", "open", model.SeverityHigh)
+	queueDigest(t, b, f.start)
+	var id string
+	err := b.Flush(t.Context(), f.start.Add(time.Hour), func(_ context.Context, attempt, _ string) Delivery { id = attempt; return Delivery{} })
+	if !errors.Is(err, ErrDeliveryUnknown) {
+		t.Fatal(err)
+	}
+	update := f.start.Add(65 * time.Minute)
+	f.run(t, f.allowed[0], update, "success", "full", "open", model.SeverityCritical)
+	queueDigest(t, b, update)
+	now := f.start.Add(300 * time.Minute)
+	f.cfg.Targets[0].Excludes = []string{"private-repo"}
+	if err := b.Reconcile(t.Context(), id, true, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := flushDigest(t, b, now); got != "" {
+		t.Fatalf("excluded update sent: %q", got)
+	}
+	queueDigest(t, b, now)
+	f.open(t)
+	b = f.batch(t, "discord", "held")
+	f.cfg.Targets[0].Excludes = nil
+	if got := flushDigest(t, b, now.Add(time.Minute)); !strings.Contains(got, "重大 1") || !strings.Contains(got, "更新 1") {
+		t.Fatalf("lost original deadline during exclusion: %q", got)
+	}
+	if got := flushDigest(t, b, now.Add(time.Hour)); got != "" {
+		t.Fatalf("duplicate: %q", got)
 	}
 }

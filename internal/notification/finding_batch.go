@@ -64,6 +64,7 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 	if err != nil {
 		return "", "", err
 	}
+	var queuedFingerprint string
 	if flush {
 		if d.Status == "unknown" {
 			return "", "", ErrDeliveryUnknown
@@ -75,6 +76,7 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 		if err != nil || len(due) == 0 {
 			return "", "", err
 		}
+		queuedFingerprint = due[0].Fingerprint
 	}
 	grants, err := b.grants()
 	if err != nil {
@@ -84,19 +86,45 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 	if err != nil {
 		return "", "", fmt.Errorf("refresh finding notification: %w", err)
 	}
-	keepConfirmedStatus(d.Delivered, current)
-	text = findingSummary(d.Delivered, current)
-	if text == "" && d.Status != "unknown" {
-		if flush {
+	// A follow-up window is relative to the in-flight message. Rejection
+	// still retries against the last acknowledged snapshot.
+	before := d.Delivered
+	if d.Status == "unknown" {
+		before = d.Attempt
+	}
+	keepConfirmedStatus(before, current)
+	text = findingSummary(before, current)
+	if text == "" {
+		// A temporarily hidden target cannot prove a queued change is gone.
+		if len(current) == 0 {
 			return "", "", nil
 		}
-		return "", "", b.store.CancelFindingBatch(ctx, b.scope)
+		for key := range before {
+			if _, ok := current[key]; !ok {
+				return "", "", nil
+			}
+		}
+		if d.Status == "unknown" {
+			// Preserve the attempt's identity for equivalent observations
+			// such as success and success_zero, without acknowledging it.
+			current = before
+		} else if !flush {
+			return "", "", b.store.CancelFindingBatch(ctx, b.scope)
+		}
 	}
 	body, err := json.Marshal(current)
 	if err != nil {
 		return "", "", fmt.Errorf("encode finding snapshot: %w", err)
 	}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256(body))
+	if flush && text == "" {
+		// Retire an already persisted empty follow-up only when the entire
+		// queued snapshot was visible and matched the recheck.
+		if d.Status == "delivered" && fingerprint == queuedFingerprint {
+			return "", "", b.store.CancelFindingBatch(ctx, b.scope)
+		}
+		return "", "", nil
+	}
 	due := now.Add(cfg.NotificationInterval)
 	if d.Status == "unknown" {
 		return "", "", b.store.ScheduleFindingUpdate(ctx, b.scope, d.AttemptID, fingerprint, due)
