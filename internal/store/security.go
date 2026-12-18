@@ -46,6 +46,9 @@ var linearLinksSchema string
 //go:embed migrations/013_connector_inventory.sql
 var connectorInventorySchema string
 
+//go:embed migrations/014_daily_trends.sql
+var dailyTrendSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -158,6 +161,9 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, investigationSchema); err != nil {
 		return fmt.Errorf("migrate investigations: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, dailyTrendSchema); err != nil {
+		return fmt.Errorf("migrate daily trend indexes: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, linearLinksSchema); err != nil {
 		return fmt.Errorf("migrate Linear links: %w", err)
@@ -402,7 +408,12 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 			return fmt.Errorf("finding保存失敗: %w", err)
 		}
 	}
-	observationJSON, err := json.Marshal(value.Observation)
+	// Keep the observed state private to the ledger. Missing legacy values
+	// stay unknown, even if the current finding has a known disposition.
+	observationJSON, err := json.Marshal(struct {
+		model.Observation
+		Status model.SourceStatus `json:"observed_source_status"`
+	}{value.Observation, value.Finding.SourceStatus})
 	if err != nil {
 		return fmt.Errorf("observation変換失敗: %w", err)
 	}

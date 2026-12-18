@@ -16,7 +16,7 @@ func (s *Server) withFindingScope(r *http.Request) *http.Request {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && (!editor || r.Method != http.MethodPost) {
 		return r
 	}
-	if !editor && path != "/security" && path != "/assets" && !strings.HasPrefix(path, "/assets/") &&
+	if !editor && path != "/security" && path != "/security/trends" && path != "/assets" && !strings.HasPrefix(path, "/assets/") &&
 		path != "/findings" && !strings.HasPrefix(path, "/findings/") &&
 		path != "/api/v1/findings" && !strings.HasPrefix(path, "/api/v1/findings/") {
 		return r
