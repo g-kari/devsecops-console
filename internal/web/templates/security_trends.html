@@ -36,25 +36,28 @@
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-source-heading" tabindex="0"><table>
     <thead><tr><th scope="col">日付</th><th scope="col">観測</th><th scope="col">新規</th><th scope="col">解消</th><th scope="col">再発</th><th scope="col">その他</th><th scope="col">判定不能</th><th scope="col">7 日以上 / 検出中</th><th scope="col">状態不明</th></tr></thead>
     <tbody>{{range .Days}}
-      <tr><th scope="row">{{.Date}}</th>{{if .Observed}}<td>{{.Observed}}</td><td>{{.New}}</td>
+      <tr><th scope="row">{{.Date}}</th>{{if .Observed}}<td>{{.Observed}}</td><td>{{if .MissingReferences}}{{if .New}}{{.New}} 以上{{else}}不明{{end}}{{else}}{{.New}}{{end}}</td>
         <td>{{if .Unclassified}}{{if .ObservedResolutions}}{{.ObservedResolutions}} 以上{{else}}不明{{end}}{{else}}{{.ObservedResolutions}}{{end}}</td>
         <td>{{if .Unclassified}}{{if .ObservedReopens}}{{.ObservedReopens}} 以上{{else}}不明{{end}}{{else}}{{.ObservedReopens}}{{end}}</td>
-        <td>{{.OtherTransitions}}</td><td>{{.Unclassified}}</td>
+        <td>{{.OtherTransitions}}</td><td>{{.Unclassified}}{{if .MissingReferences}}（うち参照先欠落 {{.MissingReferences}} 件）{{end}}</td>
         <td>{{if .Active}}{{if .UnknownAge}}不明{{else}}{{.Aged}}{{end}} / {{.Active}}{{else if .UnknownStatus}}不明{{else}}対象なし{{end}}</td><td>{{.UnknownStatus}}</td>
-        {{else}}<td colspan="8">観測なし・不明{{if .Unclassified}}（判定不能 {{.Unclassified}} 件）{{end}}</td>{{end}}</tr>
+        {{else}}<td colspan="8">観測なし・不明{{if .Unclassified}}（判定不能 {{.Unclassified}} 件{{if .MissingReferences}}、うち参照先欠落 {{.MissingReferences}} 件{{end}}）{{end}}</td>{{end}}</tr>
     {{end}}</tbody>
   </table></div>
   <p class="finding-section-note">各日の最終観測で検出中と確認できたものについて、初検出からの経過を集計します。再発前の期間も含みます。古い記録に状態がない場合や同時刻の記録が矛盾する場合は状態不明です。</p>
+  <p class="finding-section-note">検出や資産の参照先が欠落したイベントは、資産や監視対象を照合できないため、選択した検出元全体の判定不能件数として示します。</p>
 </section>
 {{else}}<p class="finding-section-note">EPSS・KEV は検出の補足情報です。収集履歴だけを集計し、検出の新規・解消・再発は判定しません。</p>{{end}}
 <section class="card" aria-labelledby="trend-coverage">
   <h2 id="trend-coverage">収集範囲と実行記録</h2>
-  <p class="finding-section-note">選択した検出元の全記録が対象です。開始日ごとに範囲名の種類と試行回数を数え、失敗や翌日以降の完了は不完全に含めます。全件取得の成功があっても継続稼働は不明です。</p>
+  <p class="finding-section-note">開始日ごとに収集・取込の記録と範囲名の種類を数えます。当日中に全件成功した記録と、部分取得が確認できた記録を分けます。失敗、範囲不明、未完了、翌日以降の完了は「その他・未確認」に含めます。継続稼働は不明です。</p>
+  {{if eq .Source "dependabot"}}<p class="finding-section-note">解消などを保存するための内部記録と、収集か内部処理かを判別できない由来不明の記録は、範囲名・収集結果・確認済み対象の集計から除きます。</p>{{end}}
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-coverage" tabindex="0"><table>
-    <thead><tr><th scope="col">日付</th><th scope="col">範囲名</th><th scope="col">全件成功</th><th scope="col">部分取得</th><th scope="col">不完全</th><th scope="col">確認済み / 台帳の対象数</th></tr></thead>
+    <thead><tr><th scope="col">日付</th><th scope="col">範囲名</th><th scope="col">全件成功</th><th scope="col">部分取得</th><th scope="col">その他・未確認</th>{{if eq .Source "dependabot"}}<th scope="col">内部記録</th><th scope="col">由来不明</th>{{end}}<th scope="col">確認済み / 台帳の対象数</th></tr></thead>
     <tbody>{{range .Days}}
       <tr><th scope="row">{{.Date}}</th>
-        {{if .Scopes}}<td>{{.Scopes}}</td><td>{{.FullReceipts}}</td><td>{{.PartialReceipts}}</td><td>{{.IncompleteReceipts}}</td>{{else}}<td colspan="4">記録なし・不明</td>{{end}}
+        {{if .Scopes}}<td>{{.Scopes}}</td><td>{{.FullReceipts}}</td><td>{{.PartialReceipts}}</td><td>{{.IncompleteReceipts}}</td>{{else}}<td colspan="4">収集・取込の記録なし・不明</td>{{end}}
+        {{if eq $.Source "dependabot"}}<td>{{.InternalReceipts}}</td><td>{{.UnknownReceipts}}</td>{{end}}
         <td>{{if eq .InventoryState "complete"}}{{if .Verified}}{{.Verified}}{{else}}不明{{end}} / {{.Expected}}{{else if eq .InventoryState "known_empty"}}対象 0 件{{else if eq .InventoryState "not_configured"}}未設定{{else if eq .InventoryState "open"}}一覧が部分的・不明{{else}}不明{{end}}</td>
       </tr>
     {{end}}</tbody>

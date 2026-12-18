@@ -199,9 +199,9 @@ func (e *TrendCoverageEvidence) countReceipt(start, end time.Time, finished sql.
 		return ErrInvalidConnectorSnapshot
 	}
 	switch {
-	case !finish.Before(end) || result != model.IngestResultSuccess:
+	case !finish.Before(end) || result == model.IngestResultFailed:
 		e.IncompleteReceipts++
-	case coverage == model.IngestCoverageFull:
+	case result == model.IngestResultSuccess && coverage == model.IngestCoverageFull:
 		e.FullReceipts++
 	case coverage == model.IngestCoveragePartial:
 		e.PartialReceipts++

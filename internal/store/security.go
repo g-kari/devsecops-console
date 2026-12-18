@@ -69,6 +69,10 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, securitySchema); err != nil {
 		return fmt.Errorf("security schema作成失敗: %w", err)
 	}
+	// The legacy alert backfill below also creates internal receipts.
+	if _, err := tx.ExecContext(ctx, dailyTrendSchema); err != nil {
+		return fmt.Errorf("migrate daily trend indexes and receipt origins: %w", err)
+	}
 	var applied int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_migrations WHERE version=2`).Scan(&applied); err != nil {
 		return fmt.Errorf("security migration確認失敗: %w", err)
@@ -162,9 +166,6 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, investigationSchema); err != nil {
 		return fmt.Errorf("migrate investigations: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, dailyTrendSchema); err != nil {
-		return fmt.Errorf("migrate daily trend indexes: %w", err)
-	}
 	if _, err := tx.ExecContext(ctx, linearLinksSchema); err != nil {
 		return fmt.Errorf("migrate Linear links: %w", err)
 	}
@@ -228,6 +229,10 @@ func (s *Store) startIngestRun(ctx context.Context, connector, scope string, at 
 	if fingerprint != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_attempt_scope(ingest_run_id,fingerprint) VALUES(?,?)`, run.ID, hex.EncodeToString(fingerprint[:])); err != nil {
 			return run, fmt.Errorf("dependabot収集範囲の記録失敗: %w", err)
+		}
+	} else if connector == "dependabot" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_run_origins(ingest_run_id,origin) VALUES(?,'attempt')`, run.ID); err != nil {
+			return run, fmt.Errorf("record unstamped Dependabot attempt: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -337,6 +342,9 @@ func projectDependabot(ctx context.Context, tx *sql.Tx, rec model.AlertRecord, r
 		run := model.IngestRun{ID: id, Connector: "dependabot", Scope: rec.Alert.Owner + "/" + rec.Alert.Repo, StartedAt: at.UTC(), FinishedAt: &finished, Result: "success", Coverage: "partial"}
 		if err := insertIngestRun(ctx, tx, run); err != nil {
 			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_run_origins(ingest_run_id,origin) VALUES(?,'internal')`, id); err != nil {
+			return fmt.Errorf("record internal Dependabot projection: %w", err)
 		}
 		value, err = adapter.NormalizeDependabot(rec, id, at.UTC())
 		if err != nil {

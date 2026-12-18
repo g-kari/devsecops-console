@@ -8,8 +8,12 @@ import (
 )
 
 const trendRunsSQL = `SELECT r.started_at,r.finished_at,r.result,r.coverage,r.scope,
-    t.id,t.revision,e.result_count
+    t.id,t.revision,e.result_count,
+    CASE WHEN r.connector<>'dependabot' OR stamp.ingest_run_id IS NOT NULL THEN 'attempt'
+         ELSE coalesce(origin.origin,'unknown') END
     FROM ingest_runs r
+    LEFT JOIN dependabot_attempt_scope stamp ON stamp.ingest_run_id=r.id
+    LEFT JOIN dependabot_run_origins origin ON origin.ingest_run_id=r.id
     LEFT JOIN connector_target_evidence e ON e.run_id=r.id
     LEFT JOIN connector_targets t ON t.id=e.target_id AND t.source=r.connector AND t.scope=r.scope
         AND e.permission_denied=0
@@ -31,10 +35,10 @@ func readDailyCoverage(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Sec
 	scopes := map[scopeKey]bool{}
 	verified := map[targetKey]bool{}
 	err = q.readRows(ctx, tx, trendRunsSQL, maxTrendRuns, func(rows *sql.Rows) error {
-		var raw, result, coverage, scope string
+		var raw, result, coverage, scope, origin string
 		var finished sql.NullString
 		var target, version, count sql.NullInt64
-		if err := rows.Scan(&raw, &finished, &result, &coverage, &scope, &target, &version, &count); err != nil {
+		if err := rows.Scan(&raw, &finished, &result, &coverage, &scope, &target, &version, &count, &origin); err != nil {
 			return fmt.Errorf("scan receipt: %w", err)
 		}
 		start, err := connectorStatusTime(raw)
@@ -43,6 +47,16 @@ func readDailyCoverage(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Sec
 		}
 		i := int(start.Sub(q.Start) / trendDay)
 		d := &days[i]
+		// Every receipt consumes the row budget. Only collection/import rows
+		// contribute to scope counts, outcomes or verified inventory targets.
+		if origin != "attempt" {
+			if origin == "internal" {
+				d.InternalReceipts++
+			} else {
+				d.UnknownReceipts++
+			}
+			return nil
+		}
 		full := d.FullReceipts
 		if err := d.countReceipt(start, q.Start.AddDate(0, 0, i+1), finished, result, coverage); err != nil {
 			return err

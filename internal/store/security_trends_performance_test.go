@@ -49,7 +49,7 @@ func TestDailyTrendPerformance(t *testing.T) {
 				days, err := s.QuerySecurityTrends(t.Context(), q)
 				took := time.Since(started)
 				runtime.ReadMemStats(&after)
-				if err != nil || len(days) != 7 || days[0].Observed != 10000 || days[0].New != 10000 || days[1].ObservedResolutions != 10000 || days[0].Open != 2000 || days[1].Scopes != 100 {
+				if err != nil || len(days) != 7 || days[0].Observed != 10000 || days[0].New != 10000 || days[1].ObservedResolutions != 10000 || days[0].Open != 2000 || days[1].Scopes != 100 || days[1].FullReceipts != 100 {
 					t.Fatalf("trend results %+v, err=%v", days, err)
 				}
 				if i > 0 {
@@ -82,6 +82,7 @@ INSERT INTO findings SELECT id,'vulnerability','a'||(i%100+1),id,'high','new','r
 INSERT INTO ingest_runs(id,connector,scope,started_at,finished_at,result,coverage,body_json)
  SELECT 'r1-'||id,'dependabot','example/repo'||(i%100+1),day1||'T00:00:00Z',day1||'T01:00:00Z','success','full','{}' FROM seq WHERE i<=100 OR i>10000
  UNION ALL SELECT 'r2-'||id,'dependabot','example/repo'||(i%100+1),day2||'T00:00:00Z',day2||'T01:00:00Z','success','full','{}' FROM seq WHERE i<=100 OR i>10000;
+INSERT INTO dependabot_run_origins SELECT id,'attempt' FROM ingest_runs;
 INSERT INTO observations SELECT 'o1-'||id,'dependabot','example',id,id,'r1-'||printf('f%06d',CASE WHEN i>10000 THEN i ELSE (i-1)%100+1 END),'',
  day1||'T00:00:00Z','open','{"observed_source_status":"active"}' FROM seq
  UNION ALL SELECT 'o2-'||id,'dependabot','example',id,id,'r2-'||printf('f%06d',CASE WHEN i>10000 THEN i ELSE (i-1)%100+1 END),'',

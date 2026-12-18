@@ -58,10 +58,12 @@ type SecurityTrendDay struct {
 	Date                                                   string
 	Observed, New, Active, Aged, UnknownStatus, UnknownAge int
 	SourceTrendEvidence
+	MissingReferences int // Subset of Unclassified, before asset and monitoring filters.
 	TrendCoverageEvidence
-	Scopes             int
-	InventoryState     string
-	Expected, Verified int
+	InternalReceipts, UnknownReceipts int
+	Scopes                            int
+	InventoryState                    string
+	Expected, Verified                int
 	DailyCaseSummary
 }
 
@@ -145,6 +147,8 @@ const trendObservationsSQL = `SELECT o.observed_at,o.finding_id,f.asset_id,a.nat
     FROM observations o JOIN findings f ON f.id=o.finding_id JOIN assets a ON a.id=f.asset_id
     WHERE o.source=? AND o.observed_at>=? AND o.observed_at<? LIMIT ?`
 
+// Limit the source ledger before looking up optional references. A missing
+// finding or asset must consume the same budget as a fully linked event.
 const trendEventsSQL = `SELECT e.timestamp,e.entity_id,f.asset_id,a.native_id,e.event_type,
     coalesce(json_extract(e.body_json,'$.previous_source_status'),''),
     coalesce(json_extract(e.body_json,'$.next_source_status'),''),
@@ -152,12 +156,13 @@ const trendEventsSQL = `SELECT e.timestamp,e.entity_id,f.asset_id,a.native_id,e.
         SELECT 1 FROM observations c WHERE c.finding_id=e.entity_id AND c.observed_at=e.timestamp
             AND c.source=e.actor AND c.fingerprint=e.after_ref)
     ELSE o.id IS NOT NULL END
-    FROM events e JOIN findings f ON f.id=e.entity_id JOIN assets a ON a.id=f.asset_id
+    FROM (SELECT timestamp,entity_id,actor,event_type,after_ref,body_json FROM events
+        WHERE actor=? AND timestamp>=? AND timestamp<?
+          AND event_type IN ('finding.created','finding.source_status_changed') LIMIT ?) e
+    LEFT JOIN findings f ON f.id=e.entity_id LEFT JOIN assets a ON a.id=f.asset_id
     LEFT JOIN observations o ON o.id=json_extract(e.body_json,'$.observation_id')
         AND o.finding_id=e.entity_id AND o.source=e.actor AND o.observed_at=e.timestamp
-        AND o.ingest_run_id=json_extract(e.body_json,'$.ingest_run_id') AND o.fingerprint=e.after_ref
-    WHERE e.actor=? AND e.timestamp>=? AND e.timestamp<?
-        AND e.event_type IN ('finding.created','finding.source_status_changed') LIMIT ?`
+        AND o.ingest_run_id=json_extract(e.body_json,'$.ingest_run_id') AND o.fingerprint=e.after_ref`
 
 func readDailyFindings(ctx context.Context, tx *sql.Tx, q TrendQuery, days []SecurityTrendDay) error {
 	targets, scoped := ctx.Value(findingTargetsKey{}).([]config.Target)
@@ -229,20 +234,26 @@ func readDailyFindings(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Sec
 	}
 	created := map[string]bool{}
 	return q.readRows(ctx, tx, trendEventsSQL, maxTrendEvents, func(rows *sql.Rows) error {
-		var raw, id, asset, native, kind string
+		var raw, id, kind string
+		var asset, native sql.NullString
 		var before, after model.SourceStatus
 		var linked bool
 		if err := rows.Scan(&raw, &id, &asset, &native, &kind, &before, &after, &linked); err != nil {
 			return fmt.Errorf("scan event: %w", err)
-		}
-		if !include(asset, native) {
-			return nil
 		}
 		at, err := connectorStatusTime(raw)
 		if err != nil {
 			return err
 		}
 		d := &days[at.Sub(q.Start)/trendDay]
+		if !asset.Valid || !native.Valid {
+			d.MissingReferences++
+			d.Unclassified++
+			return nil
+		}
+		if !include(asset.String, native.String) {
+			return nil
+		}
 		switch {
 		case kind == "finding.source_status_changed":
 			d.countTransition(before, after, linked)

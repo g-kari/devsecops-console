@@ -2,13 +2,29 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
 	"github.com/g-kari/dependabot-alert-notice/internal/webauth"
 )
+
+func TestTrendPageSeparatesUnknownAndInternalRecords(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/security/trends", nil)
+	d := store.SecurityTrendDay{Date: "2026-12-01", InternalReceipts: 3, UnknownReceipts: 2, MissingReferences: 1}
+	d.Unclassified = 1
+	srv.renderNativeFindings(w, r, 200, "security_trends.html", securityTrendsPage{Source: "dependabot", Category: "vulnerability", Days: []store.SecurityTrendDay{d}})
+	for _, want := range []string{"参照先欠落 1 件", "内部記録", "由来不明", "収集・取込の記録なし・不明", "<td>3</td><td>2</td>"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("trend page missing %q", want)
+		}
+	}
+}
 
 func TestTrendPageReadOnlyScopedAndUnknown(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
