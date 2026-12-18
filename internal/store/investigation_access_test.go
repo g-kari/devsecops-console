@@ -2,10 +2,100 @@ package store
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
+
+func TestInvestigationReopenRequiresMatchingSourceActor(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		actors   []string
+		evidence int
+		allow    bool
+	}{
+		{"wrong actor only", []string{"other"}, 0, false},
+		{"matching actor only", []string{"trivy"}, 0, true},
+		{"mixed rejects foreign observation", []string{"trivy", "other"}, 1, false},
+		{"mixed preserves matching evidence", []string{"trivy", "other"}, 0, true},
+		{"older transition from same source", []string{"trivy", "trivy"}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			db := newSecurityQueryTestStore(t)
+			at := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+			const id = "finding-a"
+			insertSecurityQueryAsset(t, db, "asset-a", "example/app")
+			insertSecurityQueryFinding(t, db, id, "asset-a", "high", "active", at, nil)
+			c, err := db.RecordInvestigation(ctx, InvestigationChange{
+				Action: "create", Findings: []string{id}, Name: "test", Owner: "team", Actor: "analyst", Reason: "review", Due: at.Add(time.Hour),
+			}, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.RecordInvestigation(ctx, InvestigationChange{
+				Action: "update", ID: c.ID, Revision: 1, Status: "closed", Actor: "analyst", Reason: "done",
+			}, at); err != nil {
+				t.Fatal(err)
+			}
+			before, err := db.InvestigationHistory(ctx, c.ID, 0)
+			if err != nil || len(before) != 2 || before[0].Revision != 2 || before[0].Status != "closed" {
+				t.Fatalf("expected closed revision 2, got %+v err=%v", before, err)
+			}
+			for i := range tc.actors {
+				insertSecurityQueryObservation(t, db, id, "trivy", i, at.Add(time.Duration(i+1)*time.Second))
+			}
+			observations, err := db.QueryObservations(ctx, id)
+			if err != nil || len(observations) != len(tc.actors) {
+				t.Fatalf("observations=%v err=%v", observations, err)
+			}
+			// Every evidence link except the specified actor matches the observation.
+			for i, o := range observations {
+				e := storedSourceTransition{
+					Event: model.Event{ID: "transition-" + o.ID, EntityID: id, EventType: "finding.source_status_changed",
+						Actor: tc.actors[i], Timestamp: o.ObservedAt, AfterRef: o.Fingerprint},
+					PreviousSourceStatus: model.SourceStatusResolved, NextSourceStatus: model.SourceStatusActive,
+					ObservationID: o.ID, IngestRunID: o.IngestRunID,
+				}
+				if _, err := db.db.ExecContext(ctx, `INSERT INTO events
+					(id,entity_id,event_type,actor,timestamp,before_ref,after_ref,body_json) VALUES(?,?,?,?,?,?,?,?)`,
+					e.ID, e.EntityID, e.EventType, e.Actor, e.Timestamp.Format(time.RFC3339Nano), e.BeforeRef, e.AfterRef, securityQueryTestJSON(t, e)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			access := InvestigationAccess{Anchor: id, DecisionID: strings.Repeat("a", 64), ActorDigest: strings.Repeat("b", 64),
+				Recheck: func([]InvestigationMember) (time.Time, error) { return at.Add(time.Minute), nil }}
+			evidence := observations[tc.evidence].ID
+			_, reopenErr := db.WriteAuditedInvestigation(ctx, InvestigationChange{
+				Action: "reopen", ID: c.ID, Revision: 2, Target: id, Evidence: evidence, Reason: "recheck",
+			}, access)
+			after, err := db.InvestigationHistory(ctx, c.ID, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, err := db.QueryEvents(ctx, c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := db.QueryObservations(ctx, id); err != nil || !reflect.DeepEqual(got, observations) {
+				t.Fatalf("observations changed: %+v err=%v", got, err)
+			}
+			if !tc.allow {
+				if !errors.Is(reopenErr, ErrInvestigationConflict) || !reflect.DeepEqual(after, before) || len(events) != 0 {
+					t.Fatalf("expected conflict with unchanged revision 2 and no receipt, got err=%v revisions=%d events=%d", reopenErr, len(after), len(events))
+				}
+				return
+			}
+			if reopenErr != nil || len(after) != 3 || after[0].Revision != 3 || after[0].Status != "in_progress" ||
+				after[0].EvidenceRef != evidence || !reflect.DeepEqual(after[1:], before) || len(events) != 1 || events[0].ID != access.DecisionID {
+				t.Fatalf("expected audited revision 3 using %s, got err=%v history=%+v events=%+v", evidence, reopenErr, after, events)
+			}
+		})
+	}
+}
 
 func TestInvestigationAuditRollbackAndDetach(t *testing.T) {
 	db, create, at := investigationFixture(t)

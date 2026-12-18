@@ -182,15 +182,15 @@ func investigationMembers(ctx context.Context, tx *sql.Tx, id string, current []
 	return members, nil
 }
 
-// Only the current resolved-to-active source transition can substantiate
-// recurrence. A newer observation alone, similar CVE or local triage cannot.
+// Select the latest transition within the observation's source. An event
+// from another actor can neither establish recurrence nor hide valid evidence.
 func confirmRecurrence(ctx context.Context, tx *sql.Tx, c Investigation) error {
 	var closed, observed string
 	err := tx.QueryRowContext(ctx, `SELECT json_extract(r.body_json,'$.at'),o.observed_at
 		FROM investigation_revisions r JOIN findings f ON f.id=? AND f.source_status='active'
 		JOIN observations o ON o.finding_id=f.id AND o.id=?
 		JOIN events e ON e.rowid=(SELECT max(rowid) FROM events
-			WHERE entity_id=f.id AND event_type='finding.source_status_changed')
+			WHERE entity_id=f.id AND actor=o.source AND event_type='finding.source_status_changed')
 		WHERE r.case_id=? AND json_extract(r.body_json,'$.status')='closed'
 			AND json_extract(r.body_json,'$.action')='update'
 			AND json_extract(e.body_json,'$.previous_source_status')='resolved'
