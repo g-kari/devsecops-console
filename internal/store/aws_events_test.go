@@ -2,15 +2,115 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/awscollect"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
+
+func TestAWSASFFTypeTiesMatchBatchAcrossWindowsAndDeliveries(t *testing.T) {
+	base := awsFixturePage(t)
+	edit := strings.Replace(base, "TTPs/Initial Access/UnauthorizedAccess:EC2-SSHBruteForce", "Unusual Behaviors/Alternate", 1)
+	resolved := strings.Replace(base, `"NEW"`, `"RESOLVED"`, 1)
+	opts := adapter.AWSOptions{Scope: awsEast.Scope, ObservedAt: awsStart, RunID: "906785ef-2492-408d-bd53-000000000001"}
+	for _, tc := range []struct {
+		name          string
+		first, second string
+		events        bool
+	}{
+		{"api", base, edit, false}, {"api reversed", edit, base, false},
+		{"event", base, edit, true}, {"event reversed", edit, base, true},
+		{"api reopened", resolved, edit, false}, {"api reopened reversed", edit, resolved, false},
+		{"event reopened", resolved, edit, true}, {"event reopened reversed", edit, resolved, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			batch, err := adapter.ParseASFF([][]byte{[]byte(tc.first), []byte(tc.second)}, opts)
+			if err != nil || len(batch.Findings) != 1 || !batch.Findings[0].Evidence.TypeAmbiguous {
+				t.Fatalf("invalid reference batch: %+v err=%v", batch, err)
+			}
+			want := batch.Versions()[0]
+			wantStatus := model.SourceStatusActive
+			if tc.first == resolved || tc.second == resolved {
+				wantStatus = model.SourceStatusUnknown
+			}
+			ctx := t.Context()
+			s := openAWSStore(t, filepath.Join(t.TempDir(), "aws.db"))
+			at := awsStart
+			page := tc.first
+			c := collectorForTest(t, s, &at, func(r awscollect.Request) (awscollect.Page, error) {
+				return awscollect.Page{Request: r, Body: []byte(page), Complete: true}, nil
+			})
+			head := func() adapter.AWSVersion {
+				t.Helper()
+				var raw string
+				if err := s.db.QueryRowContext(ctx, `SELECT body_json FROM aws_finding_heads WHERE source=? AND native_key=?`, want.Source, want.Key).Scan(&raw); err != nil {
+					t.Fatal(err)
+				}
+				var got adapter.AWSVersion
+				if err := json.Unmarshal([]byte(raw), &got); err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			for i, input := range []string{tc.first, tc.second, tc.first} {
+				page = input
+				if tc.events {
+					if err := c.AcceptEvent(ctx, awsEast, awsEvent(t, i+1, input)); err != nil {
+						t.Fatalf("delivery %d: %v", i, err)
+					}
+				} else {
+					if err := c.Reconcile(ctx); err != nil {
+						t.Fatalf("window %d: %v", i, err)
+					}
+					if state := awsStatusAt(t, s, at); state.State != "success" || state.Through != at {
+						t.Fatal(state)
+					}
+				}
+				if i > 0 {
+					if got := head(); !reflect.DeepEqual(got, want) {
+						t.Fatalf("step %d: got %+v, want %+v", i, got, want)
+					}
+					if got := awsFinding(t, s).SourceStatus; got != wantStatus {
+						t.Fatalf("step %d: source status = %s, want %s", i, got, wantStatus)
+					}
+				} else if tc.first == resolved && awsFinding(t, s).SourceStatus != model.SourceStatusResolved {
+					t.Fatal("expected initially resolved finding")
+				}
+				at = at.Add(awscollect.Interval)
+			}
+			if tc.events {
+				if err := c.AcceptEvent(ctx, awsEast, awsEvent(t, 2, tc.second)); err != nil {
+					t.Fatal(err)
+				}
+				if obs, err := s.QueryObservations(ctx, awsFinding(t, s).ID); err != nil || len(obs) != 2 {
+					t.Fatalf("replay or ambiguity change: observations=%d err=%v", len(obs), err)
+				}
+			}
+			page = strings.Replace(edit, "09:00:00", "10:00:00", 1)
+			if err := c.Reconcile(ctx); err != nil {
+				t.Fatal(err)
+			}
+			newer := head()
+			if newer.Evidence.TypeKey == "" || newer.Evidence.TypeAmbiguous || newer.Evidence.StatusAmbiguous ||
+				!newer.Evidence.ProviderUpdatedAt.After(want.Evidence.ProviderUpdatedAt) || awsFinding(t, s).SourceStatus != model.SourceStatusActive {
+				t.Fatalf("new version blocked: %+v", newer)
+			}
+			if err := c.AcceptEvent(ctx, awsEast, awsEvent(t, 4, resolved)); err != nil {
+				t.Fatal(err)
+			}
+			if got := head(); !reflect.DeepEqual(got, newer) {
+				t.Fatalf("late delivery changed newer evidence: %+v", got)
+			}
+		})
+	}
+}
 
 func TestAWSEventReplayAndLateResolutionConvergeWithMissingEventBackfill(t *testing.T) {
 	ctx := t.Context()

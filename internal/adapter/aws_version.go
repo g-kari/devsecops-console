@@ -51,10 +51,18 @@ func (v AWSVersion) Merge(old AWSVersion) (AWSVersion, bool, error) {
 		}
 		return v, true, nil
 	}
-	if !slices.Equal(old.Assets, v.Assets) || !slices.Equal(a.CVEs, b.CVEs) || a.TypeKey != b.TypeKey ||
+	if !slices.Equal(old.Assets, v.Assets) || !slices.Equal(a.CVEs, b.CVEs) ||
 		!a.CreatedAt.Equal(b.CreatedAt) || a.RecordState != b.RecordState ||
 		(v.Source == "aws_guardduty" && a.Severity != b.Severity) {
 		return AWSVersion{}, false, errors.New("AWS evidence conflict")
+	}
+	// Only ASFF permits customer edits to Types without advancing UpdatedAt.
+	// Keep a tie even when a later delivery repeats just one of its inputs.
+	if a.TypeKey != b.TypeKey || a.TypeAmbiguous || b.TypeAmbiguous {
+		if v.Source != "aws_securityhub_asff" {
+			return AWSVersion{}, false, errors.New("AWS classification conflict")
+		}
+		b.TypeKey, b.TypeAmbiguous = "", true
 	}
 	if a.Severity != b.Severity || a.SeverityAmbiguous || b.SeverityAmbiguous {
 		b.Severity, b.SeverityAmbiguous = "UNKNOWN", true
@@ -63,7 +71,8 @@ func (v AWSVersion) Merge(old AWSVersion) (AWSVersion, bool, error) {
 		b.Status, b.StatusAmbiguous = "UNKNOWN", true
 	}
 	v.Evidence = b
-	changed := a.Severity != b.Severity || a.SeverityAmbiguous != b.SeverityAmbiguous ||
+	changed := a.TypeKey != b.TypeKey || a.TypeAmbiguous != b.TypeAmbiguous ||
+		a.Severity != b.Severity || a.SeverityAmbiguous != b.SeverityAmbiguous ||
 		a.Status != b.Status || a.StatusAmbiguous != b.StatusAmbiguous
 	return v, changed, nil
 }
