@@ -13,6 +13,8 @@
 
 ## 同一性と再配信
 
+対象資産は EC2 インスタンス、ボリューム、ネットワークインターフェイス、修飾子なしの Lambda 関数に限定する。ASFF と OCSF ともに種別と ARN のサービス・リソース部分の一致を確認する。[OCSF の uid_alt](https://docs.aws.amazon.com/securityhub/latest/userguide/aws-extension-basic-attributes.html) がある場合は範囲内の ARN を必須とし、uid がその ARN または対応する短い ID と一致するときだけ同一資産として扱う。
+
 - どの経路も対象範囲と検出元を識別に含める。ARN は partition と service を検査し、明示された account・region が必要な箇所で空欄や対象外の値を拒否する。グローバル資産は未対応。直接の GuardDuty は許可した範囲と検証済み EC2 instanceId から資産 ARN を組み立てる。検出・detector の ID は小文字 16 進 32 桁に限定する。
 - 同じ ARN の資産は同じ Asset になる。GuardDuty の 3 経路は detector と検出 ARN を使った CanonicalKey で関連を示す。Finding と Observation は経路ごとに別々に残す。CVE は検出 ID に含めない。Inspector の検証済み CVE がちょうど 1 件のときだけ VulnerabilityID に写し、複数なら出典の配列に残す。
 - 1 回につき 1〜16 ページ、計 8 MiB・500 検出、各ページ 2 MiB・100 検出まで。各検出は最大 32 資産・128 脆弱性。JSON の深さは 48、配列は 1,024 要素まで。重複キー、矛盾した識別、対象外の記録があれば全体を拒否する。
@@ -20,6 +22,9 @@
 - `StaleBefore` を指定すると更新時刻がそれより古いものに `Stale` が付く。未指定時は鮮度未判定。HasMore はいずれかの入力にページ送りの印があったことだけを示す。空の結果も含め網羅性は保証しない。
 
 ## 状態と保存範囲
+
+- ASFF の [必須項目](https://docs.aws.amazon.com/securityhub/latest/userguide/asff-required-attributes.html) のうち、作成日時 `CreatedAt` と生成元 `GeneratorId` の欠落・空値を拒否する。[Vulnerabilities の各要素](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_Vulnerability.html) には Id を要求し、null と CVE が混在した場合はページ群全体を拒否する。
+- ASFF の [BatchUpdateFindings](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_BatchUpdateFindings.html) は `UpdatedAt` を進めずに `Types` を変更できる。同じ時刻で分類の集合が異なるときは `TypeKey` を空にして `TypeAmbiguous` を立てる。再配信で一方の値に戻さず、新しい時刻の分類があればそれを採用する。資産や CVE の同時刻の矛盾は引き続き拒否する。
 
 - ASFF の LOW〜CRITICAL、OCSF の severity_id 2〜5 は共通の low〜critical に対応する。OCSF の 6 は critical に寄せる。[GuardDuty の数値](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html) は 1〜3.9、4〜6.9、7〜8.9、9〜10 の順に割り当てる。それ以外は unknown。
 - ASFF の ACTIVE で NEW / NOTIFIED、OCSF の [status_id](https://github.com/ocsf/ocsf-schema/blob/v1.6.0/events/findings/finding.json) 1 / 2、直接の GuardDuty の archived=false は active。ASFF の ACTIVE で SUPPRESSED / RESOLVED と OCSF の 3 / 4 は suppressed / resolved。アーカイブ、削除、未知は unknown。同一時刻で Security Hub の重要度やワークフローが割れた場合は該当項目を unknown に保つ。ローカル triage は常に初期値 new。

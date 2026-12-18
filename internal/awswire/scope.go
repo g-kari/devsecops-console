@@ -68,17 +68,25 @@ func (s Scope) RegionalARN(uid string) ([]string, bool) {
 	return p, ok && p[3] == s.Region && p[4] == s.Account
 }
 
-// RegionalResource requires a scoped ARN and checks EC2 instance claims
-// before linking them with a directly reported GuardDuty instance.
+// RegionalResource checks the service and resource path against the supplied
+// type. Translate ASFF names to the same types validated for OCSF.
 func (s Scope) RegionalResource(uid, kind string) bool {
 	p, ok := s.RegionalARN(uid)
 	if !ok {
 		return false
 	}
-	if kind == "AwsEc2Instance" || kind == "AWS::EC2::Instance" {
-		return p[2] == "ec2" && strings.HasPrefix(p[5], "instance/i-") && len(p[5]) > len("instance/i-")
+	switch kind {
+	case "AwsEc2Instance":
+		kind = "AWS::EC2::Instance"
+	case "AwsEc2Volume":
+		kind = "AWS::EC2::Volume"
+	case "AwsEc2NetworkInterface":
+		kind = "AWS::EC2::NetworkInterface"
+	case "AwsLambdaFunction":
+		kind = "AWS::Lambda::Function"
 	}
-	return true
+	_, ok = ResourceID(kind, p[2], p[5])
+	return ok
 }
 
 // InspectorFinding checks an Inspector v2 finding ARN in the approved scope.

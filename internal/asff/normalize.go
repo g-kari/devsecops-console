@@ -47,6 +47,7 @@ type Observation struct {
 	WorkflowStatus                string
 	SeverityAmbiguous             bool
 	WorkflowAmbiguous             bool
+	TypeAmbiguous                 bool
 }
 
 // Page distinguishes pagination from inventory completeness. This adapter never asserts
@@ -65,7 +66,7 @@ type awsFinding struct {
 	GeneratorId     string
 	CreatedAt       string
 	Types           []string
-	Vulnerabilities []struct{ Id string }
+	Vulnerabilities []*struct{ Id string }
 	UpdatedAt       string
 	Severity        struct{ Label string }
 	RecordState     string
@@ -104,7 +105,7 @@ func ParsePages(pages [][]byte, scope Scope) (Page, error) {
 
 // PreferObservation keeps newer source evidence; replay is a no-op and conflicting
 // provider states at the same timestamp are not resolved by arrival order.
-// Customer-side severity and workflow changes at equal provider time are
+// Customer-side severity, workflow and type changes at equal provider time are
 // presented as ambiguous, because AWS does not bump UpdatedAt for those.
 func PreferObservation(current, incoming Observation) (Observation, error) {
 	if current.Key == "" || current.Key != incoming.Key || current.Scope != incoming.Scope ||
@@ -117,13 +118,16 @@ func PreferObservation(current, incoming Observation) (Observation, error) {
 	if incoming.ProviderUpdatedAt.Before(current.ProviderUpdatedAt) {
 		return current, nil
 	}
-	if current.TypeKey != incoming.TypeKey || !current.CreatedAt.Equal(incoming.CreatedAt) ||
+	if !current.CreatedAt.Equal(incoming.CreatedAt) ||
 		current.RecordState != incoming.RecordState || !slices.Equal(current.ResourceKeys, incoming.ResourceKeys) ||
 		!slices.Equal(current.CVEs, incoming.CVEs) {
 		return Observation{}, ErrConflict
 	}
 	// AWS BatchUpdateFindings can change these customer-side fields independently
 	// of the provider's UpdatedAt. Keep ambiguity rather than inventing recency.
+	if current.TypeKey != incoming.TypeKey || current.TypeAmbiguous || incoming.TypeAmbiguous {
+		current.TypeKey, current.TypeAmbiguous = "", true
+	}
 	if current.Severity != incoming.Severity || current.SeverityAmbiguous || incoming.SeverityAmbiguous {
 		current.Severity, current.SeverityAmbiguous = "UNKNOWN", true
 	}
@@ -145,8 +149,7 @@ func project(f awsFinding, scope Scope) (Observation, error) {
 		(parts[1] == "aws" && product[4] != "") {
 		return Observation{}, errors.New("ASFF product identifier unsupported")
 	}
-	if f.SchemaVersion != "2018-10-08" || strings.TrimSpace(f.Id) == "" || len(f.Id) > maxIdentifier ||
-		strings.ContainsRune(f.Id, unicode.ReplacementChar) || strings.ContainsFunc(f.Id, unicode.IsControl) ||
+	if f.SchemaVersion != "2018-10-08" || !validIdentifier(f.Id) || !validIdentifier(f.GeneratorId) ||
 		len(f.Resources) == 0 || len(f.Resources) > maxResources {
 		return Observation{}, errors.New("ASFF core fields missing or outside supported bounds")
 	}
@@ -154,12 +157,9 @@ func project(f awsFinding, scope Scope) (Observation, error) {
 	if err != nil || t.IsZero() {
 		return Observation{}, errors.New("ASFF provider update clock invalid")
 	}
-	var created time.Time
-	if f.CreatedAt != "" {
-		created, err = time.Parse(time.RFC3339Nano, f.CreatedAt)
-		if err != nil || created.IsZero() || created.After(t) {
-			return Observation{}, ErrMalformed
-		}
+	created, err := time.Parse(time.RFC3339Nano, f.CreatedAt)
+	if err != nil || created.IsZero() || created.After(t) {
+		return Observation{}, ErrMalformed
 	}
 	var tool, detectorKey string
 	var cves []string
@@ -171,32 +171,31 @@ func project(f awsFinding, scope Scope) (Observation, error) {
 	switch product[5] {
 	case "product/aws/guardduty":
 		tool = "GuardDuty"
-		// The legacy projector also accepts opaque IDs. Only fully qualified
-		// detector/finding ARNs can be linked with a direct observation.
-		if strings.HasPrefix(f.Id, "arn:") || f.GeneratorId != "" {
-			detector, _, ok := scope.GuardDutyIDs(f.Id)
-			if !ok || (f.GeneratorId != "" && f.GeneratorId != strings.SplitN(f.Id, "/finding/", 2)[0]) {
-				return Observation{}, ErrScope
-			}
-			detectorKey = scope.DetectorKey(detector)
+		detector, _, ok := scope.GuardDutyIDs(f.Id)
+		if !ok || f.GeneratorId != strings.SplitN(f.Id, "/finding/", 2)[0] {
+			return Observation{}, ErrScope
 		}
+		detectorKey = scope.DetectorKey(detector)
 	case "product/aws/inspector":
 		tool = "Inspector"
 		if !scope.InspectorFinding(f.Id) {
 			return Observation{}, ErrScope
 		}
-		if len(f.Vulnerabilities) > 128 {
-			return Observation{}, ErrMalformed
-		}
-		for _, v := range f.Vulnerabilities {
-			if awswire.ValidCVE(v.Id) {
-				cves = append(cves, v.Id)
-			}
-		}
-		slices.Sort(cves)
 	default:
 		tool = "Security Hub CSPM"
 	}
+	if len(f.Vulnerabilities) > 128 {
+		return Observation{}, ErrMalformed
+	}
+	for _, v := range f.Vulnerabilities {
+		if v == nil || !validIdentifier(v.Id) {
+			return Observation{}, ErrMalformed
+		}
+		if tool == "Inspector" && awswire.ValidCVE(v.Id) {
+			cves = append(cves, v.Id)
+		}
+	}
+	slices.Sort(cves)
 	p := awswire.Hash(f.ProductArn)
 	n := awswire.Hash(f.Id)
 	var assets []string
@@ -225,6 +224,10 @@ func project(f awsFinding, scope Scope) (Observation, error) {
 		RecordState:    canonical(f.RecordState, "ACTIVE", "ARCHIVED"),
 		WorkflowStatus: canonical(f.Workflow.Status, "NEW", "NOTIFIED", "SUPPRESSED", "RESOLVED"),
 	}, nil
+}
+
+func validIdentifier(s string) bool {
+	return len(s) <= maxIdentifier && strings.TrimSpace(s) != "" && !strings.ContainsRune(s, unicode.ReplacementChar) && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 func canonical(s string, valid ...string) string {
