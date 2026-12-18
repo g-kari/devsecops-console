@@ -331,6 +331,135 @@ func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.
 	}
 }
 
+func TestFindingBatchLegacyWindowUsesLastQueuedState(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		updates  []string
+		flushAt  int
+		wantDue  int
+		excluded bool
+	}{
+		{"queue first", []string{"failed", "zero"}, 0, 365, false},
+		{"flush before new observation", []string{"failed", "zero"}, 300, 365, false},
+		{"flush after new observation", []string{"failed", "zero"}, 305, 365, false},
+		{"several updates", []string{"failed", "partial", "failed", "zero"}, 0, 365, false},
+		{"later observation was not queued", []string{"zero", "unqueued"}, 0, 365, false},
+		{"real change after zero", []string{"failed", "zero", "critical"}, 0, 125, false},
+		{"real change held during exclusion", []string{"zero", "failed", "critical"}, 300, 125, true},
+		{"unverified reservation", []string{"failed", "unverified"}, 300, 125, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDigestFixture(t)
+			f.allowed = f.allowed[:1]
+			at := func(m int) time.Time { return f.start.Add(time.Duration(m) * time.Minute) }
+			b := f.batch(t, "discord", "legacy-updates")
+			f.run(t, f.allowed[0], at(0), "success", "full", "open", model.SeverityHigh)
+			queueDigest(t, b, at(0))
+			var id string
+			err := b.Flush(t.Context(), at(60), func(_ context.Context, attempt, text string) Delivery {
+				if !strings.Contains(text, "高 1") {
+					t.Fatal(text)
+				}
+				id = attempt
+				return Delivery{}
+			})
+			if !errors.Is(err, ErrDeliveryUnknown) {
+				t.Fatal(err)
+			}
+			for i, update := range tc.updates {
+				when := at(65 + 5*i)
+				switch update {
+				case "failed":
+					f.run(t, f.allowed[0], when, "failed", "unknown", "", "")
+				case "partial":
+					f.run(t, f.allowed[0], when, "partial", "partial", "", "")
+				case "zero":
+					f.run(t, f.allowed[0], when, "success", "full", "", "")
+				case "critical":
+					f.run(t, f.allowed[0], when, "success", "full", "open", model.SeverityCritical)
+				case "unqueued":
+					f.run(t, f.allowed[0], when, "success", "full", "open", model.SeverityHigh)
+					continue
+				case "unverified":
+					// The saved hash cannot be reproduced from the available
+					// receipts. Today's unchanged summary alone proves nothing.
+					f.run(t, f.allowed[0], when, "success", "full", "", "")
+					opaque := fmt.Sprintf("%x", sha256.Sum256([]byte("unavailable legacy state")))
+					if err := f.db.ScheduleFindingUpdate(t.Context(), b.scope, id, opaque, when.Add(time.Hour)); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				default:
+					t.Fatalf("unexpected update %q", update)
+				}
+				queueLegacyDigest(t, f, b, id, when)
+			}
+			if err := b.Reconcile(t.Context(), id, true, at(300)); err != nil {
+				t.Fatal(err)
+			}
+			f.open(t)
+			b = f.batch(t, "discord", "legacy-updates")
+			requireDeadline := func(minute int) {
+				t.Helper()
+				for _, offset := range []time.Duration{-time.Nanosecond, 0} {
+					rows, err := f.db.DueNotifications(b.scope, at(minute).Add(offset))
+					if err != nil || offset == 0 && len(rows) != 1 || offset < 0 && len(rows) != 0 {
+						t.Fatalf("want a single deadline at minute %d, offset %v: %v %v", minute, offset, rows, err)
+					}
+				}
+			}
+			requireDeadline(125)
+			if tc.excluded {
+				f.cfg.Targets[0].Excludes = []string{"private-repo"}
+				queueDigest(t, b, at(300))
+			}
+			if tc.flushAt == 300 {
+				if got := flushDigest(t, b, at(300)); got != "" {
+					t.Fatalf("unexpected on restart: %s", got)
+				}
+				queueDigest(t, b, at(300))
+			}
+			if tc.flushAt == 300 && tc.wantDue == 125 {
+				requireDeadline(125)
+			}
+			if tc.excluded {
+				f.cfg.Targets[0].Excludes = nil
+			}
+			f.run(t, f.allowed[0], at(305), "success", "full", "open", model.SeverityCritical)
+			if tc.flushAt == 305 {
+				if got := flushDigest(t, b, at(305)); got != "" {
+					t.Fatalf("old empty reservation sent new change: %s", got)
+				}
+			}
+			queueDigest(t, b, at(305))
+			f.open(t)
+			b = f.batch(t, "discord", "legacy-updates")
+			requireDeadline(tc.wantDue)
+			if tc.wantDue == 365 {
+				for _, when := range []time.Time{at(305), at(365).Add(-time.Nanosecond)} {
+					if got := flushDigest(t, b, when); got != "" {
+						t.Fatalf("early at %v: %s", when, got)
+					}
+				}
+			}
+			when := at(max(305, tc.wantDue))
+			got := flushDigest(t, b, when)
+			if !strings.Contains(got, "重大 1") || !strings.Contains(got, "更新 1") || strings.Contains(got, "解消") || strings.Contains(got, "取得失敗") {
+				t.Fatalf("expected one critical update: %q", got)
+			}
+			if got := flushDigest(t, b, when); got != "" {
+				t.Fatalf("duplicate at deadline: %s", got)
+			}
+			f.open(t)
+			b = f.batch(t, "discord", "legacy-updates")
+			queueDigest(t, b, when)
+			if got := flushDigest(t, b, at(425)); got != "" {
+				t.Fatalf("duplicate after restart: %s", got)
+			}
+		})
+	}
+}
+
 func TestFindingBatchOtherSourceCannotConsumeHeldWindow(t *testing.T) {
 	for _, first := range []string{"flush", "queue"} {
 		t.Run(first+" first on readmission", func(t *testing.T) {

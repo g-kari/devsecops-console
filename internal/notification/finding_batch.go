@@ -169,21 +169,32 @@ func findingChanges(before, current store.NotificationSnapshot) (map[string]stri
 	return changes, nil
 }
 
-// Older versions kept one raw fingerprint for the destination. Reconstruct
-// the first observation from the ledger, verifying its hash before treating
-// an apparent no-op as empty. Queue can be the first call after a restart.
+// The old destination-wide window kept the FIRST deadline but the LAST
+// fingerprint. Queue and Flush must verify it before applying live changes.
 func (b *FindingBatcher) splitLegacyWindow(ctx context.Context, cfg *config.Config, grants []store.NotificationTarget, d store.FindingDelivery, before, current store.NotificationSnapshot) error {
 	due := time.Unix(0, *d.LegacyDue)
-	original, err := b.store.LegacyFindingCoverage(ctx, due.Add(-cfg.NotificationInterval), grants, before)
-	if err != nil {
-		return fmt.Errorf("recover finding window: %w", err)
+	opened := due.Add(-cfg.NotificationInterval)
+	checkpoints := []time.Time{opened}
+	if d.Status == "delivered" && d.RetryAt.After(opened) {
+		// On success retry_at records settlement. It bounds the updates
+		// made while the old attempt was outstanding. The first observation
+		// remains useful if a later receipt was never queued.
+		checkpoints = []time.Time{d.RetryAt, opened}
 	}
-	hash, err := findingFingerprint(original)
-	if err != nil {
-		return err
-	}
-	if hash == d.LegacyFingerprint {
-		return b.store.QueueFindingScopes(ctx, b.scope, nil, due, true)
+	for _, at := range checkpoints {
+		// Only success vs success_zero may differ from the acknowledged
+		// state. Neither checkpoint alone proves the old change was empty.
+		candidate, err := b.store.LegacyFindingCoverage(ctx, at, grants, before)
+		if err != nil {
+			return fmt.Errorf("recover finding window: %w", err)
+		}
+		hash, err := findingFingerprint(candidate)
+		if err != nil {
+			return err
+		}
+		if hash == d.LegacyFingerprint {
+			return b.store.QueueFindingScopes(ctx, b.scope, nil, due, true)
+		}
 	}
 	// A real change, changed interval or missing grant may prevent exact
 	// replay. Keep the first deadline for changed and unverified targets.
@@ -196,10 +207,14 @@ func (b *FindingBatcher) splitLegacyWindow(ctx context.Context, cfg *config.Conf
 			changes[key] = d.LegacyFingerprint
 		}
 	}
-	if len(changes) == 0 {
-		return nil
+	for _, hash := range changes {
+		if hash != "" {
+			return b.store.QueueFindingScopes(ctx, b.scope, changes, due, true)
+		}
 	}
-	return b.store.QueueFindingScopes(ctx, b.scope, changes, due, true)
+	// No target can take ownership yet. An unchanged live view is not
+	// evidence about an unrecognized old hash. Leave the reservation intact.
+	return nil
 }
 
 // Flush rechecks the authorized scope, severity and monitoring settings while
