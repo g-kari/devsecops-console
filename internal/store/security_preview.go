@@ -42,8 +42,19 @@ func (s *Store) GetFindingPreviewSnapshot(ctx context.Context, id string, at tim
 		return FindingPreviewSnapshot{}, fmt.Errorf("begin finding preview: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	out, err := readFindingPreviewSnapshot(ctx, tx, id, at)
+	if err != nil {
+		return FindingPreviewSnapshot{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return FindingPreviewSnapshot{}, fmt.Errorf("finish finding preview: %w", err)
+	}
+	return out, nil
+}
+
+func readFindingPreviewSnapshot(ctx context.Context, tx *sql.Tx, id string, at time.Time) (FindingPreviewSnapshot, error) {
 	var findingBody, assetBody, assetID string
-	err = tx.QueryRowContext(ctx, `SELECT f.body_json,a.body_json,a.id FROM findings AS f JOIN assets AS a ON a.id=f.asset_id WHERE f.id=?`, id).Scan(&findingBody, &assetBody, &assetID)
+	err := tx.QueryRowContext(ctx, `SELECT f.body_json,a.body_json,a.id FROM findings AS f JOIN assets AS a ON a.id=f.asset_id WHERE f.id=?`, id).Scan(&findingBody, &assetBody, &assetID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FindingPreviewSnapshot{}, fmt.Errorf("get finding preview: %w", ErrFindingNotFound)
 	}
@@ -68,9 +79,6 @@ func (s *Store) GetFindingPreviewSnapshot(ctx context.Context, id string, at tim
 	out.Enrichment, err = readPreviewEnrichment(ctx, tx, f, at)
 	if err != nil {
 		return FindingPreviewSnapshot{}, fmt.Errorf("read preview enrichment: %w", err)
-	}
-	if err = tx.Commit(); err != nil {
-		return FindingPreviewSnapshot{}, fmt.Errorf("finish finding preview: %w", err)
 	}
 	return out, nil
 }

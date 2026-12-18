@@ -4,11 +4,49 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
+
+func TestFindingScopeChecksDependabotByFindingID(t *testing.T) {
+	s := newSecurityQueryTestStore(t)
+	insertSecurityQueryAsset(t, s, "a", "example/blocked")
+	ctx := WithFindingTargets(t.Context(), []config.Target{{Owner: "example", Excludes: []string{"blocked"}}})
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.QueryContext(ctx, "EXPLAIN QUERY PLAN SELECT count(*) FROM "+scope.table, scope.args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lookup string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(detail, "monitor ") {
+			lookup = detail
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(lookup, "finding_id=?") {
+		t.Fatalf("expected a per-finding observation lookup, got %q", lookup)
+	}
+}
 
 func TestOverviewBulkExclusionAndRestoration(t *testing.T) {
 	s := newSecurityQueryTestStore(t)

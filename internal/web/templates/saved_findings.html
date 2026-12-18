@@ -3,6 +3,29 @@
   <h1>保存検索</h1>
   <a href="/findings">対応一覧に戻る</a>
 </header>
+{{if .PrivateNames}}
+<section class="card" id="saved-private" data-version="v1" aria-labelledby="saved-private-heading">
+  <h2 id="saved-private-heading">自分の検索</h2>
+  <p class="finding-section-note">合成試験用です。本人だけが一時 DB を閉じるまで使えます。再検索では現在の閲覧範囲を適用します。</p>
+  <div class="finding-filter-grid">
+    <div class="field"><label for="saved-catalog">保存した検索</label><select id="saved-catalog" autocomplete="off" disabled><option value="">新しい検索</option></select></div>
+    <div class="field"><label for="saved-title">本人用の保存名</label><select id="saved-title" autocomplete="off" disabled>
+      {{range .PrivateNames}}<option>{{.}}</option>{{end}}
+    </select></div>
+  </div>
+  <div class="finding-filter-actions">
+    <button type="button" class="btn btn-primary interactive-scale" id="saved-open" disabled>自分の検索を実行</button>
+    <button type="button" class="btn btn-ghost interactive-scale" id="saved-write" disabled>本人用に保存</button>
+    <button type="button" class="btn btn-ghost interactive-scale" id="saved-delete" disabled>本人用の検索を削除</button>
+    <button type="button" class="btn btn-ghost interactive-scale" id="saved-refresh">一覧を再取得</button>
+  </div>
+  <p class="field-hint">下の条件を保存します。検索語は空にし、資産 ID は UUID で指定してください。検出元と環境は入力欄の候補から選べます。</p>
+  <datalist id="saved-sources">{{range .Sources}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="saved-environments">{{range .Environments}}<option value="{{.}}"></option>{{end}}</datalist>
+  <p class="field-hint" id="saved-access" role="status"></p>
+</section>
+<h2>このページの一時保存</h2>
+{{end}}
 <p id="saved-hint">複数の検索条件に名前を付けて、この画面で切り替えられます。画面を離れるか、再読み込みすると消えます。</p>
 <p class="finding-section-note">再検索時には最新の保存記録を読みます。秘密情報やログ原文は入力しないでください。</p>
 <noscript>一時保存には JavaScript が必要です。対応一覧は JavaScript なしで検索できます。</noscript>
@@ -19,7 +42,7 @@
   <div class="finding-filter-grid">
     <div class="field"><label for="saved-q">検索語</label><input id="saved-q" type="text" maxlength="256" placeholder="資産名・パッケージ・CVE など"></div>
     <div class="field"><label for="saved-task">作業の種類</label><select id="saved-task"><option value="">すべて</option>{{range .Tasks}}<option>{{.}}</option>{{end}}</select></div>
-    <div class="field"><label for="saved-environment">環境</label><input id="saved-environment" type="text" maxlength="128" placeholder="記録上の環境名と完全一致"></div>
+    <div class="field"><label for="saved-environment">環境</label><input id="saved-environment" type="text" maxlength="128" {{if .PrivateNames}}list="saved-environments"{{end}} placeholder="記録上の環境名と完全一致"></div>
     <div class="field"><label for="saved-view">観点</label>
       <select id="saved-view">
         <option value="list">最終検出順</option><option value="action">作業別</option><option value="asset">資産別</option>
@@ -31,7 +54,7 @@
   <details class="finding-context" id="saved-extra">
     <summary>検出元・状態・深刻度などで絞り込む</summary>
     <div class="finding-filter-grid">
-      <div class="field"><label for="saved-source">検出元</label><input id="saved-source" type="text" maxlength="64" placeholder="すべて"></div>
+      <div class="field"><label for="saved-source">検出元</label><input id="saved-source" type="text" maxlength="64" {{if .PrivateNames}}list="saved-sources"{{end}} placeholder="すべて"></div>
       <div class="field"><label for="saved-source_status">検出元の状態</label><select id="saved-source_status">
         <option value="">すべて</option><option value="active">検出中</option><option value="resolved">検出元で解決</option>
         <option value="suppressed">抑制中</option><option value="unknown">不明</option>
@@ -42,9 +65,18 @@
       </select></div>
       <div class="field"><label for="saved-asset_id">資産 ID</label><input id="saved-asset_id" type="text" maxlength="128" placeholder="完全一致"></div>
       <div class="field"><label for="saved-cve">CVE</label><input id="saved-cve" type="text" maxlength="28" placeholder="CVE-2099-0001"></div>
+      {{if .PrivateNames}}
+      <div class="field"><label for="saved-priority">優先度（基準試算）</label><select id="saved-priority">
+        <option value="">すべて</option><option value="incident">インシデント対応</option><option value="immediate">即時対応</option>
+        <option value="today">本日中</option><option value="next_business_day">次の営業日</option><option value="planned">計画対応</option><option value="unavailable">試算対象外</option>
+      </select></div>
+      <div class="field"><label for="saved-assignment">調査案件の担当</label><select id="saved-assignment">
+        <option value="">すべて</option><option value="assigned">担当あり</option><option value="unassigned">担当未設定</option>
+      </select></div>
+      {{end}}
       <div class="field"><label for="saved-limit">1ページの件数</label><input id="saved-limit" type="number" required min="1" max="200" value="50"></div>
     </div>
-    <p class="field-hint">「1件ずつ」では表示を1件に固定します。担当別・期限順は並べ替えに使えます。優先度や担当名での絞り込みはできません。</p>
+    <p class="field-hint">「1件ずつ」では表示を1件に固定します。担当別・期限順は並べ替えに使えます。{{if .PrivateNames}}担当は未終了で期限が最も早い案件を使います。優先度は検索時点の試算で、実際の期限には影響しません。{{else}}優先度や担当名での絞り込みはできません。{{end}}</p>
   </details>
   <div class="field">
     <label for="saved-name">保存名（保存時のみ必須）</label>

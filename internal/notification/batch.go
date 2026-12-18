@@ -17,17 +17,34 @@ import (
 
 // Batcher は通知をリポジトリ単位でため、同じ一覧の再送を抑制する。
 type Batcher struct {
-	store  *store.Store
-	scope  string
+	batchQueue
 	source func() (config.Snapshot, error)
 	key    func(string, string) string
 	now    func() time.Time
 	mu     sync.Mutex
 }
 
+// Both digest types use the same persistent first deadline, immediate-mode
+// switch and destination isolation. Their keys and delivery receipts differ.
+type batchQueue struct {
+	store *store.Store
+	scope string
+}
+
+func (q batchQueue) schedule(key, owner, repo, fingerprint string, due time.Time) error {
+	return q.store.ScheduleNotification(q.scope, key, owner, repo, fingerprint, due)
+}
+
+func (q batchQueue) due(now time.Time, interval time.Duration) ([]store.NotificationBatch, error) {
+	if interval == 0 {
+		now = time.Unix(0, 1<<63-1)
+	}
+	return q.store.DueNotifications(q.scope, now)
+}
+
 // NewBatcher は接続先の秘密を含まないハッシュscopeと設定参照元を受け取る。
 func NewBatcher(s *store.Store, scope string, source func() (config.Snapshot, error), key func(string, string) string) *Batcher {
-	return &Batcher{store: s, scope: scope, source: source, key: key, now: time.Now}
+	return &Batcher{batchQueue: batchQueue{s, scope}, source: source, key: key, now: time.Now}
 }
 
 // Defer はまとめ通知なら待機状態だけを保存する。即時モードではfalseを返す。
@@ -51,7 +68,7 @@ func (b *Batcher) Defer(owner, repo string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	return true, b.store.ScheduleNotification(b.scope, b.key(owner, repo), owner, repo, fingerprint, b.now().Add(snapshot.Config.NotificationInterval))
+	return true, b.schedule(b.key(owner, repo), owner, repo, fingerprint, b.now().Add(snapshot.Config.NotificationInterval))
 }
 
 // Fingerprint は実際に表示する一覧の識別情報を生成する。
@@ -72,11 +89,7 @@ func (b *Batcher) Flush(ctx context.Context, now time.Time, send func(string, st
 	if err != nil {
 		return fmt.Errorf("まとめ通知設定取得失敗: %w", err)
 	}
-	dueBefore := now
-	if snapshot.Config.NotificationInterval == 0 {
-		dueBefore = time.Unix(0, 1<<63-1)
-	}
-	batches, err := b.store.DueNotifications(b.scope, dueBefore)
+	batches, err := b.due(now, snapshot.Config.NotificationInterval)
 	if err != nil {
 		return err
 	}

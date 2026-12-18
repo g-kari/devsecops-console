@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/g-kari/dependabot-alert-notice/internal/findingtriage"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/webauth"
 )
@@ -215,45 +214,32 @@ func TestWebAccessUsesPersistedAssetAndLocalRoles(t *testing.T) {
 	}
 	scope := "asset:" + detail.Asset.ID
 	path := "/api/v1/findings/" + id
-	mux := s.routes()
-	// Exercise the detached planner only. No write endpoint is registered
-	// by Server.Handler, and this synthetic route never commits a decision.
-	calls := 0
-	mux.HandleFunc("POST /api/v1/findings/{id}/triage", func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		auth := r.Context().Value(webRequestKey{}).(webRequest)
-		decision, err := findingtriage.Plan(findingtriage.Input{
-			Current:   findingtriage.Snapshot{FindingID: id, Scope: scope, Status: model.TriageStatusNew},
-			Command:   findingtriage.Command{ID: "one", FindingID: r.PathValue("id"), To: model.TriageStatusTriaged, Reason: "reviewed"},
-			Principal: auth.session.principal, Policy: auth.policy, Now: auth.at,
-			Prior: findingtriage.ReceiptLookup{Complete: true},
-		})
-		if err != nil || decision.Change == nil || decision.Change.Audit.Actor != "synthetic-actor" {
-			t.Fatalf("unexpected triage plan: %v", err)
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
 	f := newAccessFixture(t, scope, webauth.Viewer)
-	h := s.protectedHandler(mux, f.gate)
+	h := s.protectedHandler(s.routes(), f.gate)
 	serveAccess(t, h, f.request("GET", path, nil), 200)
 	serveAccess(t, h, f.request("GET", "/api/v1/findings/"+other, nil), 403)
 	serveAccess(t, h, f.request("GET", "/api/v1/findings?asset_id="+detail.Asset.ID, nil), 403)
 	for _, role := range []webauth.Role{webauth.Viewer, webauth.Analyst, webauth.Admin} {
 		f.grant(t, scope, role)
-		form := url.Values{"csrf_token": {f.session.token()}, "scope": {scope}, "role": {"admin"}, "actor": {"forged"}}
+		form := triageForm(f, "first", "0", "triaged")
+		if role == webauth.Admin {
+			form = triageForm(f, "second", "1", "in_progress")
+		}
 		serveAccess(t, h, f.request("POST", "/api/v1/findings/"+other+"/triage", form), 403)
 		r := f.request("POST", path+"/triage", form)
 		r.Header.Set("X-Role", "admin")
 		r.Header.Set("X-Forwarded-User", "forged")
-		want := 204
+		want := 200
 		if role == webauth.Viewer {
 			want = 403
 		}
 		serveAccess(t, h, r, want)
 		serveAccess(t, h, f.request("POST", path+"/triage", form), 403)
 	}
-	if calls != 2 {
-		t.Fatalf("planner calls=%d, want 2", calls)
+	result, err := db.FindingTriageHistory(t.Context(), id, scope, 0)
+	if err != nil || result.Revision != 2 || result.Status != model.TriageStatusInProgress ||
+		result.Entries[0].Actor != "web:"+webDigest(f.proof.issuer+"\x00"+f.proof.subject) {
+		t.Fatalf("expected two authorized changes, got %+v, %v", result, err)
 	}
 	f.grant(t, scope, webauth.Analyst)
 	editor := "/settings/finding-context/" + id
