@@ -29,6 +29,9 @@ type FindingTriageAccess struct {
 	Principal  webauth.SessionSnapshot
 	Recheck    func(scope string) (*webauth.Policy, time.Time, error)
 	Exception  func(id, findingID, scope string) (findingtriage.ApprovedException, error)
+	// UseReviewedExceptions selects the synthetic SQLite authority exclusively.
+	// It must resolve within this transaction, never via a second store read.
+	UseReviewedExceptions bool
 }
 
 // WriteFindingTriage commits the local projection, event and private revision
@@ -54,7 +57,7 @@ func (s *Store) WriteFindingTriage(ctx context.Context, cmd findingtriage.Comman
 		return none, err
 	}
 	input := findingtriage.Input{Current: state, Command: cmd, Principal: access.Principal, Prior: prior}
-	decision, err := access.plan(&input)
+	decision, err := access.plan(ctx, tx, &input)
 	if err != nil {
 		return none, err
 	}
@@ -68,7 +71,7 @@ func (s *Store) WriteFindingTriage(ctx context.Context, cmd findingtriage.Comman
 	// Account for waiting on SQLite. Re-evaluate the same preimage before
 	// committing, including revocation or replacement of an approval.
 	previous := input.Exception
-	if _, err := access.plan(&input); err != nil {
+	if _, err := access.plan(ctx, tx, &input); err != nil {
 		return none, err
 	}
 	if input.Now.Before(change.Audit.At) {
@@ -84,7 +87,7 @@ func (s *Store) WriteFindingTriage(ctx context.Context, cmd findingtriage.Comman
 	return change.Receipt, nil
 }
 
-func (a FindingTriageAccess) plan(in *findingtriage.Input) (findingtriage.Decision, error) {
+func (a FindingTriageAccess) plan(ctx context.Context, tx *sql.Tx, in *findingtriage.Input) (findingtriage.Decision, error) {
 	var err error
 	in.Policy, in.Now, err = a.Recheck(in.Current.Scope)
 	if err != nil {
@@ -94,7 +97,18 @@ func (a FindingTriageAccess) plan(in *findingtriage.Input) (findingtriage.Decisi
 	// Receipt reads require current access, but never renew the exception.
 	in.Exception = nil
 	d, err := findingtriage.Plan(*in)
-	if !errors.Is(err, findingtriage.ErrException) || a.Exception == nil {
+	if !errors.Is(err, findingtriage.ErrException) {
+		return d, err
+	}
+	if a.UseReviewedExceptions {
+		evidence, err := reviewedException(ctx, tx, a, in)
+		if err != nil {
+			return findingtriage.Decision{}, err
+		}
+		in.Exception = &evidence
+		return findingtriage.Plan(*in)
+	}
+	if a.Exception == nil {
 		return d, err
 	}
 	evidence, err := a.Exception(in.Command.ExceptionID, in.Current.FindingID, in.Current.Scope)
