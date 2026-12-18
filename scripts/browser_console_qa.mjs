@@ -1311,6 +1311,21 @@ async function selfTest() {
     const sample=structuredClone(interrupted);
     const marks={start:100, lastView:200, targetClose:300, browserClose:400, stopped:500};
     for(const [i,event] of sample.events.entries())event.time=String(150+i);
+    // A proxy job can be cancelled during navigation. Even fully recorded
+    // fixture traffic afterwards cannot close the proxy's two pending keys.
+    const duringRun=structuredClone(sample);
+    for(const event of structuredClone(log.events)) {
+      event.source.id=4;
+      event.time='250';
+      duringRun.events.push(event);
+    }
+    assert.deepEqual(tcpSummary(duringRun,[7,8],origins,'http://127.0.0.1:126',marks).pending,[
+      {kind:'connect',role:'proxy',began:'run',socket_end:'run'},
+      {kind:'attempt',role:'proxy',began:'run',socket_end:'run'}
+    ]);
+    const inFlight=netlogAudit(duringRun,origins,policy.endpoints);
+    assert.equal(inFlight.tcp_diagnostics.unfinished_key_count,2);
+    assert.deepEqual(inFlight.violations,['unfinished TCP attempt; transport outcome unknown']);
     sample.events[7].time=sample.events[8].time='250';
     sample.events[9].time='425';
     sample.events[10].time='426';
