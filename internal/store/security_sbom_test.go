@@ -1,9 +1,11 @@
 package store
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -252,5 +254,170 @@ func TestSBOMAtomicRollbackAndConcurrentRedelivery(t *testing.T) {
 	history, err := s.QuerySBOMHistory(ctx, req.Target, 2, 0)
 	if err != nil || len(history) != 1 {
 		t.Fatalf("duplicated history %+v %v", history, err)
+	}
+}
+
+func revisionAt(t *testing.T, kind string, version, generated int) []byte {
+	t.Helper()
+	raw := sbomFeed(version, "1.0.0")
+	if kind == "sbom" {
+		raw = sbomDocument(t, version, "1.0.0", true)
+	}
+	return bytes.Replace(raw, []byte("T00:00:00Z"), fmt.Appendf(nil, "T%02d:00:00Z", generated), 1)
+}
+
+// Restart a real file store to force all comparisons to use committed history.
+func sbomTestDatabase(t *testing.T) func() *Store {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sbom.sqlite")
+	var s *Store
+	t.Cleanup(func() {
+		if s != nil {
+			if err := s.Close(); err != nil {
+				t.Errorf("close SBOM store: %v", err)
+			}
+		}
+	})
+	return func() *Store {
+		t.Helper()
+		if s != nil {
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var err error
+		s, err = NewWithPath(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+}
+
+func checkSBOMCurrentRun(t *testing.T, s *Store, kind string, want string) {
+	t.Helper()
+	state, err := s.QuerySBOMCurrent(t.Context(), sbomRequest(kind, 1).Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := state.InventoryRunID
+	if kind == "feed" {
+		got = state.FeedRunID
+	}
+	if got != want {
+		t.Fatalf("%s current run = %s, want %s: %+v", kind, got, want, state)
+	}
+}
+
+func TestSBOMRevisionHistoryAfterRestart(t *testing.T) {
+	for _, kind := range []string{"sbom", "feed"} {
+		t.Run(kind+"/late_newer_revision", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			applySBOM(t, s, sbomRequest(kind, 1), revisionAt(t, kind, 1, 1))
+			gap := sbomRequest(kind, 5)
+			gap.Status = "missing"
+			missing := applySBOM(t, s, gap, nil)
+			v3 := revisionAt(t, kind, 3, 3)
+			late := applySBOM(t, s, sbomRequest(kind, 4), v3)
+			if !late.Stale || late.Observations != 0 {
+				t.Fatalf("late revision projected: %+v", late)
+			}
+			s = open()
+			v2 := applySBOM(t, s, sbomRequest(kind, 6), revisionAt(t, kind, 2, 2))
+			if !v2.Stale || v2.Observations != 0 {
+				t.Fatalf("v2 replaced known v3: %+v", v2)
+			}
+			checkSBOMCurrentRun(t, s, kind, missing.RunID)
+			recovery := applySBOM(t, s, sbomRequest(kind, 7), v3)
+			if recovery.Stale || recovery.Replay {
+				t.Fatalf("new observation of v3 did not recover: %+v", recovery)
+			}
+			s = open()
+			replay := applySBOM(t, s, sbomRequest(kind, 4), v3)
+			if !replay.Replay || !replay.Stale || replay.RunID != late.RunID {
+				t.Fatalf("changed late receipt: %+v", replay)
+			}
+			checkSBOMCurrentRun(t, s, kind, recovery.RunID)
+			history, err := s.QuerySBOMHistory(t.Context(), gap.Target, 10, 0)
+			if err != nil || len(history) != 5 || !history[1].Stale || !history[2].Stale {
+				t.Fatalf("lost revision history: %+v %v", history, err)
+			}
+		})
+		t.Run(kind+"/late_first_source", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			gap := sbomRequest(kind, 5)
+			gap.Status = "missing"
+			missing := applySBOM(t, s, gap, nil)
+			applySBOM(t, s, sbomRequest(kind, 4), revisionAt(t, kind, 1, 1))
+			s = open()
+			v2 := revisionAt(t, kind, 2, 2)
+			other := bytes.Replace(v2, []byte("fixture-db"), []byte("other-db"), 1)
+			if kind == "sbom" {
+				other = bytes.Replace(v2, []byte("urn:uuid:3"), []byte("urn:uuid:4"), 1)
+			}
+			before := journalSnapshot(t, s, false)
+			req := sbomRequest(kind, 6)
+			if _, err := s.ImportSBOM(t.Context(), req, other); !errors.Is(err, ErrIngestConflict) || journalSnapshot(t, s, false) != before {
+				t.Fatalf("changed pinned source or wrote conflict: %v", err)
+			}
+			checkSBOMCurrentRun(t, s, kind, missing.RunID)
+			recovered := applySBOM(t, s, req, v2)
+			checkSBOMCurrentRun(t, s, kind, recovered.RunID)
+		})
+		t.Run(kind+"/generation_time", func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			applySBOM(t, s, sbomRequest(kind, 3), revisionAt(t, kind, 1, 3))
+			partial := sbomRequest(kind, 5)
+			partial.Status = "partial"
+			p := applySBOM(t, s, partial, revisionAt(t, kind, 2, 4))
+			s = open()
+			req := sbomRequest(kind, 6)
+			before := journalSnapshot(t, s, false)
+			for _, generated := range []int{1, 3} {
+				if _, err := s.ImportSBOM(t.Context(), req, revisionAt(t, kind, 2, generated)); !errors.Is(err, ErrIngestConflict) || journalSnapshot(t, s, false) != before {
+					t.Fatalf("accepted v2 generated at %02d before partial at 04: %v", generated, err)
+				}
+			}
+			checkSBOMCurrentRun(t, s, kind, p.RunID)
+			raw := revisionAt(t, kind, 2, 4)
+			recovery := applySBOM(t, s, req, raw)
+			checkSBOMCurrentRun(t, s, kind, recovery.RunID)
+			if r := applySBOM(t, s, req, raw); !r.Replay || r.RunID != recovery.RunID {
+				t.Fatalf("replayed recovery: %+v", r)
+			}
+		})
+	}
+}
+
+func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
+	for _, kind := range []string{"sbom", "feed"} {
+		t.Run(kind, func(t *testing.T) {
+			open := sbomTestDatabase(t)
+			s := open()
+			if kind == "feed" {
+				applySBOM(t, s, sbomRequest("sbom", 1), sbomDocument(t, 1, "1.0.0", false))
+			}
+			applySBOM(t, s, sbomRequest(kind, 2), revisionAt(t, kind, 1, 1))
+			if _, err := s.db.Exec(`CREATE TRIGGER reject_audit BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
+				t.Fatal(err)
+			}
+			before := journalSnapshot(t, s, false)
+			_, err := s.ImportSBOM(t.Context(), sbomRequest(kind, 5), revisionAt(t, kind, 3, 5))
+			if err == nil || !strings.Contains(err.Error(), "audit failure") || journalSnapshot(t, s, false) != before {
+				t.Fatalf("audit failure did not roll back: %v", err)
+			}
+			if _, err := s.db.Exec("DROP TRIGGER reject_audit"); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			r := applySBOM(t, s, sbomRequest(kind, 4), revisionAt(t, kind, 2, 4))
+			if r.Stale || r.Observations != 1 {
+				t.Fatalf("rolled-back v3 blocked v2: %+v", r)
+			}
+			checkSBOMCurrentRun(t, s, kind, r.RunID)
+		})
 	}
 }

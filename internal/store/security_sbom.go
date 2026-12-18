@@ -66,8 +66,8 @@ func latestSBOM(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SB
 	return r.Update, nil
 }
 
-// A missing or failed attempt advances the observation clock without erasing
-// the highest accepted source revision. Check old identities even on late arrival.
+// The collection clock controls current availability. Independently, even a
+// late or partial report establishes a source, version and generation time.
 func staleSBOM(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, error) {
 	current, err := latestSBOM(ctx, tx, u.Scope, u.Kind)
 	if err != nil {
@@ -77,19 +77,24 @@ func staleSBOM(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, err
 	if u.Version == 0 {
 		return late, nil
 	}
-	if current.Version == 0 && current.RunID != "" {
-		previous, err := readSBOM(ctx, tx, "scope=? AND kind=? AND stale=0 AND version>0 ORDER BY rowid DESC LIMIT 1", u.Scope, u.Kind)
-		if err != nil {
-			return false, err
-		}
-		current = previous.Update
+	// Rebuild the comparison point from committed history, including stale
+	// rows. Within one version generation times must never go backwards, so
+	// the last row at the highest version carries the latest generation.
+	highest, err := readSBOM(ctx, tx, `scope=? AND kind=? AND version>0
+		ORDER BY version DESC, rowid DESC LIMIT 1`, u.Scope, u.Kind)
+	if err != nil {
+		return false, err
 	}
-	if current.Source != "" && current.Source != u.Source {
+	known := highest.Update
+	if known.Source != "" && known.Source != u.Source {
+		return false, ErrIngestConflict
+	}
+	if u.Version >= known.Version && u.GeneratedAt.Before(known.GeneratedAt) {
 		return false, ErrIngestConflict
 	}
 	if u.Status == "complete" {
 		prior, err := readSBOM(ctx, tx, `scope=? AND kind=? AND version=?
-            AND json_extract(body_json,'$.update.status')='complete' LIMIT 1`, u.Scope, u.Kind, u.Version)
+			AND json_extract(body_json,'$.update.status')='complete' LIMIT 1`, u.Scope, u.Kind, u.Version)
 		if err != nil {
 			return false, err
 		}
@@ -97,10 +102,7 @@ func staleSBOM(ctx context.Context, tx *sql.Tx, u adapter.SBOMUpdate) (bool, err
 			return false, ErrIngestConflict
 		}
 	}
-	if u.Version > current.Version && u.GeneratedAt.Before(current.GeneratedAt) {
-		return false, ErrIngestConflict
-	}
-	return late || u.Version < current.Version, nil
+	return late || u.Version < known.Version, nil
 }
 
 // ImportSBOM validates before touching storage. The attempt, version history,
