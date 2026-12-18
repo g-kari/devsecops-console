@@ -24,6 +24,7 @@ type findingActionPage struct {
 	TotalCandidates int
 	TotalCards      int
 	Groups          []findingActionGroup
+	First           *store.ActionEvidence
 }
 
 type findingActionGroup struct {
@@ -84,8 +85,7 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingReadError(w, r, "query_action_evidence", err)
 		return
 	}
-	data := buildFindingActions(board.Items, state, at)
-	data.Total, data.TotalCandidates, data.TotalCards = board.Records, board.Candidates, board.Cards
+	data := buildFindingActions(board, state, at)
 	paging := state.values()
 	if queueOffset != "" {
 		back := state.values()
@@ -99,16 +99,17 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 	s.renderNativeFindings(w, r, http.StatusOK, "finding_actions.html", data)
 }
 
-func buildFindingActions(items []store.ActionEvidence, state findingListState, at time.Time) findingActionPage {
+func buildFindingActions(board store.ActionBoard, state findingListState, at time.Time) findingActionPage {
 	list := state.values().Encode()
 	page := findingActionPage{
-		Title: "修正候補", Query: state, Count: len(items), BackURL: "/findings?" + list,
+		Title: "修正候補", Query: state, Count: len(board.Items), BackURL: "/findings?" + list,
+		Total: board.Records, TotalCandidates: board.Candidates, TotalCards: board.Cards, First: board.First,
 	}
 	if state.CVEID != "" {
 		page.Title = "資産別の出典"
 	}
 	groups := make(map[store.ActionTarget]int)
-	for i, item := range items {
+	for _, item := range board.Items {
 		// The queue counts findings, whereas this page counts cards.
 		queue := state
 		size := max(1, state.Limit)
@@ -123,11 +124,11 @@ func buildFindingActions(items []store.ActionEvidence, state findingListState, a
 			Context:        newDeploymentView(item.ID, item.AssetEnvironment, item.Contexts, list, "actions"),
 			DetailURL:      "/findings/" + url.PathEscape(item.ID) + "?list=" + url.QueryEscape(queue.values().Encode()),
 		}
-		if state.CVEID != "" {
-			if i == 0 {
-				row.Difference = "このページの基準記録"
+		if board.First != nil {
+			if item.ID == board.First.ID {
+				row.Difference = "検索結果全体の基準記録"
 			} else {
-				row.Difference = actionDifferences(items[0], item)
+				row.Difference = "先頭との違い　" + actionDifferences(*board.First, item)
 			}
 		} else if item.Category == "vulnerability" && item.VulnerabilityID != "" {
 			ids, err := threat.NormalizeOfflineCVEs([]string{item.VulnerabilityID})
@@ -181,8 +182,19 @@ func recordedActionPath(item store.ActionEvidence) string {
 }
 
 func actionEvidenceNotes(e store.ActionEvidence, at time.Time) string {
-	var notes []string
 	gaps := e.Gaps(at)
+	notes := observationNotes(e, gaps)
+	if gaps.MissingPackage {
+		notes = append(notes, "パッケージ・版・パスの情報が不足")
+	}
+	if gaps.MissingFix {
+		notes = append(notes, "修正版の記録なし")
+	}
+	return strings.Join(notes, " ／ ")
+}
+
+func observationNotes(e store.ActionEvidence, gaps store.ActionGaps) []string {
+	var notes []string
 	if gaps.MissingObservation {
 		notes = append(notes, "観測記録なし・検査の有無は不明")
 	}
@@ -202,34 +214,48 @@ func actionEvidenceNotes(e store.ActionEvidence, at time.Time) string {
 	} else if gaps.Unbound {
 		notes = append(notes, "収集記録との対応が不明")
 	}
-	if gaps.UnknownTarget {
-		notes = append(notes, "対象のリビジョンを特定できません")
+	if e.ImageDigest == "" && (gaps.UnknownTarget || e.AssetType == "filesystem") {
+		if e.CICommit == "" {
+			notes = append(notes, "対象のリビジョンを特定できません")
+		} else {
+			notes = append(notes, "CI のコミットのみ。配備先のイメージは未確認")
+		}
 	}
 	if gaps.UnknownEnvironment {
 		notes = append(notes, "検出元の環境不明")
 	}
-	if gaps.MissingPackage {
-		notes = append(notes, "パッケージ・版・パスの情報が不足")
-	}
-	if gaps.MissingFix {
-		notes = append(notes, "修正版の記録なし")
-	}
-	return strings.Join(notes, " ／ ")
+	return notes
 }
 
 func actionDifferences(first, other store.ActionEvidence) string {
 	var fields []string
-	if first.AssetID != other.AssetID || first.AssetNativeID != other.AssetNativeID {
+	if first.Source != other.Source {
+		fields = append(fields, "検出元")
+	}
+	if first.AssetID != other.AssetID || first.AssetNativeID != other.AssetNativeID || first.AssetType != other.AssetType {
 		fields = append(fields, "資産")
+	}
+	if first.SourceStatus != other.SourceStatus {
+		fields = append(fields, "検出元の状態")
 	}
 	if first.AssetEnvironment != other.AssetEnvironment {
 		fields = append(fields, "環境")
 	}
+	if first.CIRepository != other.CIRepository || first.CICommit != other.CICommit || first.CITarget != other.CITarget {
+		fields = append(fields, "CI の対象・コミット")
+	}
 	if first.PackageName != other.PackageName || first.PackageEcosystem != other.PackageEcosystem {
 		fields = append(fields, "パッケージ")
 	}
-	if first.InstalledVersion != other.InstalledVersion || first.FixedVersion != other.FixedVersion {
-		fields = append(fields, "版")
+	if first.InstalledVersion != other.InstalledVersion {
+		if first.InstalledVersion == "" || other.InstalledVersion == "" {
+			fields = append(fields, "記録版（片方が不明）")
+		} else {
+			fields = append(fields, "記録版")
+		}
+	}
+	if first.FixedVersion != other.FixedVersion {
+		fields = append(fields, "修正版")
 	}
 	if recordedActionPath(first) != recordedActionPath(other) {
 		fields = append(fields, "パス")
@@ -237,11 +263,14 @@ func actionDifferences(first, other store.ActionEvidence) string {
 	if !first.ObservedAt.Equal(other.ObservedAt) {
 		fields = append(fields, "観測時刻")
 	}
-	if first.Scope != other.Scope || first.Coverage != other.Coverage {
+	if first.Scope != other.Scope {
 		fields = append(fields, "収集範囲")
 	}
-	if len(fields) == 0 {
-		return "先頭と対象・版・時刻・範囲の差なし（同一状態は未確認）"
+	if first.Coverage != other.Coverage || first.Result != other.Result {
+		fields = append(fields, "取得結果・完全性")
 	}
-	return "先頭との違い　" + strings.Join(fields, "・")
+	if len(fields) == 0 {
+		return "対象・版・観測時刻・収集範囲に差なし（同一状態は未確認）"
+	}
+	return strings.Join(fields, "・")
 }

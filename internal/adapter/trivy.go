@@ -223,7 +223,7 @@ func trivyArtifactIdentity(report *trivyReport) (string, error) {
 		return report.ArtifactName, nil
 	case "container_image":
 		if report.Metadata.ImageID != "" {
-			if !validTrivyDigest(report.Metadata.ImageID) {
+			if !ValidTrivyDigest(report.Metadata.ImageID) {
 				return "", errors.New("invalid immutable image ID")
 			}
 			return strings.ToLower(report.Metadata.ImageID), nil
@@ -237,7 +237,7 @@ func trivyArtifactIdentity(report *trivyReport) (string, error) {
 				return "", errors.New("invalid repository digest")
 			}
 			repository, digest, found := strings.Cut(reference, "@")
-			if !found || repository == "" || !validTrivyDigest(digest) {
+			if !found || repository == "" || !ValidTrivyDigest(digest) {
 				return "", errors.New("invalid repository digest")
 			}
 			digest = strings.ToLower(digest)
@@ -253,7 +253,8 @@ func trivyArtifactIdentity(report *trivyReport) (string, error) {
 	}
 }
 
-func validTrivyDigest(value string) bool {
+// ValidTrivyDigest checks the image digest formats accepted by the adapter.
+func ValidTrivyDigest(value string) bool {
 	algorithm, digest, ok := strings.Cut(value, ":")
 	if !ok || (algorithm != "sha256" || len(digest) != 64) && (algorithm != "sha512" || len(digest) != 128) {
 		return false

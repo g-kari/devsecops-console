@@ -19,7 +19,7 @@
   <span>表示中の記録 {{.Count}}件 ／ 条件に合う記録 全{{.Total}}件</span>
 </div>
 <p class="finding-section-note">候補件数から更新の可否や解消数は判断できません。手入力の配備情報は集計や照合には使いません。</p>
-{{if .Query.CVEID}}<p class="finding-section-note">同じ CVE の記録です。先頭の記録と資産・環境・版・観測時刻を照合できます。記録がない場合も解消や未検出とは判断できません。</p>{{end}}
+{{with .First}}<p class="finding-section-note">同じ CVE の検索結果の<a href="{{$.FirstURL}}#action-{{.ID}}">先頭の記録（{{findingOrUnknown .Source}} · {{findingOrUnknown .AssetNativeID}}）</a>との差を各ページに表示します。記録がない場合も解消や未検出とは判断できません。</p>{{end}}
 <details class="finding-target">
   <summary>更新候補の数え方</summary>
   <p>検出中で修正版が記録されたパッケージのうち、記録版と修正版が同じもの、対応終了・リスク受容済みのものを除いて数えます。現在の配備状況や更新可否は未確認です。</p>
@@ -54,6 +54,7 @@
       <summary>出典と根拠 · 観測（UTC）{{findingTime .ObservedAt}}</summary>
       <dl class="finding-facts">
         <div><dt>対象パス</dt><dd>{{findingOrUnknown .RecordedPath}}</dd></div>
+        {{if .CICommit}}<div><dt>Trivy CI の対象・コミット</dt><dd>{{.CITarget}} · {{.CIRepository}} · {{.CICommit}}</dd></div>{{end}}
         <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .SourceFindingID}}</dd></div>
         <div><dt>観測 ID</dt><dd>{{findingOrUnknown .ObservationID}}</dd></div>
         <div><dt>収集範囲</dt><dd>{{findingOrUnknown .Scope}}</dd></div>

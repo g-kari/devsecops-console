@@ -48,6 +48,7 @@
     <span>{{template "nativeSourceStatus" .SourceStatus}}</span>
     {{if .KEV.Evidence}}{{if .KEV.Evidence.KEV}}<span class="finding-kev">KEV 掲載あり（{{.KEV.Freshness}}）</span>{{end}}{{end}}
   </div>
+  {{with .Provenance}}{{template "findingProvenance" .}}{{end}}
   <details class="finding-origin">
     <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span></summary>
     <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
@@ -68,6 +69,36 @@
 </article></li>
 {{end}}
 </ul>
+{{end}}
+
+{{define "findingProvenance"}}
+<div class="finding-origin finding-target" data-evidence-for="{{.ID}}">
+  {{if .Difference}}
+    <p><strong>選択中の記録との違い</strong>　{{.Difference}}</p>
+    <p>{{.Comparison}}</p>
+  {{else}}
+    <h3>選択中の記録</h3>
+  {{end}}
+  <dl class="finding-row-states">
+    <div><dt>対象資産と検出元の環境</dt><dd>{{findingOrUnknown .AssetType}} · {{findingOrUnknown .AssetEnvironment}}</dd><dd><a href="/assets/{{.AssetID}}">{{findingOrUnknown .AssetNativeID}}</a></dd></div>
+    <div><dt>検出元と観測時刻（UTC）</dt><dd>{{findingOrUnknown .Source}} · {{template "nativeSourceStatus" .SourceStatus}}</dd><dd>{{findingTime .ObservedAt}}</dd></div>
+    <div><dt>対象パッケージ</dt><dd>{{findingOrUnknown .PackageEcosystem}} / {{findingOrUnknown .PackageName}}</dd><dd>記録版 {{findingOrUnknown .InstalledVersion}} · 修正版 {{findingOrUnknown .FixedVersion}}</dd><dd>対象パス（参考） {{findingOrUnknown .Path}}</dd></div>
+    {{if .CICommit}}<div><dt>Trivy CI の対象・コミット</dt><dd>{{.CITarget}} · {{.CIRepository}}</dd><dd>{{.CICommit}}</dd></div>{{end}}
+    <div><dt>収集範囲と結果・完全性</dt><dd>{{findingOrUnknown .Scope}}</dd><dd>{{findingOrUnknown .Result}} · {{findingOrUnknown .Coverage}}</dd></div>
+  </dl>
+  {{with .Notes}}<p class="finding-section-note">{{.}}</p>{{end}}
+  <details class="finding-context">
+    <summary>出典の識別子と収集期間</summary>
+    <dl class="finding-facts">
+      <div><dt>資産 ID</dt><dd>{{.AssetID}}</dd></div>
+      <div><dt>記録 ID</dt><dd>{{.ID}}</dd></div>
+      <div><dt>検出元の ID</dt><dd>{{findingOrUnknown .SourceFindingID}}</dd></div>
+      <div><dt>観測 ID</dt><dd>{{findingOrUnknown .ObservationID}}</dd></div>
+      <div><dt>収集 ID</dt><dd>{{findingOrUnknown .RunID}}</dd></div>
+      <div><dt>収集期間（UTC）</dt><dd>{{findingTime .StartedAt}} 〜 {{findingTime .FinishedAt}}</dd></div>
+    </dl>
+  </details>
+</div>
 {{end}}
 
 {{define "nativeFindingSignal"}}
