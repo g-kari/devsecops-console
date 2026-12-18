@@ -39,7 +39,7 @@ article p:last-child { margin-top:.75rem }
 <main>
 <header>
   <h1>Cloudflare WAF の15分集計</h1>
-  <p>合成データのみ。基準日時 {{.AsOf.Format "2006-01-02 15:04:05"}} UTC、保持期間 {{.RetentionHours}}時間。</p>
+  <p>合成データのみ。基準日時 {{.AsOf.Format "2006-01-02 15:04:05.999999999"}} UTC、保持期間 {{.RetentionHours}}時間。</p>
 </header>
 {{range .Rules}}
 {{$previous := .Previous.Windows}}

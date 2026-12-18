@@ -161,12 +161,12 @@ func PreviewCloudflareWAF(r io.Reader) (WAFReport, error) {
 }
 
 func wafBoundary(t time.Time) bool {
-	return t.Year() >= 2 && t == t.Truncate(wafInterval)
+	return t.Year() >= 2 && t.Equal(t.Truncate(wafInterval))
 }
 
 func (d wafInputDocument) valid(a wafAggregate) bool {
 	inPeriod := func(t time.Time) bool { return !t.Before(d.Start) && t.Before(d.End) }
-	if !wafBoundary(a.Start) || !(inPeriod(a.Start) || inPeriod(a.Start.Add(24*time.Hour))) ||
+	if !wafBoundary(a.Start) || (!inPeriod(a.Start) && !inPeriod(a.Start.Add(24*time.Hour))) ||
 		a.UpdatedAt.Before(a.Start.Add(wafInterval)) || a.UpdatedAt.After(d.AsOf) {
 		return false
 	}

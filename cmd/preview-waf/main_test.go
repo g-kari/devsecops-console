@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"html"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 )
@@ -69,6 +71,54 @@ func TestPreviewWAFDisplaysComparisonOnlyWhenComplete(t *testing.T) {
 				t.Errorf("missing %q", want)
 			}
 		}
+	}
+}
+
+func TestPreviewWAFDelayBoundaryMatchesJSONAndHTML(t *testing.T) {
+	const snapshot = `{
+		"schema":"cloudflare-waf-synthetic-v1","retention_hours":48,
+		"start":"2026-12-16T10:00:00Z","end":"2026-12-16T10:15:00Z","as_of":"2026-12-16T%[1]sZ",
+		"targets":[{"account":"account-1","zone":"zone-1","rule":"rule-1","action":"block","threshold":10}],
+		"aggregates":[{"account":"account-1","zone":"zone-1","rule":"rule-1","action":"block",
+			"start":"2026-12-16T10:00:00Z","updated_at":"2026-12-16T%[2]sZ","state":"full","count":1}]
+	}`
+	for _, tc := range []struct {
+		name, asOf, updated string
+		late                bool
+	}{
+		{"deadline", "10:30:00", "10:30:00", false},
+		{"one nanosecond later", "10:30:00.000000001", "10:30:00.000000001", true},
+		{"later preview of on-time update", "10:30:00.000000001", "10:30:00", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := fmt.Sprintf(snapshot, tc.asOf, tc.updated)
+			var out, diag bytes.Buffer
+			if run(nil, strings.NewReader(input), &out, &diag) != 0 {
+				t.Fatal(diag.String())
+			}
+			var r adapter.WAFReport
+			if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+				t.Fatal(err)
+			}
+			w := r.Rules[0].Current.Windows[0]
+			if r.AsOf.Format(time.RFC3339Nano) != "2026-12-16T"+tc.asOf+"Z" ||
+				w.UpdatedAt.Format(time.RFC3339Nano) != "2026-12-16T"+tc.updated+"Z" || w.Late != tc.late {
+				t.Fatalf("unexpected JSON timing: %s", out.String())
+			}
+			out.Reset()
+			if run([]string{"--html"}, strings.NewReader(input), &out, &diag) != 0 {
+				t.Fatal(diag.String())
+			}
+			page := out.String()
+			if !strings.Contains(page, "基準日時 2026-12-16 "+tc.asOf+" UTC") {
+				t.Errorf("HTML lost JSON reference time %s", tc.asOf)
+			}
+			_, rows, found := strings.Cut(page, "<tbody>")
+			row, _, closed := strings.Cut(rows, "</tr>")
+			if !found || !closed || !strings.Contains(row, "10:00–10:15") || strings.Contains(row, "遅延") != w.Late {
+				t.Errorf("HTML interval disagrees with JSON late=%t: %s", w.Late, row)
+			}
+		})
 	}
 }
 
