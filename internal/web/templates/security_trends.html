@@ -68,18 +68,18 @@
   <h2 id="trend-cases">ローカル調査案件の対応期限（SLA）</h2>
   <p class="finding-section-note">全検出元・全資産の案件履歴を使います。複数の検出を含む案件も 1 件です。例外の記録があっても期限は進みます。案件の終了は検出元の解消件数に加えません。</p>
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-cases" tabindex="0"><table>
-    <thead><tr><th scope="col">日付</th><th scope="col">日末の未終了</th><th scope="col">うち期限超過</th><th scope="col">最長滞留</th><th scope="col">期限前 / 当日終了</th><th scope="col">終了までの平均</th></tr></thead>
+    <thead><tr><th scope="col">日付</th><th scope="col">日末の未終了</th><th scope="col">うち期限超過</th><th scope="col">最長滞留</th><th scope="col">期限前 / 当日の初回終了</th><th scope="col">初回終了までの平均時間</th></tr></thead>
     <tbody>{{range .Days}}
       <tr><th scope="row">{{.Date}}</th>
         {{if .CasesTruncated}}<td colspan="5">案件の履歴が上限を超えたため不明</td>
         {{else if not .HasCases}}<td colspan="5">案件の記録なし・不明</td>
         {{else}}<td>{{.Open}}</td><td>{{.Overdue}}</td><td>{{if .Open}}{{.OldestDays}} 日{{else}}対象なし{{end}}</td>
-        {{if .Closed}}<td>{{.OnTime}} / {{.Closed}}</td><td>{{printf "%.1f" .MeanHours}} 時間</td>{{else}}<td colspan="2">終了記録なし</td>{{end}}
+        {{if .Closed}}<td>{{.OnTime}} / {{.Closed}}</td><td>{{printf "%.1f" .MeanHours}} 時間</td>{{else}}<td colspan="2">初回終了なし</td>{{end}}
         {{end}}
       </tr>
     {{end}}</tbody>
   </table></div>
-  <p class="finding-section-note">日末は翌日 0 時の直前です。滞留と終了までの時間は案件作成から測ります。期限は各時点の保存値で判定し、期限と同時の終了は超過に含めます。</p>
+  <p class="finding-section-note">日末は翌日 0 時の直前です。終了件数と平均時間は各案件の初回終了だけを集計します。滞留と初回終了までの時間は案件作成から測ります。期限は各時点の保存値で判定し、期限と同時の終了は超過に含めます。</p>
 </section>
 {{end}}
 {{end}}
