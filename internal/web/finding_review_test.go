@@ -81,6 +81,34 @@ func TestFindingReviewIsReadOnlyAndBoundToCurrentObservation(t *testing.T) {
 	}
 }
 
+func TestFindingReviewRejectsInconsistentAssetOrObservationEvenWithSameCVE(t *testing.T) {
+	_, db := newFindingsAPITestServer(t)
+	id, _ := seedSavedReview(t, db, "Portal")
+	other, _ := seedSavedReview(t, db, "Worker")
+	detail, err := db.GetFindingDetail(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := db.GetFindingDetail(t.Context(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*store.FindingDetail){
+		"finding asset": func(d *store.FindingDetail) { d.Finding.AssetID = foreign.Asset.ID },
+		"asset":         func(d *store.FindingDetail) { d.Asset = foreign.Asset },
+		"advisory":      func(d *store.FindingDetail) { d.Finding.VulnerabilityID = "CVE-2099-0002" },
+		"observation":   func(d *store.FindingDetail) { d.Observations[0].FindingID = other },
+		"source id":     func(d *store.FindingDetail) { d.Observations[0].SourceFindingID = foreign.Finding.SourceFindingID },
+	} {
+		changed := detail
+		changed.Observations = append([]model.Observation(nil), detail.Observations...)
+		change(&changed)
+		if review, err := db.FindingReview(t.Context(), changed); err != nil || review != nil {
+			t.Errorf("inconsistent %s got a review or unexpected error: %v", name, err)
+		}
+	}
+}
+
 func TestOverviewAndDetailDisplayTheSamePackageVersionAndIdentifier(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	for _, path := range []string{"/security", "/findings"} {

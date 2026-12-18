@@ -25,7 +25,7 @@ func savedResults(t *testing.T, srv *Server, raw string, want int) string {
 func TestSavedSearchShellDoesNotPersistOrAcceptURLFilters(t *testing.T) {
 	srv, _ := newFindingsAPITestServer(t)
 	page := findingsAPIRequest(t, srv, http.MethodGet, "/findings/saved", http.StatusOK)
-	for _, text := range []string{"保存条件で再検索", "再読み込みすると消えます", "優先度と担当は未連携", `src="/findings/saved.js"`, `autocomplete="off"`} {
+	for _, text := range []string{"保存条件で再検索", "再読み込みすると消えます", "優先度や担当名での絞り込みはできません", `src="/findings/saved.js"`, `autocomplete="off"`} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("saved search shell missing %s", text)
 		}
@@ -63,7 +63,7 @@ func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	}
 	seedAPIFinding(t, db, "fresh", 3, model.SeverityHigh, "open")
 	before = nativeSnapshot(t, db)
-	for _, view := range []string{"list", "action", "asset", "environment", "cve", "focus"} {
+	for _, view := range []string{"list", "action", "asset", "environment", "cve", "focus", "owner", "due"} {
 		body := savedResults(t, srv, query+"&view="+view, http.StatusOK)
 		if !strings.Contains(body, "検索結果 2件") || !strings.Contains(body, `data-offset="1"`) || !strings.Contains(body, "example/fresh") {
 			t.Errorf("stale search results in view %s", view)

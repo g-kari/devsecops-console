@@ -25,7 +25,7 @@ func parseFindingList(raw string) (findingListState, error) {
 	if values.Has("view") {
 		view = values.Get("view")
 		switch view {
-		case "list", "action", "asset", "environment", "cve", "focus":
+		case "list", "action", "asset", "environment", "cve", "focus", "owner", "due":
 		default:
 			return findingListState{}, fmt.Errorf("invalid findings view")
 		}
@@ -34,6 +34,9 @@ func parseFindingList(raw string) (findingListState, error) {
 	query, err := parseNativeFindingsQuery(values.Encode())
 	if err != nil {
 		return findingListState{}, err
+	}
+	if view == "owner" || view == "due" {
+		query.CaseOrder = view
 	}
 	return findingListState{FindingQuery: query, View: view}, nil
 }
@@ -101,6 +104,11 @@ func groupFindingRows(rows []nativeFindingRow, view string) []findingGroup {
 	for _, row := range rows {
 		var label string
 		switch view {
+		case "owner":
+			label = "担当未設定"
+			if row.Assignment != nil && row.Assignment.OwnerGroup > 0 {
+				label = fmt.Sprintf("担当グループ %d", row.Assignment.OwnerGroup)
+			}
 		case "asset":
 			label = "資産 " + row.AssetID
 			if row.AssetNativeID != "" {

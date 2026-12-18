@@ -45,10 +45,10 @@ func (s *Store) QueryActionEvidence(ctx context.Context, query FindingQuery) ([]
 		return nil, 0, err
 	}
 	where, args := findingQuerySQL(query)
-	from := " FROM " + scope.table + " f JOIN assets a ON a.id=f.asset_id" + where
+	from := " FROM " + scope.table + " f JOIN assets a ON a.id=f.asset_id"
 	args = append(scope.args, args...)
 	var total int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count action records: %w", err)
 	}
 	pageArgs := append(slices.Clone(args), query.Limit, query.Offset)
@@ -57,9 +57,10 @@ func (s *Store) QueryActionEvidence(ctx context.Context, query FindingQuery) ([]
 		source = " AND latest.source=?"
 		pageArgs = append(pageArgs, query.Source)
 	}
+	join, order := findingOrderSQL(query.CaseOrder)
 	stmt := `WITH page AS (
 		SELECT f.id,f.asset_id,f.body_json,f.last_seen,f.fingerprint,a.native_id,a.environment` +
-		from + " ORDER BY " + securityTimeDescending("f.last_seen") + `,f.id LIMIT ? OFFSET ?
+		from + join + where + order + `
 	)
 	SELECT p.id,p.asset_id,p.body_json,p.native_id,p.environment,
 		coalesce(o.source,''),coalesce(o.source_finding_id,''),coalesce(o.observed_at,''),

@@ -13,6 +13,9 @@
 <p>初めて使う場合は監視対象を登録してください。登録済みの場合は除外設定と取得状況を確認できます。</p>
 <div class="finding-jumps"><a href="/settings#monitor-targets">監視対象を設定</a><a href="/settings#github-app">GitHub 接続の設定</a><a href="/integrations">連携の記録</a></div>
 {{end}}
+{{define "caseOrderNote"}}
+<p class="finding-section-note">未終了の調査案件のうち、期限が最も早い案件を使います。{{if eq .Query.View "owner"}}担当ごとに{{end}}期限の早い順で、未設定は最後です。担当番号は検索結果ごとに変わります。担当名は端末の <code>case show --id 案件ID</code> で確認できます。</p>
+{{end}}
 {{define "nativeFindingRows"}}
 <ul class="finding-list">
 {{range .}}
@@ -33,6 +36,9 @@
     <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
       <span class="finding-labels">
         {{template "findingSubject" .}}
+        {{with .Assignment}}
+        <span class="finding-guidance">{{if .CaseID}}<strong>期限 {{findingTime .Due}}</strong><span>担当グループ {{.OwnerGroup}}</span>{{else}}担当・期限未設定{{end}}</span>
+        {{end}}
         <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
       </span>
     </a></h3>
@@ -46,6 +52,7 @@
     <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span></summary>
     <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
     <dl class="finding-row-states">
+      {{with .Assignment}}{{if .CaseID}}<div><dt>並べ替えに使った案件ID</dt><dd>{{.CaseID}}</dd></div>{{end}}{{end}}
       <div><dt>検出元の状態</dt><dd>{{findingOrUnknown .Source}} · {{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
       <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
       <div><dt>EPSS</dt><dd>{{.EPSS.Value}}（{{.EPSS.Freshness}}）</dd></div>

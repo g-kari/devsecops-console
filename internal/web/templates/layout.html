@@ -614,7 +614,18 @@
     .finding-preview summary { cursor: pointer; font-weight: 500; min-height: 24px; }
     .finding-preview p { margin: 14px 0; max-width: 90ch; color: var(--color-muted); }
     .finding-preview form { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-    .finding-preview .field { flex: 1 1 300px; }
+    .finding-preview .field { flex: 1 1 300px; min-width: 0; }
+    .finding-preview :is(input, textarea, select) { min-width: 0; width: 100%; }
+    .finding-preview, .preview-results { overflow-wrap: anywhere; }
+    .preview-results ul { padding-inline-start: 1.25rem; }
+    .preview-results .preview-assumptions { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; list-style: none; padding: 0; }
+    .preview-results .finding-detail-grid { margin-block: 1rem; }
+    .preview-results h3 { border-top: 1px solid var(--color-border); padding-block: .75rem; }
+    .finding-preview #comparison-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+    #comparison-form fieldset { min-width: 0; border: 0; border-top: 1px solid var(--color-border); }
+    #comparison-form legend { padding-right: .75rem; font-weight: 600; }
+    #comparison-form .finding-detail-grid { gap: .75rem; }
+    #comparison-form .finding-filter-actions { margin-top: 0; }
     .legacy-console .container { padding-top: 28px; }
     .console-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
     .console-metric strong { display: block; margin-top: 8px; font-size: 2rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
