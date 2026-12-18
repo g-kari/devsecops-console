@@ -63,6 +63,59 @@ func (p *reservedProbe) ReleaseSecurityEnrichmentOperation(ctx context.Context, 
 	return ack, err
 }
 
+func TestReservedManualWrongSuccessReceiptKeepsActiveGeneration(t *testing.T) {
+	db, raw := recoveryContractStore(t)
+	h := harness(t, db)
+	ctx, in := context.Background(), reservedInput(90)
+	probe := &reservedProbe{ReservedRepository: db}
+	var committed string
+	probe.after = func(_ context.Context, step string, value any) error {
+		if step == "apply-complete" {
+			proof := value.(*store.SecurityEnrichmentFencedProof)
+			committed = proof.Business.Receipt
+			if !strings.HasPrefix(committed, "refresh-success-v1:sha256:") {
+				t.Fatalf("missing real success receipt: %q", committed)
+			}
+			// Change exactly one hex digit without changing the receipt format.
+			last := "0"
+			if strings.HasSuffix(committed, last) {
+				last = "1"
+			}
+			proof.Business.Receipt = committed[:len(committed)-1] + last
+		}
+		return nil
+	}
+	c := reservedController(t, probe, h)
+	out, replay, err := c.Call(ctx, in)
+	if committed == "" || !errors.Is(err, ErrPending) || replay || out.State != "pending" || out.Outcome != "pending" || out.Advance || out.NextAfter != in.Request.After {
+		t.Fatalf("wrong success receipt published: %+v replay=%v err=%v", out, replay, err)
+	}
+	var head, active, certificates int
+	var receipt string
+	if err := raw.QueryRow(`SELECT o.head_sequence, i.cursor,
+		(SELECT count(*) FROM security_enrichment_source_generations g WHERE g.active_operation_id=o.operation_id AND g.active_intent_id=? AND g.generation=1),
+		(SELECT count(*) FROM security_enrichment_release_certificates)
+		FROM security_enrichment_operations o JOIN ingest_runs i ON i.id=o.run_id
+		WHERE o.operation_id=? AND i.result='success'`, in.IntentID, in.OperationID).Scan(&head, &receipt, &active, &certificates); err != nil {
+		t.Fatal(err)
+	}
+	if head != 3 || active != 1 || certificates != 0 || receipt != committed || probe.steps[len(probe.steps)-1] != "apply-complete" {
+		t.Errorf("mismatched proof advanced past Complete: head=%d active=%d certificates=%d steps=%v", head, active, certificates, probe.steps)
+	}
+	before := recoveryContractTables(t, raw)
+	again, cached, err := c.Call(ctx, in)
+	if !errors.Is(err, ErrPending) || !cached || again != out || h.uuidCalls != 1 || h.fetchCalls != 1 || h.clockCalls != 3 {
+		t.Fatalf("replay changed pending result: %+v %v", again, err)
+	}
+	other := &reservedProbe{ReservedRepository: db}
+	next := reservedInput(91)
+	next.ExpectedGeneration, next.Request.After = 1, "zzzz"
+	got, _, err := reservedController(t, other, h).Call(ctx, next)
+	if !errors.Is(err, ErrPending) || got.State != "pending" || !slices.Equal(other.steps, []string{"reserve"}) || before != recoveryContractTables(t, raw) {
+		t.Fatalf("another controller acquired next generation: %+v err=%v steps=%v", got, err, other.steps)
+	}
+}
+
 func TestReservedManualUnknownStopsAtExactPhaseAndRetainsPrivateEvidence(t *testing.T) {
 	for _, tc := range []struct{ step, fault string }{
 		{"reserve", "cancel"}, {"reserve", "intent"}, {"reserve", "generation"}, {"reserve", "digest"},

@@ -27,6 +27,10 @@ keep their existing behavior.
    fetch. Generic journal and business writes are absent from the injected
    interface. The existing adopted-source guard continues through positive idle.
 4. Complete or Fail must freshly prove the corresponding business result.
+   Before appending the returned checkpoint, the controller requires the exact
+   success receipt computed from its retained Completion with Store's canonical
+   normalization. Even a well-formed but different receipt leaves the Complete
+   head active and prevents release. Begin and Fail require an empty receipt.
    A nonpending returned checkpoint goes through pure terminal inspection and
    [atomic Store release](security-enrichment-atomic-release.md). The controller
    checks the returned certificate and digest against the retained root, head,

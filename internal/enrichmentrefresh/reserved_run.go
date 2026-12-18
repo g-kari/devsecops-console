@@ -2,7 +2,6 @@ package enrichmentrefresh
 
 import (
 	"context"
-	"encoding/hex"
 	"reflect"
 	"slices"
 	"strings"
@@ -161,28 +160,27 @@ func (r *reservedRun) apply(ctx context.Context, stage enrichmentjournal.Stage, 
 	if err != nil || ctx.Err() != nil {
 		return ErrPending
 	}
+	// Bind the proof to our own retained completion before allowing a returned
+	// checkpoint. Waiting for the release acknowledgement would already have
+	// cleared the active generation. Begin and Fail require an empty receipt.
+	var receipt string
+	if stage == enrichmentjournal.Complete {
+		if r.prepared == nil || r.prepared.Completion == nil {
+			return ErrPending
+		}
+		receipt, err = r.prepared.Completion.ExpectedReceipt()
+		if err != nil || ctx.Err() != nil {
+			return ErrPending
+		}
+	}
 	proof, err := r.repository.ApplySecurityEnrichmentFencedRefresh(ctx, arg)
 	if err != nil || ctx.Err() != nil || proof.State != "matched" || proof.Acknowledgement != r.expectedAck() ||
 		proof.HeadSequence != r.current.Checkpoint.Sequence || proof.HeadDigest != r.current.CheckpointDigest ||
-		proof.Business.State != want || !reservedReceipt(want, proof.Business.Receipt) {
+		proof.Business.State != want || proof.Business.Receipt != receipt {
 		return ErrPending
 	}
-	r.receipt, r.phase = strings.Clone(proof.Business.Receipt), appendNext
+	r.receipt, r.phase = receipt, appendNext
 	return nil
-}
-
-// Reject malformed proof before appending a successful terminal checkpoint.
-// Release independently proves and binds the exact receipt from Store.
-func reservedReceipt(state, receipt string) bool {
-	if state != "success" {
-		return receipt == ""
-	}
-	digest, ok := strings.CutPrefix(receipt, "refresh-success-v1:sha256:")
-	if !ok || len(digest) != 64 || strings.ToLower(digest) != digest {
-		return false
-	}
-	_, err := hex.DecodeString(digest)
-	return err == nil
 }
 
 // BeginSecurityEnrichmentRefresh requires a fresh running proof before fetch.

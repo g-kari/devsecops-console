@@ -34,6 +34,18 @@ func refreshContractFixture(t *testing.T, source string, id int) (*Store, Securi
 func TestSecurityEnrichmentRefreshContractSameUUIDAtomicSuccessAndReplay(t *testing.T) {
 	s, completion := refreshContractFixture(t, "epss", 901)
 	ctx := context.Background()
+	// Compute the expected receipt before any write using an equivalent clock
+	// representation. It must match the actual normalized Store receipt.
+	retained := completion
+	retained.FinishedAt = retained.FinishedAt.In(time.FixedZone("synthetic", 9*60*60))
+	expected, err := retained.ExpectedReceipt()
+	if err != nil || expected == "" {
+		t.Fatalf("expected receipt=%q err=%v", expected, err)
+	}
+	retained.OriginalDigest = ""
+	if receipt, err := retained.ExpectedReceipt(); err == nil || receipt != "" {
+		t.Fatalf("invalid completion returned receipt=%q err=%v", receipt, err)
+	}
 	if replay, err := s.BeginSecurityEnrichmentRefresh(ctx, completion.Attempt); err != nil || replay {
 		t.Fatalf("begin replay=%v err=%v", replay, err)
 	}
@@ -46,7 +58,7 @@ func TestSecurityEnrichmentRefreshContractSameUUIDAtomicSuccessAndReplay(t *test
 		t.Fatalf("same-ID replay=%+v err=%v", result, err)
 	}
 	state, err := s.ReconcileSecurityEnrichmentRefresh(ctx, completion)
-	if err != nil || state.State != "success" || state.Receipt == "" {
+	if err != nil || state.State != "success" || state.Receipt != expected {
 		t.Fatalf("same-ID readback=%+v err=%v", state, err)
 	}
 	var observations, manifests int
