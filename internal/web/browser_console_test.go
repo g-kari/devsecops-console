@@ -358,6 +358,7 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 	// Only exact synthetic object routes and fixed auxiliary reads are exposed;
 	// there is no general application-path forward or external fallback.
 	allowedPaths := map[string]bool{"/": true, "/security": true, "/assets": true, "/findings": true, "/integrations": true, "/assets/not-an-id": true, "/logs": true, "/settings": true, "/reports/vulnerabilities": true, "/favicon.ico": true, "/api/logs-stream": true, "/settings/codex/status": true}
+	allowedPaths["/findings/actions"] = true
 	assets, err := s.store.QueryAssetsPage(context.Background(), 200, 0)
 	if err != nil || assets.Total > 200 {
 		t.Fatalf("bounded synthetic asset route snapshot: %v", err)

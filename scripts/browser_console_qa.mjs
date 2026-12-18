@@ -1644,6 +1644,18 @@ async function main() {
     await navigate(session, base+fixture.cleared_source_url);
     const cleared=await ev(session, `(()=>{const link=[...document.querySelectorAll('a')].find(a=>a.getAttribute('href')?.startsWith('/findings?asset_id='));return{all:link?!new URL(link.href).searchParams.has('source'):false,anchor:!!document.querySelector('a[href="/findings/${fixture.anchor_id}"]')}})()`);
     assert(cleared.all&&cleared.anchor, 'cleared source inherited return-list source');
+    await navigate(session, base+'/findings?source=dependabot&limit=1');
+    await follow(session, '.fc-queue a[href^="/findings/actions?"]');
+    assert(await ev(session, `document.querySelectorAll('article[id^="action-"]').length===1 &&
+      document.body.innerText.includes('条件全体の更新候補') &&
+      document.body.innerText.includes('部分取得') &&
+      document.documentElement.scrollWidth<=window.innerWidth+1`), 'action board lost evidence or overflowed');
+    const nextAction=new URL(await follow(session, '.pagination a[rel="next"]'));
+    assert.equal(nextAction.searchParams.get('source'), 'dependabot');
+    assert.equal(nextAction.searchParams.get('offset'), '1');
+    await follow(session, 'article a[href$="#audit"]');
+    assert(await ev(session, "!!document.querySelector('#audit:target #observations-heading')"), 'action link missed observation evidence');
+    checks.flows.push({check:'filtered action board, paging and evidence',viewport:viewport.name,passed:true});
     // Walk the contextual finding from the grouped queue using keyboard links.
     // Only the newest panes should remain visible as the viewport fills up.
     await navigate(session, base+'/findings?limit=5&view=asset');
