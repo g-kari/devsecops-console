@@ -99,6 +99,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		result, importErr := s.ImportSecurityFindings(context.Background(), ingestRun, items)
 		closeErr := s.Close()
+		if opts.ciExpected != "" && errors.Is(importErr, store.ErrIngestConflict) {
+			_, _ = io.WriteString(stderr, "cannot import CI report: run ID conflict with stored receipt\n")
+			return 1
+		}
 		if importErr != nil {
 			_, _ = io.WriteString(stderr, "cannot import report: validation, database operation, or run ID conflict failed\n")
 			return 1

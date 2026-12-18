@@ -18,6 +18,7 @@ import (
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/trivyartifact"
 )
 
 // ErrIngestConflict means a run ID already belongs to a different import.
@@ -39,8 +40,8 @@ func ValidateSecurityImport(run model.IngestRun, items []model.SecurityFinding) 
 
 // ImportSecurityFindings atomically imports a bounded, offline security report.
 // Cursor must be sha256:<original input digest>. A versioned receipt binds that
-// digest, normalized entities and timestamps; reused IDs cannot silently replace
-// evidence. Imports are partial coverage and never close absent findings or
+// digest, normalized entities, timestamps and any verified Trivy CI provenance.
+// Imports are partial coverage and never close absent findings or
 // change the legacy approval/evaluation/notification workflow.
 func (s *Store) ImportSecurityFindings(ctx context.Context, run model.IngestRun, items []model.SecurityFinding) (ImportResult, error) {
 	var result ImportResult
@@ -53,6 +54,16 @@ func (s *Store) ImportSecurityFindings(ctx context.Context, run model.IngestRun,
 	run.StartedAt = run.StartedAt.UTC()
 	finished := run.FinishedAt.UTC()
 	run.FinishedAt = &finished
+	// For CI, require the persisted, queryable provenance as well as its hash.
+	// Older offline imports retain their existing cursor-only replay contract.
+	var ciBody string
+	if run.TrivyCI != (model.TrivyCIProvenance{}) {
+		body, err := json.Marshal(run)
+		if err != nil {
+			return ImportResult{}, fmt.Errorf("encode Trivy CI run: %w", err)
+		}
+		ciBody = string(body)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -60,10 +71,11 @@ func (s *Store) ImportSecurityFindings(ctx context.Context, run model.IngestRun,
 		return ImportResult{}, fmt.Errorf("security import開始失敗: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var storedCursor, connector, scope string
-	err = tx.QueryRowContext(ctx, `SELECT cursor,connector,scope FROM ingest_runs WHERE id=?`, run.ID).Scan(&storedCursor, &connector, &scope)
+	var matches bool
+	err = tx.QueryRowContext(ctx, `SELECT cursor=? AND connector=? AND scope=? AND (?='' OR body_json=?)
+		FROM ingest_runs WHERE id=?`, receipt, run.Connector, run.Scope, ciBody, ciBody, run.ID).Scan(&matches)
 	if err == nil {
-		if storedCursor != receipt || connector != run.Connector || scope != run.Scope {
+		if !matches {
 			return ImportResult{}, ErrIngestConflict
 		}
 		result.Replay = true
@@ -89,6 +101,14 @@ func (s *Store) ImportSecurityFindings(ctx context.Context, run model.IngestRun,
 func validateSecurityImport(run model.IngestRun, items []model.SecurityFinding) ([]model.SecurityFinding, string, error) {
 	if !securityUUID(run.ID) || (run.Connector != "trivy" && run.Connector != "github_code_scanning" && run.Connector != "github_secret_scanning") || !securityField(run.Scope, true, 256) || strings.TrimSpace(run.Scope) != run.Scope || !securityTime(run.StartedAt) || run.FinishedAt == nil || !securityTime(*run.FinishedAt) || run.FinishedAt.Before(run.StartedAt) || run.Result != model.IngestResultSuccess || run.Coverage != model.IngestCoveragePartial || run.Error != "" || !strings.HasPrefix(run.Cursor, "sha256:") || !securityDigest(strings.TrimPrefix(run.Cursor, "sha256:")) {
 		return nil, "", errors.New("invalid offline run metadata")
+	}
+	receiptType := run.Connector + "-v1"
+	if ci := run.TrivyCI; ci != (model.TrivyCIProvenance{}) {
+		if run.Connector != "trivy" || !trivyartifact.ValidIdentity(ci) ||
+			ci.Repository != strings.ToLower(ci.Repository) || run.ID != trivyartifact.IngestRunID(run.Scope, ci) {
+			return nil, "", errors.New("invalid Trivy CI provenance or run identity")
+		}
+		receiptType = "trivy-ci-v1"
 	}
 	if run.Connector == "github_code_scanning" || run.Connector == "github_secret_scanning" {
 		repository, err := adapter.CodeScanningRepository(run.Scope)
@@ -145,7 +165,7 @@ func validateSecurityImport(run model.IngestRun, items []model.SecurityFinding) 
 		return nil, "", fmt.Errorf("encode import receipt: %w", err)
 	}
 	digest := sha256.Sum256(body)
-	return normalized, run.Connector + "-v1:" + run.Cursor + ":" + hex.EncodeToString(digest[:]), nil
+	return normalized, receiptType + ":" + run.Cursor + ":" + hex.EncodeToString(digest[:]), nil
 }
 
 func securityField(value string, required bool, limit int) bool {
