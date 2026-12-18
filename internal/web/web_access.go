@@ -120,17 +120,17 @@ func (a webRequest) checkChange(r *http.Request, scope string) (time.Time, error
 
 func (a webRequest) recheck(r *http.Request, scope string) (*webauth.Policy, time.Time, error) {
 	e := a.decision
-	e.at = a.gate.now()
-	current, ok := a.gate.current(r, e.at)
+	current, ok := a.gate.current(r, a.gate.now())
 	if !ok || current.session != a.session || scope != e.scope ||
-		!current.policy.Allows(a.session.principal, scope, e.operation, e.at) {
+		!current.policy.Allows(a.session.principal, scope, e.operation, current.at) {
+		e.at = a.gate.now()
 		e.result = "access_changed"
 		if err := a.gate.audit(e); err != nil {
 			return nil, time.Time{}, errWebChangeAudit
 		}
 		return nil, time.Time{}, errWebChangeAccess
 	}
-	return current.policy, e.at, nil
+	return current.policy, current.at, nil
 }
 
 func (a webRequest) recordLocalChange(r *http.Request, result, target string, before, after uint64) error {
@@ -154,10 +154,10 @@ func webChangeError(w http.ResponseWriter, err error) {
 	http.Error(w, http.StatusText(status), status)
 }
 
-func (g webGate) current(r *http.Request, now time.Time) (webRequest, bool) {
+func (g webGate) current(r *http.Request, started time.Time) (webRequest, bool) {
 	a, ok := r.Context().Value(verifiedAccessKey{}).(verifiedAccess)
 	if !ok || g.lookup == nil || g.host == "" || g.client == "" || r.TLS == nil || r.Host != g.host || r.Context().Err() != nil ||
-		a.client != g.client || a.issuer == "" || a.subject == "" || a.from.IsZero() || now.Before(a.from) || !now.Before(a.until) {
+		a.client != g.client || a.issuer == "" || a.subject == "" || a.from.IsZero() || started.Before(a.from) || !started.Before(a.until) {
 		return webRequest{}, false
 	}
 	cookies := r.CookiesNamed(webSessionCookie)
@@ -165,12 +165,15 @@ func (g webGate) current(r *http.Request, now time.Time) (webRequest, bool) {
 		return webRequest{}, false
 	}
 	session, policy := g.lookup(a.session)
-	if session == nil || policy == nil {
+	// The authority can block. Check that ingress and session cover the
+	// lookup, then use its completion time for policy and approval checks.
+	now := g.now()
+	if session == nil || policy == nil || r.Context().Err() != nil || now.Before(started) || !now.Before(a.until) {
 		return webRequest{}, false
 	}
 	p := session.principal
 	if p.Provider != webauth.Provider || a.issuer != p.Issuer || a.subject != p.Subject || p.Revoked ||
-		p.AuthenticatedAt.IsZero() || now.Before(p.AuthenticatedAt) || !now.Before(p.ExpiresAt) {
+		p.AuthenticatedAt.IsZero() || started.Before(p.AuthenticatedAt) || !now.Before(p.ExpiresAt) {
 		return webRequest{}, false
 	}
 	return webRequest{session: session, policy: policy, at: now}, true
@@ -297,6 +300,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 			return
 		}
 		p := auth.session.principal
+		event.at = auth.at
 		event.actor = webDigest(p.Issuer + "\x00" + p.Subject)
 		event.scope = s.webScope(r, route, op)
 		if !auth.policy.Allows(p, event.scope, op, event.at) {

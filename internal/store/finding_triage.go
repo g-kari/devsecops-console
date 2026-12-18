@@ -20,7 +20,8 @@ import (
 var findingTriageSchema string
 
 // FindingTriageAccess binds the command to a verified Web decision. Recheck
-// must verify the same live session and return current policy and trusted time.
+// must verify the same live session and return current policy with trusted
+// time sampled after the authorization lookup. Plan uses that time for expiry.
 // Exception resolves independent approval evidence, never a case note. Both
 // callbacks run under the write lock and must not re-enter the store.
 type FindingTriageAccess struct {

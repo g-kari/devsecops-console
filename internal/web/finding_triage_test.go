@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,4 +195,107 @@ func TestWebAccessTriageRiskAcceptanceRequiresIndependentApproval(t *testing.T) 
 		t.Fatalf("risk history=%+v err=%v", page, err)
 	}
 	serveAccess(t, h, f.request("POST", path, triageForm(f, "reopen", "2", "triaged")), 200)
+}
+
+func TestWebAccessTriageExpiryDuringFinalLookup(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		offset     time.Duration
+		want       int
+		accessLoss string
+	}{
+		{"just before exception expiry", -time.Nanosecond, 200, ""},
+		{"at exception expiry", 0, 403, ""},
+		{"after exception expiry", time.Nanosecond, 403, ""},
+		{"session expiry", 0, 403, "session"},
+		{"ingress expiry", 0, 403, "ingress"},
+		{"grant removed", 0, 403, "role"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, f, path, scope := newTriageServer(t)
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/api/v1/findings/"), "/triage")
+			ctx := t.Context()
+			deadline := f.now.Add(time.Second)
+			ev := findingtriage.ApprovedException{ID: "exc-1", FindingID: id, Scope: scope, EffectiveAt: f.now, ExpiresAt: deadline}
+			if tc.accessLoss != "" {
+				// The exception must still be active when access is lost.
+				ev.ExpiresAt = deadline.Add(time.Second)
+			}
+			switch tc.accessLoss {
+			case "session":
+				f.session.principal.ExpiresAt = deadline
+			case "ingress":
+				f.proof.until = deadline
+			}
+			h := s.protectedHandler(s.routes(), f.gate)
+			serveAccess(t, h, f.request("POST", path, triageForm(f, "start", "0", "triaged")), 200)
+			before, err := s.store.QueryEvents(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := f.gate
+			approvals := 0
+			g.exception = func(_, _, _ string) (findingtriage.ApprovedException, error) {
+				approvals++
+				return ev, nil
+			}
+			// Only the lookup after the second approval read crosses the
+			// boundary. The transaction has already staged its rows by then.
+			g.lookup = func(key [32]byte) (*webSession, *webauth.Policy) {
+				if approvals == 2 {
+					f.now = deadline.Add(tc.offset)
+					if tc.accessLoss == "role" {
+						f.grant(t, scope, webauth.Viewer)
+					}
+				}
+				return f.gate.lookup(key)
+			}
+			risk := func() *http.Request {
+				form := triageForm(f, "risk", "1", "risk_accepted")
+				form.Set("exception_id", ev.ID)
+				return f.request("POST", path, form)
+			}
+			start := len(f.events)
+			result := serveAccess(t, s.protectedHandler(s.routes(), g), risk(), tc.want)
+			if approvals != 2 || !f.now.Equal(deadline.Add(tc.offset)) {
+				t.Fatal("did not reach final authorization lookup")
+			}
+			audit := f.events[start:]
+			if len(audit) == 0 || audit[0].result != "allow" || audit[0].scope != scope || audit[0].operation != webauth.Triage {
+				t.Fatalf("missing initial authorization: %+v", audit)
+			}
+			if tc.accessLoss != "" {
+				if len(audit) != 2 || audit[1].result != "access_changed" || audit[1].id != audit[0].id || !audit[1].at.Equal(f.now) {
+					t.Fatalf("missing correlated access loss: %+v", audit)
+				}
+			} else if len(audit) != 1 {
+				t.Fatalf("exception validity changed the local grant audit: %+v", audit)
+			}
+			if tc.want == 200 {
+				f.now = ev.ExpiresAt
+				if replay := serveAccess(t, h, risk(), 200); replay.Body.String() != result.Body.String() {
+					t.Fatal("retry after expiry did not return the original receipt")
+				}
+			}
+			page, err := s.store.FindingTriageHistory(ctx, id, scope, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := s.store.QueryEvents(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == 403 {
+				if page.Revision != 1 || page.Status != "triaged" || len(page.Entries) != 1 || !slices.Equal(before, after) {
+					t.Fatalf("expired write escaped rollback: history=%+v events=%+v", page, after)
+				}
+				return
+			}
+			if page.Revision != 2 || page.Status != "risk_accepted" || len(page.Entries) != 2 ||
+				page.Entries[0].DecisionID != audit[0].id || len(after) != len(before)+1 ||
+				after[len(before)].ID != audit[0].id || after[len(before)].Actor != "web:"+audit[0].actor {
+				t.Fatalf("expected one correlated change: history=%+v events=%+v", page, after)
+			}
+		})
+	}
 }
