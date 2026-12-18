@@ -12,7 +12,13 @@ type NotificationBatch struct{ Key, Owner, Repo, Fingerprint string }
 
 // ScheduleNotification は変更をまとめ、最初の送信期限を後続の変更で延長しない。
 func (s *Store) ScheduleNotification(scope, key, owner, repo, fingerprint string, due time.Time) error {
-	_, err := s.db.Exec(`INSERT INTO notification_batches(scope,group_key,owner,repo,fingerprint,due_at) VALUES(?,?,?,?,?,?)
+	return scheduleNotification(context.Background(), s.db, scope, key, owner, repo, fingerprint, due)
+}
+
+func scheduleNotification(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, scope, key, owner, repo, fingerprint string, due time.Time) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO notification_batches(scope,group_key,owner,repo,fingerprint,due_at) VALUES(?,?,?,?,?,?)
  ON CONFLICT(group_key) DO UPDATE SET fingerprint=excluded.fingerprint,
  due_at=CASE WHEN excluded.fingerprint=notification_batches.sent_fingerprint THEN NULL
  WHEN notification_batches.due_at IS NULL THEN excluded.due_at ELSE notification_batches.due_at END

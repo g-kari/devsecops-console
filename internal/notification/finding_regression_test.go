@@ -20,6 +20,23 @@ func queueDigest(t *testing.T, b *FindingBatcher, at time.Time) {
 	}
 }
 
+// Reproduce the single raw destination fingerprint written by the old queue.
+func queueLegacyDigest(t *testing.T, f *digestFixture, b *FindingBatcher, id string, at time.Time) {
+	t.Helper()
+	current, err := f.db.FindingNotificationSnapshot(t.Context(), at, f.cfg, f.allowed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepConfirmedStatus(nil, current)
+	body, err := json.Marshal(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.ScheduleFindingUpdate(t.Context(), b.scope, id, fmt.Sprintf("%x", sha256.Sum256(body)), at.Add(f.cfg.NotificationInterval)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func flushDigest(t *testing.T, b *FindingBatcher, at time.Time) string {
 	t.Helper()
 	var sent string
@@ -150,8 +167,15 @@ func TestFindingBatchRetryStartsWhenResponseArrives(t *testing.T) {
 }
 
 func TestFindingBatchReconciliationPreservesFirstUpdateDeadline(t *testing.T) {
-	for _, delay := range []time.Duration{10 * time.Minute, 235 * time.Minute} {
-		t.Run(delay.String(), func(t *testing.T) {
+	for _, tc := range []struct {
+		delay  time.Duration
+		legacy bool
+	}{
+		{10 * time.Minute, false},
+		{235 * time.Minute, false},
+		{235 * time.Minute, true},
+	} {
+		t.Run(fmt.Sprintf("%s/legacy=%t", tc.delay, tc.legacy), func(t *testing.T) {
 			f := newDigestFixture(t)
 			f.allowed = f.allowed[:1]
 			f.run(t, f.allowed[0], f.start, "success", "full", "open", model.SeverityHigh)
@@ -164,17 +188,27 @@ func TestFindingBatchReconciliationPreservesFirstUpdateDeadline(t *testing.T) {
 			}
 			update := f.start.Add(65 * time.Minute)
 			f.run(t, f.allowed[0], update, "success", "full", "open", model.SeverityCritical)
-			queueDigest(t, b, update)
-			queueDigest(t, b, update.Add(5*time.Minute))
+			if tc.legacy {
+				queueLegacyDigest(t, f, b, id, update)
+			} else {
+				queueDigest(t, b, update)
+				queueDigest(t, b, update.Add(5*time.Minute))
+			}
 			f.open(t)
 			b = f.batch(t, "slack", "test")
-			now := update.Add(delay)
+			now := update.Add(tc.delay)
 			if err := b.Reconcile(t.Context(), id, true, now); err != nil {
 				t.Fatal(err)
 			}
 			f.open(t)
 			b = f.batch(t, "slack", "test")
 			deadline := update.Add(time.Hour)
+			if tc.legacy {
+				queueDigest(t, b, now)
+				if rows, err := f.db.DueNotifications(b.scope, deadline); err != nil || len(rows) != 1 {
+					t.Fatalf("real legacy change lost original deadline: %v %v", rows, err)
+				}
+			}
 			if now.Before(deadline) {
 				if got := flushDigest(t, b, deadline.Add(-time.Nanosecond)); got != "" {
 					t.Fatalf("early update: %s", got)
@@ -234,6 +268,7 @@ func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.
 		{"flush before restart", true, false},
 		{"restart immediately", false, false},
 		{"previously persisted raw fingerprint", true, true},
+		{"queue first after restart with a legacy deadline", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDigestFixture(t)
@@ -257,19 +292,7 @@ func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.
 			// same visible coverage and the retained high finding is unchanged.
 			f.run(t, f.allowed[0], at(65), "success", "full", "", "")
 			if tc.legacy {
-				// Reproduce a pending raw fingerprint written before the fix.
-				current, err := f.db.FindingNotificationSnapshot(t.Context(), at(65), f.cfg, f.allowed)
-				if err != nil {
-					t.Fatal(err)
-				}
-				keepConfirmedStatus(nil, current)
-				body, err := json.Marshal(current)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := f.db.ScheduleFindingUpdate(t.Context(), b.scope, id, fmt.Sprintf("%x", sha256.Sum256(body)), at(125)); err != nil {
-					t.Fatal(err)
-				}
+				queueLegacyDigest(t, f, b, id, at(65))
 			} else {
 				queueDigest(t, b, at(65))
 			}
@@ -283,11 +306,13 @@ func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.
 			}
 			f.open(t)
 			b = f.batch(t, "slack", "empty-window")
-			if due, err := f.db.DueNotifications(b.scope, at(300)); err != nil || len(due) != 0 {
+			if due, err := f.db.DueNotifications(b.scope, at(300)); err != nil || len(due) != 0 && (!tc.legacy || tc.flushOnAck) {
 				t.Errorf("empty window survived reconciliation: %d batches, %v", len(due), err)
 			}
 			f.run(t, f.allowed[0], at(305), "success", "full", "open", model.SeverityCritical)
 			queueDigest(t, b, at(305))
+			f.open(t)
+			b = f.batch(t, "slack", "empty-window")
 			for _, early := range []time.Time{at(305), at(365).Add(-time.Nanosecond)} {
 				if got := flushDigest(t, b, early); got != "" {
 					t.Fatalf("early change at %v: %q", early, got)
@@ -303,6 +328,110 @@ func TestFindingBatchReconciledEmptyWindowCannotAccelerateNextChange(t *testing.
 				t.Fatalf("duplicate change after restart: %q", got)
 			}
 		})
+	}
+}
+
+func TestFindingBatchOtherSourceCannotConsumeHeldWindow(t *testing.T) {
+	for _, first := range []string{"flush", "queue"} {
+		t.Run(first+" first on readmission", func(t *testing.T) {
+			f := newDigestFixture(t)
+			at := func(m int) time.Time { return f.start.Add(time.Duration(m) * time.Minute) }
+			b := f.batch(t, "discord", "hold-through-other-source")
+			f.run(t, f.allowed[0], at(0), "success", "full", "open", model.SeverityHigh)
+			queueDigest(t, b, at(0))
+			var id string
+			err := b.Flush(t.Context(), at(60), func(_ context.Context, attempt, text string) Delivery {
+				if !strings.Contains(text, "高 1") {
+					t.Fatal(text)
+				}
+				id = attempt
+				return Delivery{}
+			})
+			if !errors.Is(err, ErrDeliveryUnknown) {
+				t.Fatal(err)
+			}
+			f.run(t, f.allowed[0], at(65), "success", "full", "open", model.SeverityCritical)
+			queueDigest(t, b, at(65))
+			f.cfg.Targets[0].Excludes = []string{"private-repo"}
+			f.open(t)
+			b = f.batch(t, "discord", "hold-through-other-source")
+			if err := b.Reconcile(t.Context(), id, true, at(300)); err != nil {
+				t.Fatal(err)
+			}
+			if got := flushDigest(t, b, at(300)); got != "" {
+				t.Fatal(got)
+			}
+			f.run(t, f.allowed[2], at(301), "failed", "unknown", "", "")
+			queueDigest(t, b, at(301))
+			f.open(t)
+			b = f.batch(t, "discord", "hold-through-other-source")
+			if got := flushDigest(t, b, at(361).Add(-time.Nanosecond)); got != "" {
+				t.Errorf("held deadline accelerated trivy: %s", got)
+			}
+			if got := flushDigest(t, b, at(361)); !strings.Contains(got, "trivy ・ 取得失敗 1") || strings.Contains(got, "dependabot") || strings.Contains(got, "重大 1") {
+				t.Errorf("wrong trivy delivery: %q", got)
+			}
+			f.open(t)
+			b = f.batch(t, "discord", "hold-through-other-source")
+			if due, err := f.db.DueNotifications(b.scope, at(125)); err != nil || len(due) != 1 {
+				t.Errorf("lost 125 minute deadline: %v %v", due, err)
+			}
+			f.cfg.Targets[0].Excludes = nil
+			if first == "queue" {
+				queueDigest(t, b, at(362))
+			}
+			got := flushDigest(t, b, at(362))
+			if !strings.Contains(got, "更新 1") || !strings.Contains(got, "重大 1") || strings.Contains(got, "初回確認") || strings.Contains(got, "新規確認") || strings.Contains(got, "trivy") {
+				t.Errorf("lost held change or comparison state: %q", got)
+			}
+			queueDigest(t, b, at(362))
+			if got := flushDigest(t, b, at(422)); got != "" {
+				t.Fatalf("late duplicate: %s", got)
+			}
+		})
+	}
+}
+
+func TestFindingBatchReadmittedTargetRetriesBeforeLaterSourceDeadline(t *testing.T) {
+	f := newDigestFixture(t)
+	at := func(m int) time.Time { return f.start.Add(time.Duration(m) * time.Minute) }
+	b := f.batch(t, "slack", "separate-deadlines")
+	f.run(t, f.allowed[0], at(0), "success", "full", "open", model.SeverityHigh)
+	queueDigest(t, b, at(0))
+	if got := flushDigest(t, b, at(60)); !strings.Contains(got, "高 1") {
+		t.Fatal(got)
+	}
+	f.run(t, f.allowed[0], at(65), "success", "full", "open", model.SeverityCritical)
+	queueDigest(t, b, at(65))
+	f.cfg.Targets[0].Excludes = []string{"private-repo"}
+	f.run(t, f.allowed[2], at(301), "failed", "unknown", "", "")
+	queueDigest(t, b, at(301))
+	f.cfg.Targets[0].Excludes = nil
+	var rejected string
+	err := b.Flush(t.Context(), at(302), func(_ context.Context, _, text string) Delivery {
+		rejected = text
+		return Delivery{Rejected: true, RetryAfter: time.Minute}
+	})
+	if !errors.Is(err, ErrDeliveryRejected) || !strings.Contains(rejected, "更新 1") || !strings.Contains(rejected, "重大 1") || strings.Contains(rejected, "trivy") {
+		t.Fatalf("wrong first delivery: %q %v", rejected, err)
+	}
+	f.open(t)
+	b = f.batch(t, "slack", "separate-deadlines")
+	if got := flushDigest(t, b, at(303).Add(-time.Nanosecond)); got != "" {
+		t.Fatalf("early retry: %s", got)
+	}
+	if got := flushDigest(t, b, at(303)); got != rejected {
+		t.Fatalf("changed retry: %s", got)
+	}
+	if got := flushDigest(t, b, at(361).Add(-time.Nanosecond)); got != "" {
+		t.Fatalf("early second source: %s", got)
+	}
+	if got := flushDigest(t, b, at(361)); !strings.Contains(got, "trivy ・ 取得失敗 1") || strings.Contains(got, "dependabot") {
+		t.Fatalf("wrong second delivery: %s", got)
+	}
+	queueDigest(t, b, at(362))
+	if got := flushDigest(t, b, at(422)); got != "" {
+		t.Fatalf("duplicate after retry: %s", got)
 	}
 }
 

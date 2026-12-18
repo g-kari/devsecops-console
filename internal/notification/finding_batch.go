@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -46,7 +47,7 @@ func NewFindingBatcher(s *store.Store, provider, destination string, guard *poli
 	return &FindingBatcher{batchQueue: batchQueue{s, scope}, guard: guard, grants: grants, now: time.Now}, nil
 }
 
-// Queue stores only the current fingerprint and first deadline. A restart
+// Queue stores only each target's fingerprint and first deadline. A restart
 // reconstructs the authorized summary from the committed source ledgers.
 func (b *FindingBatcher) Queue(ctx context.Context, now time.Time) error {
 	return b.guard.WithSnapshot(ctx, func(settings config.Snapshot) error {
@@ -64,7 +65,7 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 	if err != nil {
 		return "", "", err
 	}
-	var queuedFingerprint string
+	var due []store.NotificationBatch
 	if flush {
 		if d.Status == "unknown" {
 			return "", "", ErrDeliveryUnknown
@@ -72,11 +73,10 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 		if now.Before(d.RetryAt) {
 			return "", "", nil
 		}
-		due, err := b.due(now, cfg.NotificationInterval)
+		due, err = b.due(now, cfg.NotificationInterval)
 		if err != nil || len(due) == 0 {
 			return "", "", err
 		}
-		queuedFingerprint = due[0].Fingerprint
 	}
 	grants, err := b.grants()
 	if err != nil {
@@ -90,53 +90,116 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 	// still retries against the last acknowledged snapshot.
 	before := d.Delivered
 	if d.Status == "unknown" {
-		before = d.Attempt
+		before = maps.Clone(d.Delivered)
+		maps.Copy(before, d.Attempt)
 	}
 	keepConfirmedStatus(before, current)
-	text = findingSummary(before, current)
-	if text == "" {
-		// A temporarily hidden target cannot prove a queued change is gone.
-		if len(current) == 0 {
-			return "", "", nil
+	if d.LegacyDue != nil {
+		if err := b.splitLegacyWindow(ctx, cfg, grants, d, before, current); err != nil {
+			return "", "", err
 		}
-		for key := range before {
-			if _, ok := current[key]; !ok {
-				return "", "", nil
+		if flush {
+			due, err = b.due(now, cfg.NotificationInterval)
+			if err != nil {
+				return "", "", err
 			}
 		}
-		if d.Status == "unknown" {
-			// Preserve the attempt's identity for equivalent observations
-			// such as success and success_zero, without acknowledging it.
-			current = before
-		} else if !flush {
-			return "", "", b.store.CancelFindingBatch(ctx, b.scope)
-		}
-	}
-	body, err := json.Marshal(current)
-	if err != nil {
-		return "", "", fmt.Errorf("encode finding snapshot: %w", err)
-	}
-	fingerprint := fmt.Sprintf("%x", sha256.Sum256(body))
-	if flush && text == "" {
-		// Retire an already persisted empty follow-up only when the entire
-		// queued snapshot was visible and matched the recheck.
-		if d.Status == "delivered" && fingerprint == queuedFingerprint {
-			return "", "", b.store.CancelFindingBatch(ctx, b.scope)
-		}
-		return "", "", nil
-	}
-	due := now.Add(cfg.NotificationInterval)
-	if d.Status == "unknown" {
-		return "", "", b.store.ScheduleFindingUpdate(ctx, b.scope, d.AttemptID, fingerprint, due)
-	}
-	if err := b.schedule(b.scope, "", "", fingerprint, due); err != nil {
-		return "", "", err
 	}
 	if !flush {
+		changes, err := findingChanges(before, current)
+		if err != nil {
+			return "", "", err
+		}
+		return "", "", b.store.QueueFindingScopes(ctx, b.scope, changes, now.Add(cfg.NotificationInterval), false)
+	}
+	// Re-check eligibility just before sending. Neither a held deadline nor
+	// another target's successful delivery can consume a future window.
+	selected := store.NotificationSnapshot{}
+	reverted := map[string]string{}
+	for _, batch := range due {
+		key := strings.TrimPrefix(batch.Key, b.scope+":")
+		scope, visible := current[key]
+		if !visible {
+			continue
+		}
+		if scopeChanged(before, key, scope) {
+			selected[key] = scope
+		} else if !scope.Filtered {
+			reverted[key] = ""
+		}
+	}
+	if len(reverted) != 0 {
+		if err := b.store.QueueFindingScopes(ctx, b.scope, reverted, now, false); err != nil {
+			return "", "", err
+		}
+	}
+	text = findingSummary(before, selected)
+	if text == "" {
 		return "", "", nil
 	}
-	id, err = b.store.BeginFindingDelivery(ctx, b.scope, fingerprint, current, now)
+	fingerprint, err := findingFingerprint(selected)
+	if err != nil {
+		return "", "", err
+	}
+	id, err = b.store.BeginFindingDelivery(ctx, b.scope, fingerprint, selected, now)
 	return id, text, err
+}
+
+func findingFingerprint(snapshot store.NotificationSnapshot) (string, error) {
+	body, err := json.Marshal(snapshot)
+	if err != nil {
+		return "", fmt.Errorf("encode finding snapshot: %w", err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(body)), nil
+}
+
+func findingChanges(before, current store.NotificationSnapshot) (map[string]string, error) {
+	changes := make(map[string]string, len(current))
+	for key, scope := range current {
+		if scopeChanged(before, key, scope) {
+			hash, err := findingFingerprint(store.NotificationSnapshot{key: scope})
+			if err != nil {
+				return nil, err
+			}
+			changes[key] = hash
+		} else if !scope.Filtered {
+			changes[key] = ""
+		}
+	}
+	return changes, nil
+}
+
+// Older versions kept one raw fingerprint for the destination. Reconstruct
+// the first observation from the ledger, verifying its hash before treating
+// an apparent no-op as empty. Queue can be the first call after a restart.
+func (b *FindingBatcher) splitLegacyWindow(ctx context.Context, cfg *config.Config, grants []store.NotificationTarget, d store.FindingDelivery, before, current store.NotificationSnapshot) error {
+	due := time.Unix(0, *d.LegacyDue)
+	original, err := b.store.LegacyFindingCoverage(ctx, due.Add(-cfg.NotificationInterval), grants, before)
+	if err != nil {
+		return fmt.Errorf("recover finding window: %w", err)
+	}
+	hash, err := findingFingerprint(original)
+	if err != nil {
+		return err
+	}
+	if hash == d.LegacyFingerprint {
+		return b.store.QueueFindingScopes(ctx, b.scope, nil, due, true)
+	}
+	// A real change, changed interval or missing grant may prevent exact
+	// replay. Keep the first deadline for changed and unverified targets.
+	changes, err := findingChanges(before, current)
+	if err != nil {
+		return err
+	}
+	for key := range before {
+		if _, visible := changes[key]; !visible {
+			changes[key] = d.LegacyFingerprint
+		}
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	return b.store.QueueFindingScopes(ctx, b.scope, changes, due, true)
 }
 
 // Flush rechecks the authorized scope, severity and monitoring settings while

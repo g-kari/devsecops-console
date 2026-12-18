@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -36,6 +38,7 @@ type NotificationFinding struct {
 type NotificationScope struct {
 	Source, Coverage string
 	Findings         map[string]NotificationFinding
+	Filtered         bool `json:"-"`
 }
 
 // NotificationSnapshot is keyed by a digest of the entire target grant.
@@ -89,11 +92,10 @@ func (s *Store) FindingNotificationSnapshot(ctx context.Context, at time.Time, c
 			if !allowed[g] {
 				continue
 			}
-			raw, err := json.Marshal(g)
+			key, err := notificationTargetKey(g)
 			if err != nil {
-				return nil, fmt.Errorf("hash notification target: %w", err)
+				return nil, err
 			}
-			key := fmt.Sprintf("%x", sha256.Sum256(raw))
 			snapshot[key] = NotificationScope{Source: source, Coverage: item.Status, Findings: map[string]NotificationFinding{}}
 			if item.LatestAttempt != nil && !item.LatestAttempt.Future && item.Status != "permission_denied" {
 				latest[item.LatestAttempt.ID] = key
@@ -109,6 +111,50 @@ func (s *Store) FindingNotificationSnapshot(ctx context.Context, at time.Time, c
 		return nil, fmt.Errorf("finish notification snapshot: %w", err)
 	}
 	return snapshot, nil
+}
+
+func notificationTargetKey(g NotificationTarget) (string, error) {
+	raw, err := json.Marshal(g)
+	if err != nil {
+		return "", fmt.Errorf("hash notification target: %w", err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
+
+// LegacyFindingCoverage reconstructs only the raw success/zero distinction
+// for an old batch hash. The live coverage query intentionally marks a later
+// receipt as future, so it cannot recover this distinction after a restart.
+// This projection must never supply findings or coverage to a new message.
+func (s *Store) LegacyFindingCoverage(ctx context.Context, at time.Time, grants []NotificationTarget, before NotificationSnapshot) (NotificationSnapshot, error) {
+	candidate := maps.Clone(before)
+	for _, g := range grants {
+		key, err := notificationTargetKey(g)
+		if err != nil {
+			return nil, err
+		}
+		scope := candidate[key]
+		if scope.Coverage != "success" && scope.Coverage != "success_zero" {
+			continue
+		}
+		var count *int
+		err = s.db.QueryRowContext(ctx, `SELECT e.result_count FROM connector_targets t
+ JOIN connector_target_evidence e ON e.target_id=t.id
+ JOIN ingest_runs r ON r.id=e.run_id AND r.connector=t.source AND r.scope=t.scope
+ WHERE t.source=? AND t.revision=? AND t.kind=? AND t.subject=? AND t.scope=?
+ AND rtrim(r.finished_at,'Z')<=? ORDER BY `+securityTimeDescending("r.started_at")+`,r.id DESC LIMIT 1`,
+			g.Source, g.Revision, g.Target.Kind, g.Target.Subject, g.Target.Scope, strings.TrimSuffix(at.UTC().Format(time.RFC3339Nano), "Z")).Scan(&count)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("recover legacy finding coverage: %w", err)
+		}
+		if count != nil {
+			scope.Coverage = "success"
+			if *count == 0 {
+				scope.Coverage = "success_zero"
+			}
+			candidate[key] = scope
+		}
+	}
+	return candidate, nil
 }
 
 // Rank observations within each attributed target, excluding failed runs
@@ -170,7 +216,13 @@ func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg
 		if err1 != nil || err2 != nil || !securityUUID(id) || !knownTrendSourceStatus(f.Status) {
 			return ErrInvalidConnectorSnapshot
 		}
-		if end.After(at) || seen.After(at) || !cfg.ShouldNotify(string(f.Severity)) {
+		if end.After(at) || seen.After(at) {
+			continue
+		}
+		scope := snapshot[key]
+		if !cfg.ShouldNotify(string(f.Severity)) {
+			scope.Filtered = true
+			snapshot[key] = scope
 			continue
 		}
 		switch f.Severity {
@@ -178,7 +230,6 @@ func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg
 		default:
 			f.Severity = "unknown"
 		}
-		scope := snapshot[key]
 		token := fmt.Sprintf("%x", sha256.Sum256([]byte(id)))
 		// A retained observation alone cannot certify a resolution.
 		if f.Status == model.SourceStatusResolved && (!latestAttempt || scope.Coverage != "success") {

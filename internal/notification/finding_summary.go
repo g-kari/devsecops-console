@@ -33,12 +33,21 @@ func keepConfirmedStatus(before, after store.NotificationSnapshot) {
 	}
 }
 
+// The queue and the message must agree on what constitutes a change, even
+// when the raw coverage codes differ (success and success_zero).
+func scopeChanged(before store.NotificationSnapshot, key string, current store.NotificationScope) bool {
+	previous, known := before[key]
+	coverage := coverageLabel(current.Coverage)
+	return coverage != coverageLabel(previous.Coverage) && (known || coverage != "取得確認") ||
+		!maps.Equal(previous.Findings, current.Findings)
+}
+
 // Only fixed source names, fixed labels and counts reach either transport.
 // Counts describe changed observations, never the size of an unseen backlog.
 func findingSummary(before, after store.NotificationSnapshot) string {
 	changes := map[string]map[string]int{}
 	for key, current := range after {
-		if !store.IsConnectorStatusSourceV2(current.Source) {
+		if !store.IsConnectorStatusSourceV2(current.Source) || !scopeChanged(before, key, current) {
 			continue
 		}
 		previous, known := before[key]
@@ -47,14 +56,12 @@ func findingSummary(before, after store.NotificationSnapshot) string {
 			counts = map[string]int{}
 			changes[current.Source] = counts
 		}
-		coverage := coverageLabel(current.Coverage)
-		changed := coverage != coverageLabel(previous.Coverage) && (known || coverage != "取得確認")
+		counts[coverageLabel(current.Coverage)]++
 		for id, f := range current.Findings {
 			prior, seen := previous.Findings[id]
 			if seen && prior == f {
 				continue
 			}
-			changed = true
 			if f.Revision > prior.Revision {
 				counts["判断変更"]++
 				if f.Triage == model.TriageStatusClosed {
@@ -88,9 +95,6 @@ func findingSummary(before, after store.NotificationSnapshot) string {
 			default:
 				counts["状態保留"]++
 			}
-		}
-		if changed {
-			counts[coverage]++
 		}
 	}
 	var lines []string
