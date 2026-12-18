@@ -25,6 +25,20 @@ type RemediationReceipt struct {
 	Merged                                      bool
 }
 
+func (result RemediationReceipt) definitiveFor(r *RemediationRecord) bool {
+	t := r.Preview.Target
+	if result.Key != r.Key || !securityUUID(result.ID) || result.Repository != t.Repository ||
+		result.Commit != t.Commit || result.Replacement != t.Replacement {
+		return false
+	}
+	return (result.Result == "succeeded" && result.PRNumber > 0) ||
+		(result.Result == "failed" && result.PRNumber == 0 && !result.Merged)
+}
+
+func (r *RemediationRecord) unsettled() bool {
+	return r.State == "executing" || r.State == "unknown"
+}
+
 // PullRequestURL reconstructs the reference from an approved repository and
 // a positive provider number. No arbitrary remote URL is retained.
 func (r RemediationRecord) PullRequestURL() string {
@@ -55,7 +69,7 @@ func (w *RemediationWorkflow) Execute(ctx context.Context, a RemediationAccess, 
 // retries Execute or treats a missing receipt as a definite failure.
 func (w *RemediationWorkflow) Reconcile(ctx context.Context, a RemediationAccess, key RemediationKey) (RemediationRecord, error) {
 	r, err := w.transition(ctx, a, RemediationRecord{Key: key}, "reconcile", func(r *RemediationRecord, at time.Time) (bool, error) {
-		if r.State != "executing" && r.State != "unknown" {
+		if !r.unsettled() {
 			return false, ErrRemediationConflict
 		}
 		return false, nil
@@ -69,16 +83,18 @@ func (w *RemediationWorkflow) Reconcile(ctx context.Context, a RemediationAccess
 
 func (w *RemediationWorkflow) recordReceipt(ctx context.Context, a RemediationAccess, request RemediationRecord, step string, result RemediationReceipt, providerErr error) (RemediationRecord, error) {
 	return w.transition(ctx, a, request, step, func(r *RemediationRecord, at time.Time) (bool, error) {
-		if request.Revision != r.Revision {
+		// transition binds the key to the immutable preview. An action can
+		// reserve execution only once. A concurrent lookup may advance its
+		// revision to unknown while the definitive response is in flight.
+		if !request.unsettled() || !r.unsettled() || request.Preview.Target != r.Preview.Target || request.Revision > r.Revision {
 			return false, ErrRemediationConflict
 		}
-		t := r.Preview.Target
-		// Never persist provider error text, malformed references or a
-		// receipt from a different request. Only definitive outcomes count.
-		if providerErr != nil || result.Key != r.Key || !securityUUID(result.ID) || result.Repository != t.Repository ||
-			result.Commit != t.Commit || result.Replacement != t.Replacement ||
-			!((result.Result == "succeeded" && result.PRNumber > 0) ||
-				(result.Result == "failed" && result.PRNumber == 0 && !result.Merged)) {
+		definitive := providerErr == nil && result.definitiveFor(r)
+		if request.Revision < r.Revision && (r.State != "unknown" || !definitive) {
+			return false, ErrRemediationConflict
+		}
+		// Do not retain provider errors or malformed receipts.
+		if !definitive {
 			r.State = "unknown"
 			return true, nil
 		}
