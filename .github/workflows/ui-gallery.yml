@@ -28,6 +28,8 @@ jobs:
           CREATE_TAG: ${{ github.event.inputs.create_tag }}
         run: |
           set -euo pipefail
+          # A workflow_dispatch may switch to an older tag without the launcher.
+          cp scripts/prepare_ci_browser.sh "$RUNNER_TEMP/prepare_ci_browser.sh"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
             test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
@@ -67,12 +69,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/dark" "$RUNNER_TEMP/screens"/{before,after}
-          # Apply the OS preference even to releases predating this workflow.
-          export REAL_CHROME=$(command -v google-chrome || command -v google-chrome-stable)
-          test -x "$REAL_CHROME"
-          printf '%s\n' '#!/bin/sh' "exec '$REAL_CHROME' --force-dark-mode \"\$@\"" > "$RUNNER_TEMP/dark/google-chrome"
-          chmod +x "$RUNNER_TEMP/dark/google-chrome"
+          mkdir -p "$RUNNER_TEMP/screens"/{before,after}
+          bash "$RUNNER_TEMP/prepare_ci_browser.sh" "$RUNNER_TEMP/qa-chrome"
           for side in before after; do
             (
               cd "$side"
@@ -81,9 +79,8 @@ jobs:
               export DEVSECOPS_BROWSER_QA_HEAD_SHA
               echo "$side: $DEVSECOPS_BROWSER_QA_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
               for theme in light dark; do
-                if [[ $theme == dark ]]; then export PATH="$RUNNER_TEMP/dark:$PATH"; fi
                 export DEVSECOPS_BROWSER_QA_DIR="$RUNNER_TEMP/screens/$side/$theme"
-                go test ./internal/web -run '^TestNativeConsoleBrowserQA$' -count=1 -timeout=4m -v | tee "$RUNNER_TEMP/$side-$theme.log"
+                PATH="$RUNNER_TEMP/qa-chrome/$theme:$PATH" go test ./internal/web -run '^TestNativeConsoleBrowserQA$' -count=1 -timeout=4m -v | tee "$RUNNER_TEMP/$side-$theme.log"
                 grep -q '^--- PASS: TestNativeConsoleBrowserQA ' "$RUNNER_TEMP/$side-$theme.log"
               done
             )
