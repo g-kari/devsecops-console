@@ -162,6 +162,11 @@ func readTrendReceiptEvidence(ctx context.Context, reader trendCoverageReader, c
 	if err := rows.Err(); err != nil {
 		return trendReceiptEvidence{}, fmt.Errorf("収集記録走査失敗: %w", err)
 	}
+	evidence.classify()
+	return result, nil
+}
+
+func (evidence *TrendCoverageEvidence) classify() {
 	switch {
 	case evidence.FullReceipts == 0 && (evidence.PartialReceipts > 0 || evidence.IncompleteReceipts > 0):
 		evidence.State = TrendCoverageIncompleteOnly
@@ -169,8 +174,9 @@ func readTrendReceiptEvidence(ctx context.Context, reader trendCoverageReader, c
 		evidence.State = TrendCoverageMixed
 	case evidence.FullReceipts > 0:
 		evidence.State = TrendCoverageFullReceiptsOnly
+	default:
+		evidence.State = TrendCoverageNoEvidence
 	}
-	return result, nil
 }
 
 func (e *TrendCoverageEvidence) countReceipt(start, end time.Time, finished sql.NullString, result, coverage string) error {
@@ -193,9 +199,9 @@ func (e *TrendCoverageEvidence) countReceipt(start, end time.Time, finished sql.
 		return ErrInvalidConnectorSnapshot
 	}
 	switch {
-	case !finish.Before(end) || result != model.IngestResultSuccess:
+	case !finish.Before(end) || result == model.IngestResultFailed:
 		e.IncompleteReceipts++
-	case coverage == model.IngestCoverageFull:
+	case result == model.IngestResultSuccess && coverage == model.IngestCoverageFull:
 		e.FullReceipts++
 	case coverage == model.IngestCoveragePartial:
 		e.PartialReceipts++

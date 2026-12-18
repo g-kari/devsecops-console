@@ -1,5 +1,5 @@
 {{define "content"}}
-<header class="finding-page-heading overview-page-heading"><h1>Overview</h1><div class="page-actions"><span class="badge badge-info">Read-only</span><a class="btn btn-ghost interactive-scale" href="/findings">Findings を見る</a></div></header>
+<header class="finding-page-heading overview-page-heading"><h1>Overview</h1><div class="page-actions"><span class="badge badge-info">Read-only</span><a class="btn btn-ghost interactive-scale" href="/security/trends">日別の傾向</a><a class="btn btn-ghost interactive-scale" href="/findings">Findings を見る</a></div></header>
 <p class="finding-notice">集計範囲: すべての保存済み共通 Findings から監視対象外の Dependabot を除いて集計します。資産と取得履歴は残ります。読取時点 (UTC): {{findingTime .Overview.AsOf}}。未取得の対象を含む実環境全体の集計ではありません。</p>
 <div class="console-metrics">
  <section class="card console-metric"><h2>Active Findings</h2><strong>{{.Overview.Active}}</strong><a href="/findings?source_status=active">検出中のみ表示</a></section>
