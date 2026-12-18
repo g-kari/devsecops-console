@@ -1253,6 +1253,22 @@ async function selfTest() {
   const audit=netlogAudit(log, origins, policy.endpoints);
   assert.deepEqual(audit.violations, []);
   assert.deepEqual(audit.non_fixture_url_attempts, ['https://example.invalid/path']);
+  // Successful fixture traffic and a cancelled proxy job cannot stand in for
+  // the socket's missing TCP_CONNECT and TCP_CONNECT_ATTEMPT ends.
+  const interrupted=structuredClone(log);
+  interrupted.constants.logEventTypes.TCP_CONNECT_JOB_CONNECT=6;
+  interrupted.constants.logEventTypes.SOCKET_ALIVE=7;
+  interrupted.events.push(
+    {type:6, phase:1, source:{id:2}},
+    {type:7, phase:1, source:{id:3}, params:{source_dependency:{id:2}}},
+    {type:1, phase:1, source:{id:3}, params:{address_list:['127.0.0.1:126']}},
+    {type:2, phase:1, source:{id:3}, params:{address:'127.0.0.1:126'}},
+    {type:7, phase:2, source:{id:3}},
+    {type:6, phase:2, source:{id:2}, params:{net_error:-3}}
+  );
+  const cancelled=netlogAudit(interrupted, origins, policy.endpoints);
+  assert.equal(cancelled.tcp_diagnostics.unfinished_key_count, 2);
+  assert.deepEqual(cancelled.violations, ['unfinished TCP attempt; transport outcome unknown']);
   assert(!JSON.stringify(audit).includes('secret'));
   assert(!scrubNetworkText('failed https://example.invalid/path?key=secret#fragment').includes('secret'));
   const escaped=structuredClone(log);
