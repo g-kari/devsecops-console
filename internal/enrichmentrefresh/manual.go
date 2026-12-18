@@ -44,6 +44,7 @@ type ManualOperation struct {
 type manualRecord struct {
 	operation ManualOperation
 	err       error
+	reserved  *reservedRun
 	// Keep the original envelope even after a verified resolution. Neither
 	// repository readback arguments nor outer snapshots alias this evidence.
 	retained            *Pending
@@ -102,6 +103,10 @@ func manualCallError(err error, result Result) error {
 // different call is busy. A calling slot reports busy without another service
 // call. Every refusal happens before service/Store/clock/UUID/fetcher I/O.
 func (c *ManualController) Call(ctx context.Context, operationID string, request Request) (ManualOperation, bool, error) {
+	return c.call(ctx, operationID, request, nil)
+}
+
+func (c *ManualController) call(ctx context.Context, operationID string, request Request, reserved *reservedRun) (ManualOperation, bool, error) {
 	if c == nil || c.operations == nil || ctx == nil || !manualRequestValid(operationID, request) {
 		return ManualOperation{}, false, ErrManualInvalid
 	}
@@ -110,7 +115,8 @@ func (c *ManualController) Call(ctx context.Context, operationID string, request
 	}
 	c.mu.Lock()
 	if record, ok := c.operations[operationID]; ok {
-		if record.operation.Request != request {
+		if record.operation.Request != request || (record.reserved == nil) != (reserved == nil) ||
+			(reserved != nil && record.reserved.input != reserved.input) {
 			c.mu.Unlock()
 			return ManualOperation{}, false, ErrManualConflict
 		}
@@ -140,15 +146,20 @@ func (c *ManualController) Call(ctx context.Context, operationID string, request
 		c.mu.Unlock()
 		return ManualOperation{}, false, manualContextError(ctx)
 	}
-	record := &manualRecord{operation: ManualOperation{
+	record := &manualRecord{reserved: reserved, operation: ManualOperation{
 		OperationID: operationID, Request: request, State: "calling",
 		Result: Result{NextAfter: request.After},
 	}}
 	c.operations[operationID], c.busy = record, true
 	c.mu.Unlock()
 
+	if reserved != nil {
+		service := c.service
+		service.Store = reserved
+		return c.callPreserving(ctx, record, service, reserved)
+	}
 	if c.preservation != nil {
-		return c.callPreserving(ctx, record)
+		return c.callPreserving(ctx, record, c.service, c.preservation)
 	}
 
 	// Service owns its prepared envelope before each write. On return take an
@@ -202,7 +213,7 @@ func (c *ManualController) Reconcile(ctx context.Context, operationID string) (M
 		c.mu.Unlock()
 		return ManualOperation{}, ErrManualNotFound
 	}
-	if record.preservationUnknown {
+	if record.preservationUnknown || (record.reserved != nil && record.operation.State == "pending") {
 		snapshot := cloneManualOperation(record.operation)
 		c.mu.Unlock()
 		return snapshot, ErrPending
