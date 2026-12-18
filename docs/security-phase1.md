@@ -4,6 +4,10 @@ This is the first incremental Phase 1 change in the [architecture roadmap](https
 
 ## Offline input
 
+For **CI replay**, use the [synthetic report, sidecar and independent verification record](trivy-ci-replay.md). The two CI flags replace the local timestamp and optional run UUID below. Both modes use the same dry-run, database and replay checks.
+
+### Local report
+
 The standalone `cmd/import-trivy` command reads an explicitly selected local Trivy SchemaVersion 2 JSON report. It does not run Trivy, load application credentials/configuration, send notifications, contact a service, or start the application. It supports vulnerability results for `filesystem` and `container_image`. Container images require an immutable `sha256` or `sha512` ImageID or repository digest. A filesystem report requires both ArtifactName and a trusted explicit scope.
 
 The projected format follows [Trivy reporting](https://trivy.dev/docs/latest/configuration/reporting/#json), [v0.68.1 report.go](https://github.com/aquasecurity/trivy/blob/v0.68.1/pkg/types/report.go), and [v0.68.1 vulnerability.go](https://github.com/aquasecurity/trivy/blob/v0.68.1/pkg/types/vulnerability.go). Unsupported schema/artifact types fail closed. Input is bounded to 10 MiB, 2,048 results, 20,000 vulnerability entries, and bounded metadata fields. Raw reports, secret matches, configuration snippets, licenses, arbitrary metadata, and descriptions are not persisted. Only credential-free HTTP(S) evidence URLs without query strings or fragments are retained.

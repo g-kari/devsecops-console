@@ -247,20 +247,27 @@ func readManifest(sidecar []byte) (manifest, error) {
 	if len(sidecar) == 0 || len(sidecar) > MaxManifestBytes {
 		return m, fmt.Errorf("%w: sidecar bytes absent or too large", ErrManifest)
 	}
-	fields, ok := objectFields(sidecar)
-	if !ok || len(fields) != len(manifestFields) {
+	if !hasExactFields(sidecar, manifestFields[:]) {
 		return m, fmt.Errorf("%w: exactly the v1 fields are required", ErrManifest)
-	}
-	for _, key := range manifestFields {
-		if _, present := fields[key]; !present {
-			return m, fmt.Errorf("%w: exactly the v1 fields are required", ErrManifest)
-		}
 	}
 	if err := json.Unmarshal(sidecar, &m); err != nil || m.Version != ManifestVersion ||
 		m.Source != Source || m.ReportSchema != ReportSchemaVersion {
 		return m, fmt.Errorf("%w: unsupported source, format or report schema", ErrManifest)
 	}
 	return m, nil
+}
+
+func hasExactFields(data []byte, names []string) bool {
+	fields, ok := objectFields(data)
+	if !ok || len(fields) != len(names) {
+		return false
+	}
+	for _, key := range names {
+		if _, present := fields[key]; !present {
+			return false
+		}
+	}
+	return true
 }
 
 func checkReport(body []byte) error {
