@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -179,6 +180,9 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 		case err == nil:
 			http.Redirect(w, r, back, http.StatusSeeOther)
 			return
+		case errors.Is(err, errWebChangeAccess), errors.Is(err, errWebChangeAudit):
+			webChangeError(w, err)
+			return
 		case errors.Is(err, store.ErrInvalidFindingContext):
 			status = http.StatusBadRequest
 			message = "環境名は1〜64文字、配備版は128文字以内で入力し、公開範囲を選択してください。"
@@ -225,12 +229,18 @@ func (s *Server) submitFindingContext(r *http.Request, id string) error {
 		FindingID: id, Environment: r.PostForm.Get("environment"), Revision: revision,
 		DeployedVersion: r.PostForm.Get("version"), Exposure: r.PostForm.Get("exposure"),
 	}
-	switch r.PostForm.Get("operation") {
-	case "save":
-		return s.store.SaveFindingContext(r.Context(), c)
-	case "delete":
-		return s.store.DeleteFindingContext(r.Context(), c)
-	default:
+	operation := r.PostForm.Get("operation")
+	if operation != "save" && operation != "delete" {
 		return store.ErrInvalidFindingContext
 	}
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		return s.store.WriteAuditedFindingContext(r.Context(), c, operation == "delete", store.FindingContextAudit{
+			DecisionID: auth.decision.id, ActorDigest: auth.decision.actor,
+			Recheck: func(assetID string) (time.Time, error) { return auth.checkChange(r, "asset:"+assetID) },
+		})
+	}
+	if operation == "delete" {
+		return s.store.DeleteFindingContext(r.Context(), c)
+	}
+	return s.store.SaveFindingContext(r.Context(), c)
 }

@@ -154,6 +154,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, dat
 // Handler exposes the complete HTTP handler for integration tests and for
 // embedders that provide their own listener/middleware.
 func (s *Server) Handler() http.Handler {
+	return s.serveRoutes(s.routes())
+}
+
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	s.registerTUI(mux)
 	s.registerFindingsAPI(mux)
@@ -208,8 +212,14 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(data)
 	})
+	return mux
+}
+
+func (s *Server) serveRoutes(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slog.Debug("HTTP", "method", r.Method, "path", r.URL.Path)
+		if _, protected := r.Context().Value(webRequestKey{}).(webRequest); !protected {
+			slog.Debug("HTTP", "method", r.Method, "path", r.URL.Path)
+		}
 		if nativeConsolePath(r.URL.Path) {
 			if !s.nativeFindingsGET(w, r) {
 				return
@@ -247,6 +257,9 @@ func (s *Server) Handler() http.Handler {
 }
 
 func issueCSRF(w http.ResponseWriter, r *http.Request) string {
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		return auth.session.token()
+	}
 	if cookie, err := r.Cookie("csrf_token"); err == nil && cookie.Value != "" {
 		return cookie.Value
 	}
@@ -260,6 +273,14 @@ func issueCSRF(w http.ResponseWriter, r *http.Request) string {
 }
 
 func validCSRF(w http.ResponseWriter, r *http.Request) bool {
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		// Protected dispatch consumed this form's session token before entry.
+		if auth.submitted != "" && auth.submitted == r.PostForm.Get("csrf_token") {
+			return true
+		}
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false
+	}
 	cookie, err := r.Cookie("csrf_token")
 	if err != nil || cookie.Value == "" {
 		http.Error(w, "CSRF tokenが必要です", http.StatusForbidden)

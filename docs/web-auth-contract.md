@@ -1,11 +1,12 @@
 # Web identity and local authorization contract
 
-## First code slice, not a login feature
+## Deployment status
 
 `internal/webauth` defines a pure local role/scope policy for a future **0g0-id**
-Web session. It is not wired into `internal/web.Server`, the CLI, or configuration.
-Existing loopback defaults, routes and behavior are unchanged. This package alone
-provides no authentication or protection for existing routes. The separate
+Web session. A [synthetic HTTP integration](#synthetic-http-integration) exercises
+that policy with the existing router. The application still uses the original
+`Server.Handler` without Web authentication. Setup still selects loopback.
+An existing empty Web host still binds all interfaces. The separate
 [offline ID-token verifier](web-oidc-verifier.md) also remains unwired and returns
 identity only, never a session. Do not expose the console on a non-loopback address
 based on either code slice.
@@ -68,6 +69,84 @@ unknown subject/scope and nil/zero policies deny. Roles are looked up on every
 call in the current policy, not cached inside the session. A caller must safely
 replace its policy snapshot on local role changes and recheck at execution time.
 
+## Synthetic HTTP integration
+
+Only tests compose the private `internal/web` protected handler with an
+in-memory authority. They use `httptest`, a fixed clock and temporary data.
+No CLI, listener, callback, configuration switch or request parameter can
+activate this path. Run
+`go test ./internal/web ./internal/store -run '^(TestWebAccess|TestAuditedFindingContext)' -count=1`.
+
+1. The synthetic ingress supplies private request-context evidence bound to the
+   expected client, issuer, subject, session digest and validity interval. The
+   gate requires TLS, the configured host and exactly one opaque
+   `__Host-console-session` cookie (Secure, HttpOnly, SameSite=Strict, path
+   `/`, no Domain). A cookie alone, loopback peer, forwarded identity, access
+   header or bearer token cannot establish that evidence.
+2. The fixture resolves the digest to a current session and policy. The gate
+   checks the evidence against the snapshot and rechecks the session generation
+   and grant after body parsing and audit, before handing off to the router.
+   Removing the session simulates logout. Replacing the policy changes grants
+   for the next decision. The fixture assumes trusted inputs and proves no
+   provider freshness, login or persistent revocation guarantees.
+3. The gate checks exact registered method and pattern before any outer
+   dispatcher. HEAD follows GET. Redirect aliases, unknown paths and the
+   dashboard's catch-all children have no grant. Only the literal root gets
+   dashboard access. Query, form and header values cannot select a grant.
+
+| Scope | Capability | Permitted HTTP operations in the fixture |
+| --- | --- | --- |
+| `console` | Read | Dashboard, alerts, vulnerability report, native overview, Assets, Findings including related data, saved views, priority previews, list APIs and OpenAPI |
+| `asset:<uuid>` | Read | Individual Finding JSON for the persisted Asset |
+| `asset:<uuid>` | Investigate | GET and POST of the Finding deployment context editor, including the Asset return path |
+| `asset:<uuid>` | Triage | Test-only POST to the detached planner. No product route or write |
+| `console` | ManageConnections | Integration and coverage pages and connector status APIs |
+| `console` | ManageOperations | Appearance and revision-bound repository include/exclude forms |
+
+The synthetic `console` grant deliberately covers the entire aggregate data
+set. Never use it for a principal restricted to one Asset. Individual object
+checks resolve the Finding to its stored Asset before dispatch. There is no
+grant inheritance. All roles are denied approval, rejection, merge, TUI,
+manual refresh, external actions, credential-bearing settings, logs and SSE.
+This conservative subset leaves some UI links unavailable in the fixture.
+
+Each permitted POST requires one exact HTTPS Origin, same-origin fetch metadata
+when present, and a single session-bound token in a URL-encoded body limited to
+16 KiB. Consuming the token under a lock prevents parallel reuse. Reload the
+form for a fresh token after a submission. The original local cookie checks
+remain in effect for the ordinary handler.
+
+The mandatory audit sink receives a decision ID, time, hashed issuer/subject
+when authenticated, registered route or fixed fallback, scope, operation and
+result. A failed append prevents dispatch. A lost grant during audit records
+`access_changed` under the same ID. An `allow` entry alone proves only the
+initial decision. A redirect can also occur without a write.
+
+### Evidence for completed changes
+
+The synthetic paths recheck the current session and grants at the mutation
+boundary. The authority and audit sink must be independent of the store and
+configuration locks. They run synchronously and must never re-enter either.
+
+- The protected deployment editor resolves the Asset again inside the write
+  transaction. A save or deletion and its append-only `events` row commit
+  together. The event links the decision ID, hashed actor, Finding ID, time,
+  operation and previous/new revision. Revision zero denotes absence. No
+  environment, version, form body, token or cookie value is copied into the
+  receipt. Losing access or failing to append rolls back the data change.
+- Repository settings use a synchronous `settings_committed` record with a
+  hashed target and both revisions under the configuration lock. Only a
+  successful append permits publishing the in-memory snapshot. The synthetic
+  handler refuses file-backed changes. This provides no crash durability.
+- Appearance records `cookie_prepared` before setting the response header.
+  The server cannot attest that a browser retained the preference. The
+  detached triage planner has no commit and emits no change receipt.
+
+The fixture does not serialize provider revocation with SQLite commit.
+Production session durability, cross-system ordering, recovery from unknown
+commit outcomes, and [current-status evidence](web-current-status-design.md)
+remain open. The ordinary local handlers keep their existing behavior.
+
 ## Verification and remaining integration
 
 Synthetic tests cover the role/operation matrix, exact issuer/subject/scope,
@@ -80,9 +159,9 @@ Before enabling Web authentication, implement and verify separately:
 - Live 0g0-id protocol verification, trusted key acquisition and the independent
   current-status/session boundary, plus the server-side session store,
   login/callback/state validation, secure cookies, expiry, logout and revocation.
-- The complete route-to-capability and object-scope mapping, including legacy
-  POST, SSE, TUI controls, settings, approval and manual refresh routes. Never
-  treat a generic read grant as permission for every GET endpoint.
+- Review production scope boundaries and each route before any live wiring,
+  including legacy POST, SSE, TUI controls, settings, approval and manual refresh.
+  Never treat a generic read grant as permission for every GET endpoint.
 - CSRF and origin checks, safe errors and audit, object non-disclosure, repeated
   and interrupted login flows, and explicit request/response bounds.
 - Separate connector connection/status/disconnection UI and tests proving that
