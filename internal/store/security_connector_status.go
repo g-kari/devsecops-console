@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/awscollect"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
 
@@ -173,8 +174,10 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 }
 
 func connectorStatusWhere(query ConnectorStatusQuery, includeFeeds bool) (string, []any) {
-	var clauses []string
-	var args []any
+	// AWS has its own checkpoint view. Preserve both frozen receipt APIs
+	// and continue rejecting genuinely unrecognized connector kinds.
+	clauses := []string{"connector NOT IN (?,?,?)"}
+	args := []any{awscollect.ASFF, awscollect.OCSF, awscollect.GuardDuty}
 	if !includeFeeds {
 		// Exclude only the two origins newly recognized by v2. Do not whitelist
 		// v1 sources here: unknown retained kinds must still fail projection.
@@ -185,9 +188,6 @@ func connectorStatusWhere(query ConnectorStatusQuery, includeFeeds bool) (string
 		if field.value != "" {
 			clauses, args = append(clauses, field.column+"=?"), append(args, field.value)
 		}
-	}
-	if len(clauses) == 0 {
-		return "", args
 	}
 	return " WHERE " + strings.Join(clauses, " AND "), args
 }

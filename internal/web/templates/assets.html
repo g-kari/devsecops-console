@@ -3,7 +3,7 @@
 <p class="finding-notice">属性は保存された事実です。空欄は不明として表示し、環境や重要性を推測しません。未管理・未検査の inventory と coverage の母数は不明です。</p>
 <section class="card" aria-labelledby="asset-filters"><div class="section-heading"><h2 id="asset-filters">Assets を絞り込む</h2><a href="/assets">条件をリセット</a></div>
 <form action="/assets" method="get"><div class="finding-filter-grid">
- <div class="field finding-search-field"><label for="asset-q">資産の検索</label><input id="asset-q" type="text" name="q" value="{{.Query.Search}}" maxlength="256" placeholder="Native ID、provider、account、region、環境、重要性"><p class="field-hint">部分一致。% と _ もそのままの文字として検索します。</p></div>
+ <div class="field finding-search-field"><label for="asset-q">資産の検索</label><input id="asset-q" type="text" name="q" value="{{.Query.Search}}" maxlength="256" placeholder="Native ID、provider、account、region、環境、重要性"><p class="field-hint">部分一致。% と _ もそのままの文字として検索します。Provider が aws の場合はリージョン付きの資産 ARN でも検索できます。検索語は URL に残ります。</p></div>
  <div class="field"><label for="asset-provider">Provider (完全一致)</label><input id="asset-provider" type="text" name="provider" value="{{.Query.Provider}}" maxlength="256"></div>
  <div class="field"><label for="asset-account">Account (完全一致)</label><input id="asset-account" type="text" name="account" value="{{.Query.Account}}" maxlength="256"></div>
  <div class="field"><label for="asset-region">Region (完全一致)</label><input id="asset-region" type="text" name="region" value="{{.Query.Region}}" maxlength="256"></div>

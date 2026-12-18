@@ -7,4 +7,34 @@
 <div class="field"><label for="collection-scope">Scope (完全一致)</label><input id="collection-scope" type="text" name="scope" maxlength="256" value="{{.Query.Scope}}"></div>
 </div><div class="finding-filter-actions"><button class="btn btn-primary interactive-scale" type="submit">保存済み記録を評価</button><a href="/integrations">条件をリセット</a></div></form></section>
 <section class="card" aria-labelledby="collection-results"><h2 id="collection-results">記録された source / scope</h2>{{if .HasEvaluation}}<p class="console-result-meta">評価時点 (UTC): {{findingTime .Page.AsOf}}。一致 {{.Page.Total}} 組 / このページ {{len .Page.Items}} 組 / Offset {{.Page.Offset}}。</p>{{template "consoleCollectionRows" .Page.Items}}<nav class="pagination" aria-label="Recorded Integrations のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">最大 {{.Page.Limit}} 組ずつ表示</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav>{{else}}<div class="finding-empty"><h3>評価時点を指定してください</h3><p>初期表示では時計を自動選択しません。Overview のリンクからは、表示された読取時点を引き継げます。</p></div>{{end}}</section>
+{{if and .HasEvaluation (not .Query.Source) (not .Query.Scope)}}
+<section class="card" aria-labelledby="aws-collection">
+  <h2 id="aws-collection">AWS の収集状況</h2>
+  {{if .AWS.Items}}
+  <p class="finding-section-note">合成データの照合記録（UTC）。15分ごとに対象別の API 取得結果を確認します。イベントの受信だけでは完全取得を判定しません。未着や正常な0件で既存の検出を閉じることはありません。</p>
+  {{if .AWS.Truncated}}<p class="msg msg-error">先頭100件のみ表示しています。</p>{{end}}
+  {{range .AWS.Items}}
+  <h3><a href="/assets?provider=aws&amp;account={{.Account}}&amp;region={{.Region}}&amp;source={{.Source}}">{{.Account}} ／ {{.Region}}</a> · {{.Source}}{{if .DetectorKey}} · 検出器 {{printf "%.12s" .DetectorKey}}{{end}}</h3>
+  <dl class="finding-facts">
+    <div><dt>API 照合</dt><dd>
+      {{if eq .State "success"}}<span class="badge badge-approved">完全取得</span> 検出 {{.Count}} 件
+      {{else if eq .State "waiting"}}未取得
+      {{else if eq .State "running"}}未完了（中断の可能性あり）
+      {{else if eq .State "partial"}}部分取得
+      {{else if eq .State "rate_limited"}}取得制限・再試行待ち
+      {{else if eq .State "quarantined"}}入力不一致・要確認
+      {{else if eq .State "failed"}}取得失敗
+      {{else if eq .State "overdue"}}確認期限超過
+      {{else}}評価時点では不明{{end}}
+      <span class="finding-caption">確認済み {{.Pages}} ページ</span>
+    </dd></div>
+    <div><dt>最終照合</dt><dd>{{findingTime .LastSuccess}}<span class="finding-caption">取得範囲の末尾 {{findingTime .Through}}</span></dd></div>
+    <div><dt>未着の区間</dt><dd>{{if not .GapFrom.IsZero}}{{findingTime .GapFrom}} 〜 {{findingTime $.Query.AsOf}}{{else if eq .State "success"}}照合済みの範囲に欠落なし{{else}}不明{{end}}</dd></div>
+    <div><dt>最終イベント受信</dt><dd>{{if eq .Source "aws_securityhub_ocsf"}}API のみ{{else}}{{findingTime .LastEvent}}{{end}}</dd></div>
+    <div><dt>次の確認予定</dt><dd>{{findingTime .NextCheck}}</dd></div>
+  </dl>
+  {{end}}
+  {{else}}<p class="finding-section-note">AWS 収集は既定で無効です。照合対象の記録がありません。</p>{{end}}
+</section>
+{{end}}
 {{end}}
