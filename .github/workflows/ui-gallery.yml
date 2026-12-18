@@ -79,6 +79,7 @@ jobs:
               export DEVSECOPS_BROWSER_QA_HEAD_SHA
               echo "$side: $DEVSECOPS_BROWSER_QA_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
               for theme in light dark; do
+                echo "Browser QA $side/$theme"
                 export DEVSECOPS_BROWSER_QA_DIR="$RUNNER_TEMP/screens/$side/$theme"
                 PATH="$RUNNER_TEMP/qa-chrome/$theme:$PATH" go test ./internal/web -run '^TestNativeConsoleBrowserQA$' -count=1 -timeout=4m -v | tee "$RUNNER_TEMP/$side-$theme.log"
                 grep -q '^--- PASS: TestNativeConsoleBrowserQA ' "$RUNNER_TEMP/$side-$theme.log"
