@@ -1,0 +1,81 @@
+{{define "content"}}
+<header class="finding-page-heading overview-page-heading">
+  <h1>設定対象台帳</h1>
+  <div class="page-actions">
+    <a class="btn btn-ghost interactive-scale" href="/integrations?as_of={{findingTime .Page.AsOf}}">収集記録</a>
+    <a class="btn btn-ghost interactive-scale" href="{{.APIURL}}">JSON</a>
+  </div>
+</header>
+<form method="get" action="/integrations/inventory" class="card">
+  <div class="finding-filter-grid">
+    <div class="field">
+      <label for="inventory-source">収集元</label>
+      <select id="inventory-source" name="source">
+        {{range .Sources}}<option value="{{.}}" {{if eq $.Page.Source .}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field finding-search-field">
+      <label for="inventory-clock">評価時点（RFC3339）</label>
+      <input type="text" id="inventory-clock" name="as_of" maxlength="35" required value="{{findingTime .Page.AsOf}}">
+    </div>
+    <div class="finding-filter-actions"><button class="btn btn-primary interactive-scale" type="submit">台帳を表示</button></div>
+  </div>
+</form>
+{{with .Page}}
+<section aria-labelledby="inventory-heading">
+  <div class="section-heading finding-list-header">
+    <h2 id="inventory-heading">{{.Source}}</h2>
+    {{if eq .Source "dependabot"}}<a href="/integrations/coverage?as_of={{findingTime .AsOf}}">リポジトリ名で記録を照合</a>{{end}}
+  </div>
+  {{if eq .InventoryState "unknown"}}
+  <p class="finding-notice">設定不明です。この時点で有効な台帳を確認できません。収集率は不明です。</p>
+  {{else}}
+  <p class="console-result-meta">{{inventoryLabel .InventoryState}} ／ 設定の版 {{.Revision}}{{if .ValidFrom}} ／ 有効期間（UTC）{{findingTime .ValidFrom}} 以上 {{findingTime .ValidUntil}} 未満{{end}}</p>
+  {{if eq .Basis "current_settings"}}
+  <p class="finding-notice">現在の監視設定を表示しています。設定の有効期間と収集主体を確認できないため、過去の取得記録は割り当てていません。</p>
+  {{end}}
+  {{if .Groups}}
+  <ul class="console-record-list">
+    {{range .Groups}}
+    <li>
+      <h3>{{inventoryLabel .Kind}} ／ 収集率 {{if .CoverageRate}}{{inventoryRate .CoverageRate}}（{{.VerifiedTargets}} / {{.TargetDenominator}}）{{else}}不明{{end}}</h3>
+      {{if eq .Kind "cve_selection"}}<p>選択した CVE の集合を単位とします。資産の集計には含めません。</p>{{end}}
+      <span class="finding-caption">収集主体 {{if eq .Subject "unknown"}}不明{{else}}{{.Subject}}{{end}}</span>
+    </li>
+    {{end}}
+  </ul>
+  <p class="console-result-meta">総数が確定した対象のうち、最新の取得で全範囲と結果件数を確認できた割合です。対象の絞り込みやページ移動で母数は変わりません。</p>
+  {{end}}
+  {{end}}
+</section>
+{{if .Groups}}
+<section aria-labelledby="inventory-targets">
+  <div class="section-heading finding-list-header">
+    <h2 id="inventory-targets">設定対象 {{.Total}} 件</h2>
+    {{if $.Scope}}<a href="/integrations/inventory?source={{.Source}}&amp;as_of={{findingTime .AsOf}}">範囲の絞り込みを解除</a>{{end}}
+  </div>
+  <ul class="console-record-list">
+    {{range .Items}}
+    <li>
+      <h3>{{.Scope}}</h3>
+      <p class="finding-applied">
+        <span class="badge {{if or (eq .Status "failed") (eq .Status "permission_denied")}}badge-error{{else if or (eq .Status "success_zero") (eq .Status "success")}}badge-info{{else}}badge-warn{{end}}">{{if and (eq .Kind "cve_selection") (eq .Status "success_zero")}}正常・結果ゼロ{{else}}{{inventoryLabel .Status}}{{end}}</span>
+        {{if eq .Status "success"}}<span>結果 {{.ResultCount}} 件</span>{{end}}
+        {{if eq .Status "not_collected"}}<span>この版と主体に対応する完了記録がありません。</span>{{end}}
+        {{if .LatestAttempt}}<span>最新の完了 {{findingTime .LatestAttempt.FinishedAt}}{{if .LatestAttempt.Future}}（評価時点より後）{{end}}</span>{{end}}
+        {{if .LastSuccess}}<span>最後の成功 {{findingTime .LastSuccess.FinishedAt}}{{if .LastSuccess.Future}}（評価時点より後）{{else if eq .LastSuccess.Coverage "partial"}}（一部取得）{{end}}</span>{{end}}
+      </p>
+      {{if gt (len $.Page.Groups) 1}}<span class="finding-caption">{{inventoryLabel .Kind}}{{if ne .Subject "unknown"}} ／ 収集主体 {{.Subject}}{{end}}</span>{{end}}
+    </li>
+    {{else}}<li>このページには対象がありません。</li>{{end}}
+  </ul>
+  {{if or $.PreviousURL $.NextURL}}
+  <nav class="pagination" aria-label="設定対象台帳のページ">
+    {{if $.PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{$.PreviousURL}}">前へ</a>{{end}}
+    {{if $.NextURL}}<a class="btn btn-ghost" rel="next" href="{{$.NextURL}}">次へ</a>{{end}}
+  </nav>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

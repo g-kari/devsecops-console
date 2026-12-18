@@ -3,10 +3,11 @@
   <h1>設定対象と収集記録</h1>
   <div class="page-actions">
     <a class="btn btn-ghost interactive-scale" href="/integrations">収集記録へ戻る</a>
+    <a class="btn btn-ghost interactive-scale" href="/integrations/inventory?source=dependabot&amp;as_of={{findingTime .AsOf}}">設定対象台帳</a>
     <a class="btn btn-ghost interactive-scale" href="/settings/repositories">監視設定</a>
   </div>
 </header>
-<p class="finding-notice">Dependabot の監視設定と、リポジトリ名が完全に一致する最新の保存記録を照合します。外部への接続や収集は行いません。</p>
+<p class="finding-notice">Dependabot でリポジトリ名が一致する最新の保存記録です。設定の版や収集主体が異なる記録を含む場合があります。版と主体を照合した結果は「設定対象台帳」で確認できます。</p>
 {{if .Notice}}<p class="msg msg-error" role="status">{{.Notice}}</p>{{end}}
 {{if .OwnerWide}}<p class="finding-notice">オーナー単位の設定があります。配下の全リポジトリ数は不明です。個別に指定された対象だけを表示します。</p>{{end}}
 <section aria-labelledby="configured-heading">

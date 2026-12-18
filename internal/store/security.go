@@ -43,6 +43,9 @@ var sourceTrendLookupSchema string
 //go:embed migrations/009_linear_links.sql
 var linearLinksSchema string
 
+//go:embed migrations/013_connector_inventory.sql
+var connectorInventorySchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -143,6 +146,9 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, dependabotAttemptScopeSchema); err != nil {
 		return fmt.Errorf("dependabot収集範囲 migration: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, connectorInventorySchema); err != nil {
+		return fmt.Errorf("migrate connector inventory: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)

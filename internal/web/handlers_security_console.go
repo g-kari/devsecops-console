@@ -93,6 +93,7 @@ func (s *Server) registerSecurityConsole(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/{id}", s.handleNativeAsset)
 	mux.HandleFunc("GET /integrations", s.handleNativeIntegrations)
 	mux.HandleFunc("GET /integrations/coverage", s.handleConfiguredCoverage)
+	mux.HandleFunc("GET "+connectorInventoryPath, s.handleConnectorInventory)
 	for _, path := range []string{"/security/", "/assets/", "/integrations/"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			if s.nativeFindingsGET(w, r) {
@@ -357,6 +358,11 @@ func consoleTemplateFuncs(page string) template.FuncMap {
 		funcs[key] = value
 	}
 	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations", "configured_coverage.html": "/integrations", "saved_findings.html": "/findings", "finding_actions.html": "/findings", "finding_context.html": "/findings", "finding_preview.html": "/findings", "ai_settings.html": "/settings"}[page]
+	if page == "connector_inventory.html" {
+		current = "/integrations"
+		funcs["inventoryRate"] = inventoryRate
+		funcs["inventoryLabel"] = inventoryLabel
+	}
 	funcs["consoleNavCurrent"] = func(path string) bool { return path == current }
 	funcs["consoleAssetURL"] = func(id string, query store.ConsoleAssetQuery) string {
 		return consoleAssetDetailURL(id, consoleAssetValues(query), query.Source)

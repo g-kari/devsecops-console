@@ -1,5 +1,7 @@
 # Phase 1: recorded connector status and coverage read API
 
+For configured targets, see the separate [inventory and coverage contract](configured-coverage.md) at `/api/v2/connectors/coverage`. The v1 and v2 status endpoints below continue to group retained receipts only.
+
 This independent backend slice extends the [common read API](security-phase1.md) and the [Phase 0 ingest ledger](security-phase0.md). It does not complete Phase 1, add live collectors, or change the native Findings UI, GitHub authentication, scanner execution, deployment or production data.
 
 ## Request and access boundary
