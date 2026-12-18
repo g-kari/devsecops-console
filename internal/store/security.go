@@ -46,6 +46,9 @@ var linearLinksSchema string
 //go:embed migrations/013_connector_inventory.sql
 var connectorInventorySchema string
 
+//go:embed migrations/014_sbom.sql
+var sbomSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -149,6 +152,9 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, connectorInventorySchema); err != nil {
 		return fmt.Errorf("migrate connector inventory: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, sbomSchema); err != nil {
+		return fmt.Errorf("migrate SBOM history: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)
@@ -350,6 +356,32 @@ type storedSourceTransition struct {
 	IngestRunID          string             `json:"ingest_run_id"`
 }
 
+func projectSecurityAsset(ctx context.Context, tx *sql.Tx, a model.Asset) error {
+	var priorAssetBody string
+	assetErr := tx.QueryRowContext(ctx, `SELECT body_json FROM assets WHERE id=?`, a.ID).Scan(&priorAssetBody)
+	if assetErr != nil && assetErr != sql.ErrNoRows {
+		return fmt.Errorf("既存Asset確認失敗: %w", assetErr)
+	}
+	if assetErr == nil {
+		var prior model.Asset
+		if err := json.Unmarshal([]byte(priorAssetBody), &prior); err != nil {
+			return fmt.Errorf("既存Asset解析失敗: %w", err)
+		}
+		if prior.Type != a.Type || prior.Provider != a.Provider || prior.Account != a.Account || prior.Region != a.Region || prior.NativeID != a.NativeID {
+			return fmt.Errorf("asset identity conflict")
+		}
+	}
+
+	assetJSON, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("asset変換失敗: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO assets(id,type,provider,account,region,native_id,environment,criticality,body_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, a.ID, a.Type, a.Provider, a.Account, a.Region, a.NativeID, a.Environment, a.Criticality, string(assetJSON)); err != nil {
+		return fmt.Errorf("asset保存失敗: %w", err)
+	}
+	return nil
+}
+
 func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.SecurityFinding) error {
 	var previous model.Finding
 	var previousBody, previousFingerprint string
@@ -368,30 +400,10 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 		value.Finding.TriageStatus = previous.TriageStatus
 	}
 	changed := existingErr == sql.ErrNoRows || previousFingerprint != value.Observation.Fingerprint || previous.SourceStatus != value.Finding.SourceStatus
-	var priorAssetBody string
-	assetErr := tx.QueryRowContext(ctx, `SELECT body_json FROM assets WHERE id=?`, value.Asset.ID).Scan(&priorAssetBody)
-	if assetErr != nil && assetErr != sql.ErrNoRows {
-		return fmt.Errorf("既存Asset確認失敗: %w", assetErr)
+	if err := projectSecurityAsset(ctx, tx, value.Asset); err != nil {
+		return err
 	}
-	if assetErr == nil {
-		var prior model.Asset
-		if err := json.Unmarshal([]byte(priorAssetBody), &prior); err != nil {
-			return fmt.Errorf("既存Asset解析失敗: %w", err)
-		}
-		if prior.Type != value.Asset.Type || prior.Provider != value.Asset.Provider || prior.Account != value.Asset.Account || prior.Region != value.Asset.Region || prior.NativeID != value.Asset.NativeID {
-			return fmt.Errorf("asset identity conflict")
-		}
-	}
-
 	stale := existingErr == nil && value.Observation.ObservedAt.Before(previous.LastSeen)
-	assetJSON, err := json.Marshal(value.Asset)
-	if err != nil {
-		return fmt.Errorf("asset変換失敗: %w", err)
-	}
-	a := value.Asset
-	if _, err := tx.ExecContext(ctx, `INSERT INTO assets(id,type,provider,account,region,native_id,environment,criticality,body_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, a.ID, a.Type, a.Provider, a.Account, a.Region, a.NativeID, a.Environment, a.Criticality, string(assetJSON)); err != nil {
-		return fmt.Errorf("asset保存失敗: %w", err)
-	}
 	if !stale {
 		findingJSON, err := json.Marshal(value.Finding)
 		if err != nil {
