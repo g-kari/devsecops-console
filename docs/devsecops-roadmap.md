@@ -306,6 +306,8 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 
 ### 7.5 配布物と CycloneDX JSON の照合
 
+[オフラインの照合手順](cyclonedx-sbom.md) では、合成の CycloneDX JSON 1.6 と手動で渡す脆弱性情報を配布単位ごとに照合し、原観測と更新履歴を確認できる。実データの継続収集と配備確認は別工程とする。
+
 初版は配布ごとの CycloneDX JSON を受け取り、資産名・ビルド番号・配布物の識別子がすべて一致した場合に採用する。旧版の構成表を現行版の判断に流用しない。対応する仕様の版、照合元、更新周期、誤検出の扱いを記録する。SPDX や外部サービスへの接続は別工程とする。
 
 - SBOM は対象 artifact digest/release/commit と結び、component の purl/CPE/name/version、document identity、生成元と時刻を保持する。component 一致を都合よく補完しない。
