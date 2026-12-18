@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../internal/web/static/saved_findings.js', import.meta.url), 'utf8');
 
-test('named temporary searches support independent overwrite, recall, deletion and navigation reset', async () => {
+function syntheticPage() {
   const controls = new Map();
   const defaults = { view: 'list', limit: '50' };
   const field = name => {
@@ -14,18 +14,28 @@ test('named temporary searches support independent overwrite, recall, deletion a
       focus() {}, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
       replaceChildren(...items) { this.items = items; this.child = items[0]; },
-      reset() { for (const [key, control] of controls) control.value = defaults[key] ?? ''; },
+      reset() {
+        for (const [key, control] of controls) {
+          if (!['catalog', 'title', 'picker'].includes(key)) control.value = defaults[key] ?? '';
+        }
+      },
     });
     return controls.get(name);
   };
   const page = field('window');
-  const requests = [];
   const document = { createElement: () => ({}), getElementById: id => field(id.slice(6)) };
   class DOMParser {
     parseFromString(id) {
       return { getElementById: () => ({ id, querySelectorAll: () => [] }) };
     }
   }
+  const start = fetch => runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
+  return { field, page, start };
+}
+
+test('named temporary searches support independent overwrite, recall, deletion and navigation reset', async () => {
+  const { field, page, start } = syntheticPage();
+  const requests = [];
   function fetch(url, options) {
     assert.equal(url, '/findings/saved/results');
     assert.equal(options.cache, 'no-store');
@@ -39,7 +49,7 @@ test('named temporary searches support independent overwrite, recall, deletion a
     requests[index].resolve({ ok: status === 200, status, text: async () => index });
     await new Promise(resolve => setImmediate(resolve));
   }
-  runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
+  start(fetch);
   const picker = field('picker');
   const select = value => {
     assert.equal(picker.items.some(option => option.value === value), true);
@@ -113,4 +123,149 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('recall').disabled, true);
   assert.equal(field('name').value, '');
   assert.equal(field('q').value, '');
+});
+
+test('private history reloads the current owner and revision without serializing names or filters', async () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const history = [null];
+  let position = 0;
+  const runs = [];
+  const writes = [];
+  let token = 0;
+  let records = [{ id: 'a', name: '初動確認', revision: 1, version: 'v1', conditions: 'severity=high&limit=1' },
+    { id: 'b', name: '担当確認', revision: 2, version: 'v1', conditions: 'assignment=assigned&limit=50' }];
+  let denied = false;
+  let conflict = false;
+  let delay;
+  async function fetch(url, options) {
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.mode, 'same-origin');
+    assert.ok(!url.includes('?') && !url.includes('#'));
+    if (url === '/findings/saved/private') {
+      if (denied) return { ok: false, status: 403 };
+      return { ok: true, json: async () => ({ items: structuredClone(records), csrf_token: String(++token) }) };
+    }
+    if (url === '/settings/finding-searches') {
+      assert.equal(options.method, 'POST');
+      const command = Object.fromEntries(options.body);
+      assert.equal(command.csrf_token, String(token));
+      writes.push(command);
+      if (conflict) return { ok: false, status: 409 };
+      if (command.action === 'delete') {
+        records = records.filter(item => item.id !== command.id);
+        return { ok: true, json: async () => ({ id: command.id, revision: 0 }) };
+      }
+      const entry = { id: command.id || 'c', revision: Number(command.revision) + 1,
+        name: command.name, version: command.version, conditions: command.conditions };
+      records = [...records.filter(item => item.id !== entry.id), entry];
+      return { ok: true, json: async () => entry };
+    }
+    assert.equal(url, '/findings/saved/private/results');
+    const values = Object.fromEntries(new URLSearchParams(options.headers['X-Finding-Search']));
+    assert.deepEqual(Object.keys(values).sort(), ['id', 'offset', 'revision']);
+    runs.push(values);
+    if (delay) return delay.promise;
+    if (denied) return { ok: false, status: 403 };
+    return { ok: true, status: 200, text: async () => values.id + ':' + values.offset };
+  }
+  function openPage() {
+    const { field, page, start } = syntheticPage();
+    page.history = {
+      get state() { return history[position]; },
+      pushState(state, ...args) {
+        assert.deepEqual(args, ['']);
+        history.splice(++position, history.length, structuredClone(state));
+      },
+      replaceState(state) { history[position] = state; },
+    };
+    field('private').dataset = { version: 'v1' };
+    start(fetch);
+    page.pageshow();
+    return { field, page };
+  }
+  let { field, page } = openPage();
+  await flush();
+  function run(id) {
+    field('catalog').value = id;
+    field('catalog').change();
+    field('open').click();
+  }
+  function go(delta) {
+    position += delta;
+    page.popstate({ state: history[position] });
+    return flush();
+  }
+  run('a');
+  await flush();
+  field('output').click({ target: { closest: () => ({ dataset: { offset: '1' } }) } });
+  await flush();
+  run('b');
+  await flush();
+  assert.deepEqual(history, [null, { search: 'a', offset: 0 }, { search: 'a', offset: 1 }, { search: 'b', offset: 0 }]);
+  records[0].conditions = 'severity=low&limit=1';
+  records[0].revision++;
+  await go(-1);
+  assert.equal(field('severity').value, 'low');
+  assert.deepEqual(runs.at(-1), { id: 'a', revision: '2', offset: '1' });
+  assert.equal(field('output').child.id, 'a:1');
+  await go(1);
+  assert.equal(field('assignment').value, 'assigned');
+  assert.equal(field('severity').value, '');
+  assert.equal(history.length, 4);
+  page.pagehide();
+  assert.equal(field('output').child, undefined);
+  assert.equal(field('catalog').items.length, 0);
+  ({ field, page } = openPage());
+  await flush();
+  assert.equal(field('output').child.id, 'b:0');
+  assert.equal(history.length, 4);
+  field('reset').click();
+  field('title').value = '調査中';
+  field('name').value = 'local-only';
+  field('priority').value = 'today';
+  field('q').value = 'raw';
+  field('write').click();
+  assert.equal(writes.length, 0);
+  field('q').value = '';
+  field('write').click();
+  await flush();
+  assert.equal(writes[0].version, 'v1');
+  assert.equal(writes[0].action, 'create');
+  assert.ok(!JSON.stringify(writes).includes('local-only'));
+  assert.equal(field('output').child.id, 'c:0');
+  field('priority').value = 'planned';
+  field('write').click();
+  await flush();
+  assert.equal(writes[1].revision, '1');
+  assert.equal(writes[1].action, 'update');
+  assert.equal(field('priority').value, 'planned');
+  conflict = true;
+  field('write').click();
+  await flush();
+  assert.match(field('access').textContent, /最新の一覧/);
+  assert.equal(field('output').child, undefined);
+  conflict = false;
+  run('c');
+  await flush();
+  field('delete').click();
+  await flush();
+  assert.equal(writes.at(-1).action, 'delete');
+  assert.equal(page.history.state, null);
+  const count = runs.length;
+  await go(-1);
+  assert.equal(runs.length, count);
+  assert.equal(field('output').child, undefined);
+  assert.match(field('message').textContent, /利用できません/);
+  // A late result must not restore the previous user's content on navigation.
+  delay = Promise.withResolvers();
+  run('b');
+  denied = true;
+  await go(-1);
+  delay.resolve({ ok: true, status: 200, text: async () => 'old-owner' });
+  await flush();
+  assert.equal(field('catalog').items.length, 0);
+  assert.equal(field('output').child, undefined);
+  assert.equal(field('assignment').value, '');
+  assert.equal(field('write').disabled, true);
 });

@@ -97,6 +97,7 @@ activate this path. Run
 | Scope | Capability | Permitted HTTP operations in the fixture |
 | --- | --- | --- |
 | `console` | Read | Dashboard, alerts, vulnerability report, native overview, Assets, Findings including related data, saved views, priority previews, list APIs and OpenAPI |
+| `console` | Investigate | Create, replace and delete the caller's own [private searches](saved-findings.md) only when a temporary catalog is supplied to the fixture |
 | `asset:<uuid>` | Read | Individual Finding JSON for the persisted Asset |
 | `asset:<uuid>` | Investigate | GET and POST of the Finding deployment context editor, including the Asset return path |
 | `asset:<uuid>` | Triage | Private GET of decision history and POST of a local decision in the synthetic router only |
@@ -128,6 +129,13 @@ The synthetic paths recheck the current session and grants at the mutation
 boundary. The authority and audit sink must be independent of the store and
 configuration locks. They run synchronously and must never re-enter either.
 
+- The optional in-memory search catalog binds the verified issuer, client
+  and subject to a single owner. Each conditional mutation and its decision
+  receipt commit together. An absent, foreign or stale mutation target
+  returns the same conflict. Neither names nor conditions enter the receipt.
+  Catalog reads and reruns require current console Read, including a final
+  session and grant recheck. No catalog or write route exists on the local
+  handler.
 - The protected deployment editor resolves the Asset again inside the write
   transaction. A save or deletion and its append-only `events` row commit
   together. The event links the decision ID, hashed actor, Finding ID, time,

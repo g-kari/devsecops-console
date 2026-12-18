@@ -11,6 +11,7 @@ import (
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/webauth"
 )
 
 const savedSearchHeader = "X-Finding-Search"
@@ -60,16 +61,20 @@ func (s *Server) handleSavedFindings(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
+	var names []string
+	if _, ok := privateAccess(r, webauth.Read); ok {
+		names = privateSearchNames
+	}
 	s.renderNativeFindings(w, r, http.StatusOK, "saved_findings.html", struct {
-		Title string
-		Tasks []string
-	}{"保存検索", savedTasks()})
+		Title        string
+		Tasks        []string
+		PrivateNames []string
+	}{"保存検索", savedTasks(), names})
 }
 
 type savedSearch struct {
 	findingListState
-	task        string
-	environment string
+	filters store.SavedFilters
 }
 
 // Only accept search terms, not copied URLs, structured payloads or credentials.
@@ -80,12 +85,25 @@ func parseSavedSearch(r *http.Request) (savedSearch, error) {
 	if r.URL.RawQuery != "" || len(headers) != 1 || headers[0] == "" {
 		return savedSearch{}, errors.New("invalid search request")
 	}
-	values, err := parseFindingsAPIValues(headers[0], "q", "task", "environment", "view", "severity", "source", "source_status", "asset_id", "cve", "limit", "offset")
+	_, private := privateAccess(r, webauth.Read)
+	return parseSavedFilters(headers[0], private)
+}
+
+func parseSavedFilters(raw string, private bool) (savedSearch, error) {
+	allowed := []string{"q", "task", "environment", "view", "severity", "source", "source_status", "asset_id", "cve", "limit", "offset"}
+	if private {
+		allowed = append(allowed, "priority", "assignment")
+	}
+	values, err := parseFindingsAPIValues(raw, allowed...)
 	if err != nil {
 		return savedSearch{}, err
 	}
-	task, environment := values.Get("task"), values.Get("environment")
-	if (task != "" && !slices.Contains(savedTasks(), task)) || !validFindingsAPIText(environment, 256) {
+	task := values.Get("task")
+	filters := store.SavedFilters{
+		Task:        store.SavedTask(slices.Index(savedTasks(), task) + 1),
+		Environment: values.Get("environment"), Priority: values.Get("priority"), Assignment: values.Get("assignment"),
+	}
+	if (task != "" && filters.Task == store.AllTasks) || !filters.Valid() {
 		return savedSearch{}, errors.New("invalid search refinement")
 	}
 	for _, name := range []string{"q", "environment", "source", "asset_id"} {
@@ -95,11 +113,13 @@ func parseSavedSearch(r *http.Request) (savedSearch, error) {
 	}
 	values.Del("task")
 	values.Del("environment")
+	values.Del("priority")
+	values.Del("assignment")
 	state, err := parseFindingList(values.Encode())
 	if err != nil {
 		return savedSearch{}, err
 	}
-	return savedSearch{findingListState: state, task: task, environment: environment}, nil
+	return savedSearch{findingListState: state, filters: filters}, nil
 }
 
 func (s *Server) handleSavedResults(w http.ResponseWriter, r *http.Request) {
@@ -108,13 +128,21 @@ func (s *Server) handleSavedResults(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	task := store.SavedTask(slices.Index(savedTasks(), search.task) + 1)
+	s.renderSavedResults(w, r, search)
+}
+
+func (s *Server) renderSavedResults(w http.ResponseWriter, r *http.Request, search savedSearch) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
+	at := s.consoleTime()
+	auth, protected := r.Context().Value(webRequestKey{}).(webRequest)
+	if protected {
+		at = auth.at.UTC()
+	}
 	if search.View == "focus" {
 		search.Limit = 1
 	}
-	page, err := s.store.QuerySavedFindings(ctx, search.FindingQuery, search.environment, task)
+	page, err := s.store.QuerySavedFindingsAt(ctx, search.FindingQuery, search.filters, at)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "saved_search", err)
 		return
@@ -128,15 +156,23 @@ func (s *Server) handleSavedResults(w http.ResponseWriter, r *http.Request) {
 	if len(page.Items) > 0 {
 		data.First, data.Last = page.Offset+1, page.Offset+len(page.Items)
 	}
+	if protected {
+		if _, err := auth.checkChange(r, "console"); err != nil {
+			webChangeError(w, err)
+			return
+		}
+	}
 	w.Header().Set("Vary", savedSearchHeader)
 	s.renderNativeFindings(w, r, http.StatusOK, "saved_results.html", struct {
 		nativeFindingsPage
 		Checked  string
+		Filters  store.SavedFilters
 		Previous int
 		Next     int
 	}{
 		nativeFindingsPage: data,
-		Checked:            time.Now().UTC().Format(time.RFC3339),
+		Checked:            at.Format(time.RFC3339Nano),
+		Filters:            search.filters,
 		Previous:           max(0, page.Offset-page.Limit),
 		Next:               page.Offset + page.Limit,
 	})
