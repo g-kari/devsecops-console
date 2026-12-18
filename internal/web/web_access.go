@@ -191,6 +191,10 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 	}
 	_, pattern := mux.Handler(r)
 	switch pattern {
+	case "GET " + findingCasesPath:
+		return pattern, webauth.Read
+	case "POST " + findingCasesPath, "GET " + findingCasePath, "POST " + findingCasePath:
+		return pattern, webauth.Investigate
 	case "GET /":
 		if r.URL.Path == "/" {
 			return pattern, webauth.Read
@@ -222,7 +226,7 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 func (s *Server) webScope(r *http.Request, route string, op webauth.Operation) string {
 	var prefix string
 	switch {
-	case route == "GET /api/v1/findings/{id}" || op == webauth.Triage:
+	case route == "GET /api/v1/findings/{id}" || op == webauth.Triage || isInvestigationRoute(route):
 		prefix = "/api/v1/findings/"
 	case op == webauth.Investigate:
 		prefix = "/settings/finding-context/"
@@ -275,6 +279,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 	mux.HandleFunc("GET /api/v1/findings/{id}/triage", s.handleTriageHistory)
 	mux.HandleFunc("POST /api/v1/findings/{id}/triage", s.handleTriageChange)
 	next := s.serveRoutes(mux)
+	s.registerInvestigationAccess(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if g.now == nil || g.audit == nil {
@@ -283,6 +288,9 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 		}
 		route, op := webRoute(mux, r)
 		event := webDecision{id: webDigest(rand.Text()), at: g.now(), route: route, operation: op}
+		if isInvestigationRoute(route) {
+			event.target = webDigest(r.URL.Path)
+		}
 		record := func(result string, status int) bool {
 			event.result = result
 			if err := g.audit(event); err != nil {
