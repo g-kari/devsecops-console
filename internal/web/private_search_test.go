@@ -68,6 +68,73 @@ func privateRun(t *testing.T, h http.Handler, f *accessFixture, item store.Priva
 	return serveAccess(t, h, req, want).Body.String()
 }
 
+func TestPrivateSearchContextIsSessionBoundAndIndependentOfCSRF(t *testing.T) {
+	s, _ := newFindingsAPITestServer(t)
+	db := searchDB(t)
+	f, h := privateFixture(t, s, db, "first")
+	const header = "X-Finding-Context"
+	read := func(h http.Handler, f *accessFixture) (string, string) {
+		t.Helper()
+		w := serveAccess(t, h, f.request("GET", privateList, nil), 200)
+		var body struct {
+			Token string `json:"csrf_token"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		tag := w.Header().Get(header)
+		if len(tag) != 64 || tag == body.Token || tag == webDigest(f.cookie.Value) ||
+			tag == webDigest(f.proof.issuer+"\x00"+f.proof.subject) || strings.Contains(w.Body.String(), tag) {
+			t.Fatal("missing or identifying search context")
+		}
+		return tag, body.Token
+	}
+	first, token := read(h, f)
+	if tag, otherToken := read(h, f); first != tag || token == "" || token != otherToken {
+		t.Fatal("two tabs did not share the initial session and token")
+	}
+	form := privateForm("初動確認", "severity=low")
+	form.Set("csrf_token", token)
+	serveAccess(t, h, f.request("POST", privateWrite, form), 200)
+	replay := f.request("POST", privateWrite, form)
+	replay.Header.Set(header, first)
+	if w := serveAccess(t, h, replay, 403); w.Header().Get(header) != "" {
+		t.Fatal("denied POST asserted continuity")
+	}
+	if tag, fresh := read(h, f); tag != first || fresh == token || fresh == "" {
+		t.Fatal("a consumed CSRF changed the session context or remained usable")
+	}
+	req := f.request("GET", "/findings/saved/results", nil)
+	req.Header.Set(savedSearchHeader, "severity=low")
+	if w := serveAccess(t, h, req, 200); w.Header().Get(header) != first {
+		t.Fatal("temporary result not bound to catalog session")
+	}
+	for _, subject := range []string{"first", "second"} {
+		other, handler := privateFixture(t, s, db, subject)
+		if tag, _ := read(handler, other); tag == first {
+			t.Fatal("another session inherited a temporary search context")
+		}
+	}
+	otherGate := f.gate
+	otherGate.client = "new-client"
+	f.proof.client = otherGate.client
+	if tag, _ := read(s.protectedHandler(s.routes(), otherGate), f); tag == first {
+		t.Fatal("foreign client inherited context")
+	}
+	f.proof.client = f.gate.client
+	f.session = &webSession{principal: f.session.principal}
+	if tag, _ := read(h, f); tag == first {
+		t.Fatal("replacement session inherited context")
+	}
+	f.session.principal.Revoked = true
+	if w := serveAccess(t, h, f.request("GET", privateList, nil), 401); w.Header().Get(header) != "" {
+		t.Fatal("expired session returned context")
+	}
+	if w := findingsAPIRequest(t, s, "GET", "/findings/saved", 200); w.Header().Get(header) != "" {
+		t.Fatal("local handler returned context")
+	}
+}
+
 func TestPrivateSearchOwnerScopeAndRevisions(t *testing.T) {
 	s, db := newFindingsAPITestServer(t)
 	catalog := searchDB(t)

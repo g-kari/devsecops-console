@@ -136,6 +136,12 @@ configuration locks. They run synchronously and must never re-enter either.
   Catalog reads and reruns require current console Read, including a final
   session and grant recheck. No catalog or write route exists on the local
   handler.
+  Successful protected catalog and search result reads carry an opaque
+  `X-Finding-Context` response marker bound to the owner and a random
+  per-session nonce. It stays stable when a CSRF token is consumed. The
+  page uses it only in memory to decide whether to restore temporary entries.
+  The server never accepts the marker as authorization or as a CSRF token.
+  A refused change can prompt one fresh catalog read, never a replay.
 - The protected deployment editor resolves the Asset again inside the write
   transaction. A save or deletion and its append-only `events` row commit
   together. The event links the decision ID, hashed actor, Finding ID, time,

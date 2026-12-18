@@ -42,9 +42,10 @@ type verifiedAccess struct {
 // The session authority owns the immutable snapshot. Removal or replacement
 // invalidates the old session. Never store a role or connector credential here.
 type webSession struct {
-	principal webauth.SessionSnapshot
-	mu        sync.Mutex
-	csrf      string
+	principal   webauth.SessionSnapshot
+	mu          sync.Mutex
+	csrf        string
+	searchNonce string
 }
 
 func (s *webSession) token() string {

@@ -165,6 +165,9 @@ func (s *Server) renderSavedResults(w http.ResponseWriter, r *http.Request, sear
 			webChangeError(w, err)
 			return
 		}
+		if auth.gate.searches != nil {
+			auth.setSearchContext(w)
+		}
 	}
 	w.Header().Set("Vary", savedSearchHeader)
 	s.renderNativeFindings(w, r, http.StatusOK, "saved_results.html", struct {

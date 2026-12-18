@@ -9,7 +9,7 @@
   if (version) extra.push('priority', 'assignment');
   const keys = ['q', 'task', 'environment', 'view', ...extra];
   const unsafe = /(:\/\/|[{}<>=?]|bearer\s|-----BEGIN|(?:password|secret|token|authorization|api[_-]?key)\s*:|gh[pousr]_|github_pat_|lin_api_|xox[baprs]-|sk-[a-z0-9_-]{15,})/i;
-  const saved = new Map();
+  let saved = new Map();
   const picker = element('picker');
   const nameInput = element('name');
   const name = () => nameInput.value.trim().normalize('NFC');
@@ -67,18 +67,23 @@
     reset();
   }
 
-  function restore() {
-    personal?.deselect();
-    const selected = saved.get(picker.value);
+  async function restore(recall = false) {
+    const key = picker.value;
+    if (personal && saved.has(key)) {
+      // Recheck before exposing a local term or using it for a new search.
+      if (!await personal.load()) return;
+    }
+    const selected = saved.get(key);
     if (!selected) {
       reset();
       return;
     }
     cancel();
-    nameInput.value = picker.value;
+    picker.value = nameInput.value = key;
     for (const key of keys) element(key).value = selected[key];
     element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
     describe();
+    if (recall) search('recall');
   }
 
   function read() {
@@ -98,6 +103,7 @@
   }
 
   async function search(action, offset = 0, item = null) {
+    if (personal && !personal.ready()) return;
     cancel();
     const values = item ? { id: item.id, revision: item.revision } : read();
     if (!values) return;
@@ -132,10 +138,15 @@
         signal: request.signal,
       });
       if (pending !== request) return;
-      if (personal && ([401, 403].includes(response.status) || (item && [404, 409].includes(response.status)))) {
-        if (response.status === 401 || response.status === 403) discard();
-        else { personal.forget(); reset(); }
-        status.textContent = '保存内容または閲覧範囲が変わりました。一覧を再取得してください。';
+      if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
+        personal.load(null, null, response.status === 400
+          ? '検索条件の形式や長さを確認してください。'
+          : '保存内容が変わりました。最新の一覧から選び直してください。');
+        return;
+      }
+      if (personal && (!response.ok || !personal.matches(response))) {
+        discard();
+        status.textContent = '利用者または閲覧範囲を確認できません。一覧を再取得してください。';
         return;
       }
       if (response.status === 400) {
@@ -164,7 +175,10 @@
       status.textContent = (action === 'save' ? 'この画面に保存しました。' : '') + element('heading').textContent;
       if (action === 'page') element('heading').focus();
     } catch {
-      if (pending === request) status.textContent = '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
+      if (pending !== request) return;
+      if (personal) discard();
+      status.textContent = personal ? '検索に失敗しました。一覧を再取得してください。'
+        : '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
     } finally {
       if (pending === request) {
         pending = null;
@@ -180,10 +194,14 @@
     const items = new Map();
     let token;
     let transfer;
+    let context;
+    let held;
 
     function buttons() {
       const item = items.get(catalog.value);
       const busy = !!transfer;
+      form.inert = !context;
+      for (const action of ['run', 'save', 'reset']) element(action).disabled = !context;
       element('refresh').disabled = busy;
       catalog.disabled = busy || !items.size;
       element('open').disabled = busy || !item?.conditions;
@@ -201,11 +219,23 @@
     function forget() {
       transfer?.abort();
       transfer = null;
+      context = held = null;
       token = null;
       items.clear();
       catalog.replaceChildren();
       access.textContent = '';
       deselect();
+    }
+
+    // Detach the map synchronously. Neither a reset nor a late picker event
+    // can read it while a catalog request is in flight, including rapid Back
+    // and Forward. Only a matching, reauthorized session may reattach it.
+    function suspend() {
+      const previous = context ? { context, saved, writable: !!token } : held;
+      forget();
+      held = previous;
+      saved = new Map();
+      reset();
     }
 
     function select(id) {
@@ -231,14 +261,12 @@
 
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
-    async function load(state = null, command = null) {
-      cancel();
-      forget();
+    async function load(state = null, command = null, message = '') {
+      suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
-      let message = '';
       access.textContent = '本人用の検索を確認中です。';
       try {
         if (command) {
@@ -257,6 +285,10 @@
               if (window.history.state?.search === receipt.id) window.history.replaceState(null, '');
               message = '本人用の検索を削除しました。';
             }
+          } else if (response.status === 403) {
+            // Another tab may have consumed the one-use token. Read once
+            // through the normal gate. Never repeat the rejected command.
+            message = '変更は拒否されました。最新の一覧から選び直してください。';
           } else if (response.status === 409) {
             message = '同じ名前があるか、保存内容が変わりました。最新の一覧から選び直してください。';
           } else if (response.status === 400) {
@@ -267,9 +299,25 @@
         }
         const response = await fetch('/findings/saved/private', options);
         if (!response.ok) throw new Error();
+        const next = response.headers.get('X-Finding-Context');
+        if (typeof next !== 'string' || !/^[a-f0-9]{64}$/.test(next)) throw new Error();
         const data = await response.json();
         if (transfer !== request) return;
+        if (!Array.isArray(data.items) ||
+            (data.csrf_token !== undefined && (typeof data.csrf_token !== 'string' || !data.csrf_token))) {
+          throw new Error();
+        }
         token = data.csrf_token;
+        if (held) {
+          if (held.context === next && (!held.writable || token)) {
+            saved = held.saved;
+          } else {
+            state = null;
+            message = '利用者または権限が変わったため、このページの一時保存を消去しました。';
+          }
+        }
+        held = null;
+        context = next;
         for (const item of data.items) items.set(item.id, item);
         const optionsList = [null, ...data.items].map(item => {
           const option = document.createElement('option');
@@ -278,6 +326,9 @@
           return option;
         });
         catalog.replaceChildren(...optionsList);
+        // Browsers may restore form state after dispatching popstate.
+        form.reset();
+        refreshPicker();
         transfer = null;
         buttons();
         access.textContent = message || (token ? '本人用の検索は ' + items.size + ' 件です。' : '本人用の検索は閲覧のみです。');
@@ -285,6 +336,7 @@
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
         }
+        return true;
       } catch {
         if (transfer !== request) return;
         discard();
@@ -330,9 +382,17 @@
     });
     element('write').addEventListener('click', () => change(false));
     element('delete').addEventListener('click', () => change(true));
-    element('refresh').addEventListener('click', () => { reset(); load(); });
-    window.addEventListener('popstate', event => { reset(); load(event.state); });
-    return { load, forget, deselect };
+    element('refresh').addEventListener('click', () => load());
+    window.addEventListener('popstate', event => load(event.state));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) suspend();
+      else load();
+    });
+    return {
+      load, forget, deselect,
+      ready: () => !!context,
+      matches: response => !!context && response.headers.get('X-Finding-Context') === context,
+    };
   }
 
   const personal = version ? privateCatalog() : null;
@@ -343,7 +403,7 @@
   });
   form.addEventListener('input', cancel);
   nameInput.addEventListener('input', updateSaveLabel);
-  picker.addEventListener('change', restore);
+  picker.addEventListener('change', () => restore());
   element('save').addEventListener('click', () => search('save'));
   element('reset').addEventListener('click', () => {
     reset();
@@ -359,8 +419,7 @@
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;
-    restore();
-    search('recall');
+    restore(true);
   });
   output.addEventListener('click', event => {
     const button = event.target.closest('button[data-offset]');
@@ -372,5 +431,7 @@
     personal?.load(window.history.state);
   });
   discard();
-  for (const action of ['run', 'save', 'reset']) element(action).disabled = false;
+  if (!personal) {
+    for (const action of ['run', 'save', 'reset']) element(action).disabled = false;
+  }
 })();

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/url"
@@ -19,6 +20,19 @@ var privateSearchNames = []string{"初動確認", "担当確認", "修正版の�
 var privateSources = []string{"dependabot", "trivy", "github_code_scanning", "github_secret_scanning", "cloudflare_waf", "cyclonedx", "sbom_feed"}
 var privateEnvironments = []string{"production", "prod", "staging", "stage", "development", "dev", "test"}
 var privateSearchID = regexp.MustCompile("^[A-Z2-7]{26,64}$")
+
+// The page compares this opaque response marker after authorization. It is
+// never accepted as proof of identity, access or CSRF. Replacing the session
+// changes it even when the new login has the same catalog owner.
+func (a webRequest) setSearchContext(w http.ResponseWriter) {
+	s := a.session
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.searchNonce == "" {
+		s.searchNonce = rand.Text()
+	}
+	w.Header().Set("X-Finding-Context", webDigest(s.searchNonce+"\x00"+a.searchOwner()))
+}
 
 func privateAccess(r *http.Request, op webauth.Operation) (webRequest, bool) {
 	auth, ok := r.Context().Value(webRequestKey{}).(webRequest)
@@ -161,6 +175,7 @@ func (s *Server) handlePrivateSearches(w http.ResponseWriter, r *http.Request) {
 	if policy.Allows(auth.session.principal, "console", webauth.Investigate, at) {
 		token = auth.session.token()
 	}
+	auth.setSearchContext(w)
 	writeFindingsAPIJSON(w, http.StatusOK, struct {
 		Items []store.PrivateSearch `json:"items"`
 		Token string                `json:"csrf_token,omitempty"`
