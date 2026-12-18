@@ -187,7 +187,7 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 		if r.URL.Path == "/" {
 			return pattern, webauth.Read
 		}
-	case "GET /security", "GET /assets", "GET /assets/{id}", "GET /alerts/{id}", "GET /reports/vulnerabilities",
+	case "GET /security", "GET /security/trends", "GET /assets", "GET /assets/{id}", "GET /alerts/{id}", "GET /reports/vulnerabilities",
 		"GET /findings", "GET /findings/{id}", "GET /findings/{id}/priority-preview", "GET /findings/actions",
 		"GET /findings/saved", "GET /findings/saved/results", "GET /findings/saved.js",
 		"GET /api/v1/assets", "GET /api/v1/findings", "GET /api/v1/findings/{id}",

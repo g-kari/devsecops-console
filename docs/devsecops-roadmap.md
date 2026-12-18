@@ -315,6 +315,8 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 
 ### 7.6 傾向分析と性能
 
+K285 の [日別の傾向](security-trends.md) は、検出元の観測、収集範囲、調査案件の期限を別々の母数で集計する。上限と合成 DB での計測条件・結果も同文書に記載した。
+
 日次などの明示 window と対象 scope で、新規/解消/再発、age、期限超過、対応時間、source/asset/category 別の推移を示す。coverage の変化や大量 backfill を注記し、未収集による件数減をリスク改善と呼ばない。
 
 - event/history に基づく as-of 集計と現在値を区別する。例外・対象外・未接続の分母、timezone と window 境界を定義する。
