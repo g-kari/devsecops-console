@@ -136,9 +136,14 @@ func assertStoredCIResults(t *testing.T, db string, imported []commandOutput) {
 	for i, name := range []string{"filesystem", "image", "empty"} {
 		run := runs[i]
 		body := readFixture(t, ciArgs(name)[reportArg])
-		prefix := fmt.Sprintf("trivy-v1:sha256:%x:", sha256.Sum256([]byte(body)))
+		prefix := fmt.Sprintf("trivy-ci-v1:sha256:%x:", sha256.Sum256([]byte(body)))
+		target := "fixture-fs"
+		if name == "image" {
+			target = "fixture-image"
+		}
 		observed := time.Date(2026, 12, 8, 18, i*10+1, 0, 0, time.UTC)
 		if run.ID != imported[i].RunID || run.Scope != ciScope || run.Connector != "trivy" ||
+			run.TrivyCI.Target != target || run.TrivyCI.ArtifactID != int64(73+i) ||
 			!run.StartedAt.Equal(observed) || !strings.HasPrefix(run.Cursor, prefix) ||
 			run.Result != model.IngestResultSuccess || run.Coverage != model.IngestCoveragePartial {
 			t.Fatalf("%s: unexpected receipt %+v", name, run)

@@ -3,7 +3,6 @@
 package trivyingest
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -30,8 +29,13 @@ func Prepare(scope string, expected trivyartifact.Expected, sidecar, report []by
 	}
 
 	observed := verified.ObservedAt()
+	// Keep only the independently supplied, matched identity. GitHub repository
+	// names have the same case-insensitive semantics as the existing run UUID.
+	identity := expected.Identity
+	identity.Repository = strings.ToLower(identity.Repository)
 	run := model.IngestRun{
-		ID:         ciRunID(scope, expected.Identity),
+		ID:         trivyartifact.IngestRunID(scope, identity),
+		TrivyCI:    identity,
 		Connector:  "trivy",
 		Scope:      scope,
 		StartedAt:  observed,
@@ -50,18 +54,4 @@ func Prepare(scope string, expected trivyartifact.Expected, sidecar, report []by
 		return model.IngestRun{}, nil, fmt.Errorf("validate verified Trivy CI batch: %w", err)
 	}
 	return run, items, nil
-}
-
-func ciRunID(scope string, identity trivyartifact.Identity) string {
-	// Use GitHub's trusted run/attempt/artifact identity, not the digest, so
-	// different bytes for the same artifact cannot evade the importer's replay
-	// conflict check. Scope keeps legitimately separate import destinations
-	// separate. As with GitHub's repository routes, owner/name is case-insensitive.
-	id := sha256.Sum256([]byte(fmt.Sprintf("devsecops:trivy-ci-ingest:v1\x00%q\x00%q\x00%d\x00%d\x00%d\x00%d",
-		scope, strings.ToLower(identity.Repository), identity.WorkflowID, identity.RunID, identity.RunAttempt, identity.ArtifactID)))
-	// Match the existing importer contract: canonical UUID, custom version 8,
-	// with the RFC variant. This is only an idempotency key, not authentication.
-	id[6] = (id[6] & 0x0f) | 0x80
-	id[8] = (id[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:16])
 }
