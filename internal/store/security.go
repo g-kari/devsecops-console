@@ -156,6 +156,9 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, findingContextSchema); err != nil {
 		return fmt.Errorf("migrate finding contexts: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, findingTriageSchema); err != nil {
+		return fmt.Errorf("migrate finding triage: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, investigationSchema); err != nil {
 		return fmt.Errorf("migrate investigations: %w", err)
 	}
