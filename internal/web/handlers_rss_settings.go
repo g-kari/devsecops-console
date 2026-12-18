@@ -55,7 +55,7 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 		}
 	}
 	*s.cfg = next
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(r.Context())
 	select {
 	case s.feedConfigChanged <- struct{}{}:
 	default:

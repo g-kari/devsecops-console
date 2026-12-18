@@ -230,9 +230,14 @@ func readConnectorRun(ctx context.Context, tx *sql.Tx, source, scope string, suc
 	if err != nil {
 		return nil, fmt.Errorf("query connector run: %w", err)
 	}
+	return connectorSummary(run, started, finished, asOf)
+}
+
+func connectorSummary(run ConnectorRunSummary, started string, finished sql.NullString, asOf time.Time) (*ConnectorRunSummary, error) {
 	if !securityUUID(run.ID) {
 		return nil, ErrInvalidConnectorSnapshot
 	}
+	var err error
 	run.StartedAt, err = connectorStatusTime(started)
 	if err != nil {
 		return nil, err

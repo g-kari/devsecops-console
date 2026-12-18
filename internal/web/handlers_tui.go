@@ -252,7 +252,7 @@ func (s *Server) handleTUISave(w http.ResponseWriter, r *http.Request) {
 	if s.onEvaluatorConfigChanged != nil {
 		s.onEvaluatorConfigChanged(next)
 	}
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(r.Context())
 	select {
 	case s.feedConfigChanged <- struct{}{}:
 	default:
