@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/findingtriage"
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
 	"github.com/g-kari/dependabot-alert-notice/internal/webauth"
 )
 
@@ -41,9 +42,10 @@ type verifiedAccess struct {
 // The session authority owns the immutable snapshot. Removal or replacement
 // invalidates the old session. Never store a role or connector credential here.
 type webSession struct {
-	principal webauth.SessionSnapshot
-	mu        sync.Mutex
-	csrf      string
+	principal   webauth.SessionSnapshot
+	mu          sync.Mutex
+	csrf        string
+	searchNonce string
 }
 
 func (s *webSession) token() string {
@@ -90,6 +92,7 @@ type webDecision struct {
 }
 
 type webGate struct {
+	searches     *store.PrivateSearchDB // Optional offline fixture only.
 	host, client string
 	now          func() time.Time
 	// Fetch the active generation and current grants together. Return nil
@@ -202,6 +205,7 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 	case "GET /security", "GET /security/trends", "GET /assets", "GET /assets/{id}", "GET /alerts/{id}", "GET /reports/vulnerabilities",
 		"GET /findings", "GET /findings/{id}", "GET /findings/{id}/priority-preview", "GET /findings/actions",
 		"GET /findings/saved", "GET /findings/saved/results", "GET /findings/saved.js",
+		"GET /findings/saved/private", "GET /findings/saved/private/results",
 		"GET /api/v1/assets", "GET /api/v1/findings", "GET /api/v1/findings/{id}",
 		"GET /api/v1/findings/{id}/related", "GET /api/v1/findings/{id}/priority-preview", "GET /api/v1/openapi.json":
 		return pattern, webauth.Read
@@ -209,7 +213,8 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 		return pattern, webauth.ManageConnections
 	case "POST /settings/appearance", "POST /settings/repositories/exclude", "POST /settings/repositories/include":
 		return pattern, webauth.ManageOperations
-	case "GET /settings/finding-context/{id}", "GET /settings/finding-context/{id}/from-asset",
+	case "POST /settings/finding-searches",
+		"GET /settings/finding-context/{id}", "GET /settings/finding-context/{id}/from-asset",
 		"POST /settings/finding-context/{id}", "POST /settings/finding-context/{id}/from-asset":
 		return pattern, webauth.Investigate
 	case "GET /api/v1/findings/{id}/triage", "POST /api/v1/findings/{id}/triage":
@@ -229,6 +234,9 @@ func (s *Server) webScope(r *http.Request, route string, op webauth.Operation) s
 	case route == "GET /api/v1/findings/{id}" || op == webauth.Triage || isInvestigationRoute(route):
 		prefix = "/api/v1/findings/"
 	case op == webauth.Investigate:
+		if route == "POST /settings/finding-searches" {
+			return "console"
+		}
 		prefix = "/settings/finding-context/"
 	default:
 		return "console"
@@ -276,6 +284,11 @@ func versionedRepositoryForm(r *http.Request) bool {
 // protectedHandler is a separate offline composition. Start and Handler never
 // install a synthetic identity source. Authorize before any outer dispatcher.
 func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
+	if g.searches != nil {
+		mux.HandleFunc("GET /findings/saved/private", s.handlePrivateSearches)
+		mux.HandleFunc("GET /findings/saved/private/results", s.handlePrivateResults)
+		mux.HandleFunc("POST /settings/finding-searches", s.handlePrivateChange)
+	}
 	mux.HandleFunc("GET /api/v1/findings/{id}/triage", s.handleTriageHistory)
 	mux.HandleFunc("POST /api/v1/findings/{id}/triage", s.handleTriageChange)
 	next := s.serveRoutes(mux)

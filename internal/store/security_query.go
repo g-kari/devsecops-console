@@ -368,22 +368,39 @@ func readFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, exclud
 		where += "f.id<>?"
 		args = append(args, excludedID)
 	}
-	return readFilteredFindingPage(ctx, tx, query, where, args)
+	return readFilteredFindingPage(ctx, tx, query, where, args, SavedFilters{}, time.Time{})
 }
 
-func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, where string, args []any) (FindingPage, error) {
+func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, where string, args []any, filters SavedFilters, at time.Time) (FindingPage, error) {
 	scope, err := readFindingScope(ctx, tx)
 	if err != nil {
 		return FindingPage{}, err
 	}
 	from := " FROM " + scope.table + " AS f JOIN assets AS a ON a.id=f.asset_id"
 	args = append(scope.args, args...)
+	join, order := findingOrderSQL(query.CaseOrder)
+	if filters.Assignment != "" {
+		from += assignmentJoin
+		join = ""
+	}
+	if filters.Priority != "" {
+		ids, err := matchingPreviewIDs(ctx, tx, "SELECT f.id"+from+where, args, filters.Priority, at)
+		if err != nil {
+			return FindingPage{}, err
+		}
+		if where == "" {
+			where = " WHERE "
+		} else {
+			where += " AND "
+		}
+		where += "f.id IN (SELECT value FROM json_each(?))"
+		args = append(args, ids)
+	}
 	page := FindingPage{Items: make([]FindingView, 0), Limit: query.Limit, Offset: query.Offset}
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from+where, args...).Scan(&page.Total); err != nil {
 		return FindingPage{}, fmt.Errorf("count finding page: %w", err)
 	}
 	pageArgs := append(slices.Clone(args), query.Limit, query.Offset)
-	join, order := findingOrderSQL(query.CaseOrder)
 	var findings []model.Finding
 	var scheduled []scheduledFinding
 	if query.CaseOrder == "" {
@@ -407,7 +424,10 @@ func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery
 		}
 		page.Items = append(page.Items, view)
 	}
-	page.Enrichments, err = readFindingEnrichments(ctx, tx, findings, time.Now().UTC())
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	page.Enrichments, err = readFindingEnrichments(ctx, tx, findings, at)
 	if err != nil {
 		return FindingPage{}, fmt.Errorf("read finding enrichments: %w", err)
 	}
