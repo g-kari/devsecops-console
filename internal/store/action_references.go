@@ -65,10 +65,15 @@ func readActionPRs(ctx context.Context, tx *sql.Tx, items []ActionEvidence, obse
 	if err != nil {
 		return fmt.Errorf("encode action observation IDs: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT o.id,o.fingerprint,a.alert_json,count(*) OVER (PARTITION BY o.id)
-		FROM observations o JOIN alert_records a ON a.resolved_at IS NULL
-		AND lower(a.owner || '/' || a.repo || ':' || a.number) = o.source_finding_id
-		WHERE o.id IN (SELECT value FROM json_each(?))`, string(encoded))
+	// Let SQLite index the small selection instead of rescanning all legacy
+	// alerts for every displayed observation.
+	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (
+		SELECT id,fingerprint,source_finding_id FROM observations
+		WHERE id IN (SELECT value FROM json_each(?))
+	)
+	SELECT o.id,o.fingerprint,a.alert_json,count(*) OVER (PARTITION BY o.id)
+	FROM alert_records a JOIN page o ON a.resolved_at IS NULL
+	AND lower(a.owner || '/' || a.repo || ':' || a.number) = o.source_finding_id`, string(encoded))
 	if err != nil {
 		return fmt.Errorf("query action PRs: %w", err)
 	}
@@ -90,6 +95,8 @@ func readActionPRs(ctx context.Context, tx *sql.Tx, items []ActionEvidence, obse
 		e := page[id]
 		current, err := adapter.NormalizeDependabot(record, e.RunID, e.ObservedAt)
 		if err != nil || current.Finding.ID != e.ID || current.Asset.ID != e.AssetID || current.Asset.NativeID != e.AssetNativeID ||
+			current.Finding.PackageName != e.PackageName || current.Finding.PackageEcosystem != e.PackageEcosystem ||
+			current.Finding.FixedVersion != e.FixedVersion || current.Finding.SourceStatus != e.SourceStatus ||
 			current.Finding.VulnerabilityID != e.VulnerabilityID || current.Observation.SourceFindingID != e.SourceFindingID ||
 			current.Observation.Fingerprint != fingerprint || current.Observation.ID != id {
 			continue

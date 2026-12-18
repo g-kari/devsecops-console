@@ -44,6 +44,10 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 	if err := db.LinkLinear(ctx, d.Finding.Finding, issue, actor); err != nil {
 		t.Fatal(err)
 	}
+	pending := linear.Team{ID: "00000000-0000-4000-8000-000000000004", Key: "WAIT"}
+	if _, err := db.ReserveLinear(ctx, d.Finding.Finding, pending, actor, strings.Repeat("b", 64)); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.SaveFindingContext(ctx, store.FindingContext{FindingID: id, Environment: "prod", DeployedVersion: "2"}); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +65,7 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 	}
 	before := snapshot()
 	const path = "/findings/actions?source=dependabot&limit=1"
+	seen := map[string]bool{}
 	for _, suffix := range []string{"", "&offset=1"} {
 		body := nativeConsoleRequest(t, srv, http.MethodGet, path+suffix, http.StatusOK)
 		for _, want := range []string{"条件全体の更新候補 1件", "記録 全2件", "表示中の記録 1件", "解消数", "部分取得", "#audit\">観測の根拠"} {
@@ -69,19 +74,26 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 			}
 		}
 		if strings.Contains(body, id) {
-			for _, want := range []string{"DEV-42", "#linear", "example/service#73", "手入力　prod", "記録版 不明", "古い観測", d.Observations[0].ID} {
+			seen[id] = true
+			for _, want := range []string{"このページの更新候補 1件", "DEV-42", "#linear", "example/service#73", "手入力　prod", "記録版 不明", "古い観測", d.Observations[0].ID} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing stored evidence %q", want)
 				}
 			}
-		} else if strings.Contains(body, "DEV-42") || strings.Contains(body, "#73") || !strings.Contains(body, "修正版の記録なし") {
-			t.Error("references crossed assets or missing version not indicated")
+		} else {
+			seen[other] = strings.Contains(body, other)
+			if strings.Contains(body, "DEV-42") || strings.Contains(body, "#73") || !strings.Contains(body, "修正版の記録なし") || !strings.Contains(body, "このページの更新候補 0件") {
+				t.Error("references crossed assets or missing version counted")
+			}
 		}
-		for _, bad := range []string{"DEV-999", "/pull/999", "linear.app", d.Observations[0].Fingerprint} {
+		for _, bad := range []string{"DEV-999", "/pull/999", "linear.app", pending.ID, pending.Key, d.Observations[0].Fingerprint} {
 			if strings.Contains(body, bad) {
 				t.Errorf("exposed %q", bad)
 			}
 		}
+	}
+	if !seen[id] || !seen[other] {
+		t.Fatal("pagination skipped a record")
 	}
 	empty := nativeConsoleRequest(t, srv, http.MethodGet, path+"&offset=10&q=demo", http.StatusOK)
 	if !strings.Contains(empty, "条件全体の更新候補 1件") || !strings.Contains(empty, "記録 全1件") || !strings.Contains(empty, "offset=0&amp;q=demo&amp;source=dependabot") {
