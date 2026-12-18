@@ -26,7 +26,7 @@ class TestBrowserLaunch(unittest.TestCase):
                                             text=True, capture_output=True)
                     self.assertEqual(result.returncode, 17)
                     self.assertEqual(result.stdout.splitlines(), [
-                        '--disable-features=PreconnectToSearch,AutofillServerCommunication',
+                        '--disable-features=PreconnectToSearch,AutofillServerCommunication,OptimizationHints',
                         *(['--force-dark-mode'] if theme == 'dark' else []), *flags])
 
 

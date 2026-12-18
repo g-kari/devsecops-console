@@ -7,10 +7,10 @@ mkdir -p "$1"
 for theme in light dark; do
   mkdir "$1/$theme"
   launcher="$1/$theme/google-chrome"
-  # These background requests can still be connecting to the rejecting
-  # proxy at shutdown. Keep the fixture's proxy, resolver and NetLog intact.
+  # Optimization Guide also requests models about 10s after startup, near
+  # shutdown in this fixture. Leave the proxy, resolver and NetLog intact.
   {
-    printf '#!/bin/bash\nexec %q --disable-features=PreconnectToSearch,AutofillServerCommunication' "$chrome"
+    printf '#!/bin/bash\nexec %q --disable-features=PreconnectToSearch,AutofillServerCommunication,OptimizationHints' "$chrome"
     if [[ $theme == dark ]]; then printf ' --force-dark-mode'; fi
     printf ' "$@"\n'
   } > "$launcher"

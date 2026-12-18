@@ -66,6 +66,7 @@ jobs:
           /usr/bin/python3 -c 'import PIL' || sudo apt-get install -y --no-install-recommends python3-pil
           /usr/bin/python3 scripts/test_ui_gallery.py
       - name: Capture each revision with its own isolated browser fixture
+        id: capture
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +88,29 @@ jobs:
             )
           done
           /usr/bin/python3 after/scripts/ui_gallery.py "$RUNNER_TEMP/screens" "$RUNNER_TEMP/gallery"
+      - name: Count pending TCP records from older browser fixtures
+        if: failure() && steps.capture.outcome == 'failure'
+        run: |
+          # Older revisions do not log the TCP summary. Print only counts from
+          # their bounded projection, never the evidence file or parsing errors.
+          node <<'JS'
+          const fs = require('node:fs');
+          for (const side of ['before', 'after']) for (const theme of ['light', 'dark']) {
+            const file = process.env.RUNNER_TEMP + '/screens/' + side + '/' + theme + '/checks.json';
+            try {
+              const stat = fs.lstatSync(file);
+              if (!stat.isFile() || stat.size > 256 * 1024) continue;
+              const rows = JSON.parse(fs.readFileSync(file, 'utf8')).network_audit.tcp_diagnostics.records;
+              if (!Array.isArray(rows) || !rows.length) continue;
+              const count = type => rows.filter(row => row.event_type === type).length;
+              console.log('Pending TCP records', side, theme, {
+                connect: count('TCP_CONNECT'), attempt: count('TCP_CONNECT_ATTEMPT'),
+                socket_end_seen: rows.filter(row => row.recent_same_id_events?.some(
+                  e => e.event_type === 'SOCKET_ALIVE' && e.phase === 'PHASE_END')).length
+              });
+            } catch { /* Missing or invalid evidence cannot change the failed capture. */ }
+          }
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ui-gallery
