@@ -103,8 +103,8 @@ func webDigest(value string) string {
 }
 
 var (
-	errWebChangeAccess = errors.New("Web access changed")
-	errWebChangeAudit  = errors.New("Web change audit unavailable")
+	errWebChangeAccess = errors.New("web access changed")
+	errWebChangeAudit  = errors.New("web change audit unavailable")
 )
 
 // Recheck after handler validation and any wait for the owning write lock.
