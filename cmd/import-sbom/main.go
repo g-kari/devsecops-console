@@ -16,6 +16,7 @@ import (
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"modernc.org/sqlite"
 )
 
 const usage = `Usage: import-sbom --asset NAME --build NUMBER --artifact sha256:HEX
@@ -86,7 +87,7 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 	}
 	db, err := openLocal(*path, read)
 	if err != nil {
-		return errors.New("cannot open explicitly selected local database")
+		return databaseError("cannot open explicitly selected local database", err)
 	}
 	var result any
 	ctx := context.Background()
@@ -103,9 +104,21 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 		return store.ErrIngestConflict
 	}
 	if err != nil || closeErr != nil {
-		return errors.New("SBOM operation or database close failed, verify history before retrying")
+		return databaseError("SBOM operation or database close failed, verify history before retrying", errors.Join(err, closeErr))
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+// Use the driver's static primary result description. The original message
+// can contain a local path, schema text or data from the input file.
+func databaseError(message string, err error) error {
+	var cause *sqlite.Error
+	if errors.As(err, &cause) {
+		if description, ok := sqlite.ErrorCodeString[cause.Code()&0xff]; ok {
+			return fmt.Errorf("%s: %s", message, description)
+		}
+	}
+	return errors.New(message)
 }
 
 func openLocal(path string, read bool) (*store.Store, error) {
@@ -120,5 +133,8 @@ func openLocal(path string, read bool) (*store.Store, error) {
 	if read {
 		return store.OpenConsoleStore(absolute, true)
 	}
-	return store.NewWithPath(absolute)
+	// Wait only for transient SQLite contention. Reserve the writer before
+	// reading the prior receipt so concurrent imports cannot both decide to
+	// insert it. The timeout is local to this connection, in milliseconds.
+	return store.NewWithPath(absolute + "?_busy_timeout=2000&_txlock=immediate")
 }
