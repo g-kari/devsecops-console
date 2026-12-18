@@ -25,7 +25,7 @@ func fixture(t *testing.T) Input {
 	return Input{
 		Now: now, Policy: p, Principal: webauth.SessionSnapshot{Provider: webauth.Provider, Issuer: "issuer", Subject: "analyst", AuthenticatedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute)},
 		Current: Snapshot{FindingID: "finding-one", Scope: "asset:one", Status: model.TriageStatusNew},
-		Command: Command{ID: "command-one", FindingID: "finding-one", To: model.TriageStatusTriaged, Reason: "Assigned to the service owner."},
+		Command: Command{ID: "command-one", FindingID: "finding-one", Owner: "team-a", To: model.TriageStatusTriaged, Reason: "Assigned to the service owner."},
 		Prior:   ReceiptLookup{Complete: true},
 	}
 }
@@ -37,6 +37,9 @@ func TestPlanTransitionProducesDetachedAuditAndReplay(t *testing.T) {
 		t.Fatalf("Plan() = %+v, %v; want only a change candidate", got, err)
 	}
 	change := got.Change
+	if change.After.Owner != in.Command.Owner || change.Audit.Owner != in.Command.Owner {
+		t.Fatal("assignment missing from snapshot or history")
+	}
 	if change.Before != in.Current || change.After.Status != model.TriageStatusTriaged || change.After.Revision != 1 || !change.After.UpdatedAt.Equal(now) || change.Audit.Actor != "analyst" || change.Audit.Reason != in.Command.Reason || change.Receipt.NewRevision != 1 {
 		t.Fatalf("candidate = %+v; want detached next revision and trusted audit", change)
 	}
@@ -56,6 +59,7 @@ func TestPlanTransitionProducesDetachedAuditAndReplay(t *testing.T) {
 	}
 	for _, mutate := range []func(*Input){
 		func(i *Input) { i.Command.Reason = "A different decision." },
+		func(i *Input) { i.Command.Owner = "team-b" },
 		func(i *Input) { i.Command.ExpectedRevision++ },
 		func(i *Input) { i.Principal.Subject = "analyst-other" },
 	} {
@@ -88,7 +92,10 @@ func TestPlanFailsClosedOnInsufficientEvidence(t *testing.T) {
 		{"unknown local status", func(i *Input) { i.Command.To = "resolved" }, ErrInvalidCommand},
 		{"same status without receipt", func(i *Input) { i.Command.To = model.TriageStatusNew }, ErrTransition},
 		{"no reason", func(i *Input) { i.Command.Reason = " " }, ErrInvalidCommand},
-		{"skip triage", func(i *Input) { i.Command.To = model.TriageStatusClosed }, ErrTransition},
+		{"no owner", func(i *Input) { i.Command.Owner = "" }, ErrInvalidCommand},
+		{"unsafe owner", func(i *Input) { i.Command.Owner = "team\nb" }, ErrInvalidCommand},
+		{"unexpected evidence", func(i *Input) { i.Command.EvidenceRef = "proof" }, ErrInvalidCommand},
+		{"skip triage", func(i *Input) { i.Command.To = model.TriageStatusClosed; i.Command.EvidenceRef = "review-1" }, ErrTransition},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := fixture(t)
@@ -103,6 +110,7 @@ func TestPlanFailsClosedOnInsufficientEvidence(t *testing.T) {
 func TestRiskAcceptanceRequiresCurrentIndependentExceptionAndReason(t *testing.T) {
 	in := fixture(t)
 	in.Current.Status, in.Current.Revision, in.Current.UpdatedAt = model.TriageStatusTriaged, 1, now.Add(-time.Second)
+	in.Current.Owner = "team-a"
 	in.Command.ExpectedRevision, in.Command.To, in.Command.ExceptionID = 1, model.TriageStatusRiskAccepted, "exception-one"
 	evidence := ApprovedException{ID: "exception-one", FindingID: "finding-one", Scope: "asset:one", EffectiveAt: now, ExpiresAt: now.Add(time.Hour)}
 	for _, tt := range []struct {
@@ -140,18 +148,26 @@ func TestRiskAcceptanceRequiresCurrentIndependentExceptionAndReason(t *testing.T
 func TestCloseAndReopenAreOnlyLocalDecisions(t *testing.T) {
 	in := fixture(t)
 	in.Current.Status, in.Current.Revision, in.Current.UpdatedAt = model.TriageStatusInProgress, 3, now.Add(-time.Minute)
+	in.Current.Owner = "team-a"
 	in.Command.ExpectedRevision, in.Command.To = 3, model.TriageStatusClosed
+	in.Command.EvidenceRef = "review-1"
 	in.Command.Reason = ""
 	if got, err := Plan(in); !errors.Is(err, ErrInvalidCommand) || got != (Decision{}) {
 		t.Fatalf("closure without reason = %+v, %v; want refused", got, err)
 	}
 	in.Command.Reason = "Local review is complete; detector remains unchanged."
+	in.Command.EvidenceRef = ""
+	if _, err := Plan(in); !errors.Is(err, ErrInvalidCommand) {
+		t.Fatalf("closure without evidence = %v, want refused", err)
+	}
+	in.Command.EvidenceRef = "review-1"
 	closed, err := Plan(in)
-	if err != nil || closed.Change == nil || closed.Change.After.Status != model.TriageStatusClosed || closed.Change.Audit.From != model.TriageStatusInProgress {
+	if err != nil || closed.Change == nil || closed.Change.After.Status != model.TriageStatusClosed || closed.Change.Audit.From != model.TriageStatusInProgress || closed.Change.Audit.EvidenceRef != "review-1" {
 		t.Fatalf("closure = %+v, %v; want only local change", closed, err)
 	}
 	in.Current, in.Command.ID = closed.Change.After, "command-reopen"
 	in.Command.ExpectedRevision, in.Command.To = 4, model.TriageStatusTriaged
+	in.Command.EvidenceRef = ""
 	in.Command.Reason = "Further local investigation is required."
 	reopened, err := Plan(in)
 	if err != nil || reopened.Change == nil || reopened.Change.After.Status != model.TriageStatusTriaged || reopened.Change.After.Revision != 5 {

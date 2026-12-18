@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/findingtriage"
 	"github.com/g-kari/dependabot-alert-notice/internal/webauth"
 )
 
@@ -95,6 +96,9 @@ type webGate struct {
 	// when the authority cannot confirm current status.
 	lookup func([sha256.Size]byte) (*webSession, *webauth.Policy)
 	audit  func(webDecision) error
+	// Independent synthetic approval authority. Never derive approval from
+	// a case record, a role, evaluator output or a posted identifier.
+	exception func(id, findingID, scope string) (findingtriage.ApprovedException, error)
 }
 
 func webDigest(value string) string {
@@ -110,18 +114,23 @@ var (
 // Recheck after handler validation and any wait for the owning write lock.
 // The synthetic authority and sink are independent of store/config locks.
 func (a webRequest) checkChange(r *http.Request, scope string) (time.Time, error) {
+	_, at, err := a.recheck(r, scope)
+	return at, err
+}
+
+func (a webRequest) recheck(r *http.Request, scope string) (*webauth.Policy, time.Time, error) {
 	e := a.decision
-	e.at = a.gate.now()
-	current, ok := a.gate.current(r, e.at)
+	current, ok := a.gate.current(r, a.gate.now())
 	if !ok || current.session != a.session || scope != e.scope ||
-		!current.policy.Allows(a.session.principal, scope, e.operation, e.at) {
+		!current.policy.Allows(a.session.principal, scope, e.operation, current.at) {
+		e.at = a.gate.now()
 		e.result = "access_changed"
 		if err := a.gate.audit(e); err != nil {
-			return time.Time{}, errWebChangeAudit
+			return nil, time.Time{}, errWebChangeAudit
 		}
-		return time.Time{}, errWebChangeAccess
+		return nil, time.Time{}, errWebChangeAccess
 	}
-	return e.at, nil
+	return current.policy, current.at, nil
 }
 
 func (a webRequest) recordLocalChange(r *http.Request, result, target string, before, after uint64) error {
@@ -145,10 +154,10 @@ func webChangeError(w http.ResponseWriter, err error) {
 	http.Error(w, http.StatusText(status), status)
 }
 
-func (g webGate) current(r *http.Request, now time.Time) (webRequest, bool) {
+func (g webGate) current(r *http.Request, started time.Time) (webRequest, bool) {
 	a, ok := r.Context().Value(verifiedAccessKey{}).(verifiedAccess)
 	if !ok || g.lookup == nil || g.host == "" || g.client == "" || r.TLS == nil || r.Host != g.host || r.Context().Err() != nil ||
-		a.client != g.client || a.issuer == "" || a.subject == "" || a.from.IsZero() || now.Before(a.from) || !now.Before(a.until) {
+		a.client != g.client || a.issuer == "" || a.subject == "" || a.from.IsZero() || started.Before(a.from) || !started.Before(a.until) {
 		return webRequest{}, false
 	}
 	cookies := r.CookiesNamed(webSessionCookie)
@@ -156,12 +165,15 @@ func (g webGate) current(r *http.Request, now time.Time) (webRequest, bool) {
 		return webRequest{}, false
 	}
 	session, policy := g.lookup(a.session)
-	if session == nil || policy == nil {
+	// The authority can block. Check that ingress and session cover the
+	// lookup, then use its completion time for policy and approval checks.
+	now := g.now()
+	if session == nil || policy == nil || r.Context().Err() != nil || now.Before(started) || !now.Before(a.until) {
 		return webRequest{}, false
 	}
 	p := session.principal
 	if p.Provider != webauth.Provider || a.issuer != p.Issuer || a.subject != p.Subject || p.Revoked ||
-		p.AuthenticatedAt.IsZero() || now.Before(p.AuthenticatedAt) || !now.Before(p.ExpiresAt) {
+		p.AuthenticatedAt.IsZero() || started.Before(p.AuthenticatedAt) || !now.Before(p.ExpiresAt) {
 		return webRequest{}, false
 	}
 	return webRequest{session: session, policy: policy, at: now}, true
@@ -200,7 +212,7 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 	case "GET /settings/finding-context/{id}", "GET /settings/finding-context/{id}/from-asset",
 		"POST /settings/finding-context/{id}", "POST /settings/finding-context/{id}/from-asset":
 		return pattern, webauth.Investigate
-	case "POST /api/v1/findings/{id}/triage": // Registered only by the planner test.
+	case "GET /api/v1/findings/{id}/triage", "POST /api/v1/findings/{id}/triage":
 		return pattern, webauth.Triage
 	}
 	// Keep the registered pattern in denials for TUI, SSE, approval, etc.
@@ -264,6 +276,8 @@ func versionedRepositoryForm(r *http.Request) bool {
 // protectedHandler is a separate offline composition. Start and Handler never
 // install a synthetic identity source. Authorize before any outer dispatcher.
 func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
+	mux.HandleFunc("GET /api/v1/findings/{id}/triage", s.handleTriageHistory)
+	mux.HandleFunc("POST /api/v1/findings/{id}/triage", s.handleTriageChange)
 	next := s.serveRoutes(mux)
 	s.registerInvestigationAccess(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -294,6 +308,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 			return
 		}
 		p := auth.session.principal
+		event.at = auth.at
 		event.actor = webDigest(p.Issuer + "\x00" + p.Subject)
 		event.scope = s.webScope(r, route, op)
 		if !auth.policy.Allows(p, event.scope, op, event.at) {

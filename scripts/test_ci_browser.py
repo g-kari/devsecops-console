@@ -27,6 +27,7 @@ class TestBrowserLaunch(unittest.TestCase):
                     self.assertEqual(result.returncode, 17)
                     self.assertEqual(result.stdout.splitlines(), [
                         '--disable-features=PreconnectToSearch,AutofillServerCommunication,OptimizationHints',
+                        '--enable-features=SkipListAccountsWithoutGaiaCookies',
                         *(['--force-dark-mode'] if theme == 'dark' else []), *flags])
 
 
