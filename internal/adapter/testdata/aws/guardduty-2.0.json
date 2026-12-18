@@ -1,0 +1,18 @@
+{
+  "findings": [{
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "us-east-1",
+    "partition": "aws",
+    "arn": "arn:aws:guardduty:us-east-1:123456789012:detector/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/finding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "createdAt": "2026-12-07T08:00:00Z",
+    "updatedAt": "2026-12-07T09:00:00Z",
+    "type": "UnauthorizedAccess:EC2/SSHBruteForce",
+    "service": {"detectorId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "archived": false, "additionalInfo": {"value": "private-value"}},
+    "severity": 7.1,
+    "resource": {"resourceType": "Instance", "instanceDetails": {"instanceId": "i-0123456789abcdef0", "tags": [{"value": "private-tag"}]}},
+    "title": "private-title",
+    "description": "private-description"
+  }]
+}

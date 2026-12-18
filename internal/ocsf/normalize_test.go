@@ -146,10 +146,10 @@ func TestDistinctAccountRegionAndPartition(t *testing.T) {
 	}
 	first := base.Observations[0]
 	for _, c := range []Scope{
-		{"aws", "222222222222", "us-east-1"},
-		{"aws", "123456789012", "us-west-2"},
-		{"aws-cn", "123456789012", "cn-north-1"},
-		{"aws-us-gov", "123456789012", "us-gov-west-1"},
+		{Partition: "aws", Account: "222222222222", Region: "us-east-1"},
+		{Partition: "aws", Account: "123456789012", Region: "us-west-2"},
+		{Partition: "aws-cn", Account: "123456789012", Region: "cn-north-1"},
+		{Partition: "aws-us-gov", Account: "123456789012", Region: "us-gov-west-1"},
 	} {
 		t.Run(c.Partition+"-"+c.Account+"-"+c.Region, func(t *testing.T) {
 			f := strings.NewReplacer("123456789012", c.Account, "us-east-1", c.Region, "arn:aws:", "arn:"+c.Partition+":", `"cloud_partition":"aws"`, `"cloud_partition":"`+c.Partition+`"`).Replace(finding())
