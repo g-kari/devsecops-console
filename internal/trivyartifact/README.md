@@ -1,13 +1,13 @@
 # Trivy CI handoff v1 (offline)
 
-This package is a gate before, not a replacement for, `import-trivy`. It checks one
+The [offline CI mode of `import-trivy`](../../docs/trivy-ci-replay.md) uses this package to check one
 GitHub Actions export sidecar and the exact uncompressed report bytes, entirely
 offline. It does not acquire artifacts, authenticate the producer, execute
 Trivy, resolve findings, or write to the database.
 
 ## Trust boundary
 
-1. A future caller has to independently verify the intended repository,
+1. The caller has to independently verify the intended repository,
    full commit, workflow/run/attempt/artifact IDs, configured scan target and
    scanner version. It must positively establish scan, report export and retrieval
    success. A job conclusion alone does not verify each of those steps.

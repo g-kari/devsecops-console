@@ -23,17 +23,20 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/trivyartifact"
+	"github.com/g-kari/dependabot-alert-notice/internal/trivyingest"
 )
 
-const maxInputBytes = 10 * 1024 * 1024
-
 const usage = `Usage: import-trivy --input PATH|- --scope ACCOUNT --observed-at RFC3339 [--db PATH | --dry-run] [--run-id UUID]
+       import-trivy --input PATH|- --scope ACCOUNT --ci-manifest PATH --ci-expected PATH [--db PATH | --dry-run]
 
 Offline import only. Reads at most 10 MiB of local Trivy JSON.
---input and --scope must be explicit; --observed-at has no default.
+--input and --scope must be explicit.
 --db explicitly selects a SQLite file that may be created or migrated; back it up first.
 --dry-run validates and normalizes without opening any database.
---run-id is optional; otherwise a stable UUID is derived from the scope and original report bytes.
+Local mode requires --observed-at. Without --run-id the UUID binds scope and report bytes.
+CI replay requires a sidecar and an independently trusted verification record (8 KiB each).
+CI identity determines the UUID and observation time. No producer authentication is performed.
 `
 
 type options struct {
@@ -42,6 +45,8 @@ type options struct {
 	database   string
 	runID      string
 	observedAt time.Time
+	ciManifest string
+	ciExpected string
 	dryRun     bool
 }
 
@@ -71,36 +76,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	report, err := readReport(opts.input, stdin)
+	ingestRun, items, err := prepareImport(opts, stdin)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if opts.runID == "" {
-		opts.runID = reportRunID(opts.scope, report)
-	}
-	items, err := adapter.ParseTrivyJSON(bytes.NewReader(report), adapter.TrivyOptions{
-		Scope: opts.scope, RunID: opts.runID, ObservedAt: opts.observedAt,
-	})
-	if err != nil {
-		// Source-controlled strings and reader errors never enter command output.
-		_, _ = io.WriteString(stderr, "input validation failed: invalid or unsupported Trivy JSON\n")
-		return 1
-	}
-
-	at := opts.observedAt
-	digest := sha256.Sum256(report)
-	ingestRun := model.IngestRun{
-		ID: opts.runID, Connector: "trivy", Scope: opts.scope,
-		StartedAt: at, FinishedAt: &at, Result: model.IngestResultSuccess,
-		Coverage: model.IngestCoveragePartial, Cursor: "sha256:" + hex.EncodeToString(digest[:]),
-	}
-	if err := store.ValidateSecurityImport(ingestRun, items); err != nil {
-		_, _ = io.WriteString(stderr, "normalized report validation failed\n")
-		return 1
-	}
-
-	out := summary{RunID: opts.runID, DryRun: opts.dryRun}
+	out := summary{RunID: ingestRun.ID, DryRun: opts.dryRun}
 	if opts.dryRun {
 		findings, observations := make(map[string]struct{}), make(map[string]struct{})
 		for _, item := range items {
@@ -135,6 +116,58 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func prepareImport(opts options, stdin io.Reader) (model.IngestRun, []model.SecurityFinding, error) {
+	var expected trivyartifact.Expected
+	var manifest []byte
+	if opts.ciExpected != "" {
+		record, err := readInput(opts.ciExpected, nil, trivyartifact.MaxManifestBytes)
+		if err != nil {
+			return model.IngestRun{}, nil, fmt.Errorf("read CI expectation: %w", err)
+		}
+		expected, err = trivyartifact.ParseExpected(record)
+		if err != nil {
+			return model.IngestRun{}, nil, fmt.Errorf("check CI expectation: %w", err)
+		}
+		manifest, err = readInput(opts.ciManifest, nil, trivyartifact.MaxManifestBytes)
+		if err != nil {
+			return model.IngestRun{}, nil, fmt.Errorf("read CI manifest: %w", err)
+		}
+	}
+	report, err := readInput(opts.input, stdin, trivyartifact.MaxReportBytes)
+	if err != nil {
+		return model.IngestRun{}, nil, err
+	}
+	if opts.ciExpected != "" {
+		// Import the already verified batch. Never reopen the report or fall
+		// back to the local run identity when CI verification fails.
+		run, items, err := trivyingest.Prepare(opts.scope, expected, manifest, report)
+		if err != nil {
+			return model.IngestRun{}, nil, errors.New("CI verification or Trivy report validation failed")
+		}
+		return run, items, nil
+	}
+	if opts.runID == "" {
+		opts.runID = reportRunID(opts.scope, report)
+	}
+	items, err := adapter.ParseTrivyJSON(bytes.NewReader(report), adapter.TrivyOptions{
+		Scope: opts.scope, RunID: opts.runID, ObservedAt: opts.observedAt,
+	})
+	if err != nil {
+		return model.IngestRun{}, nil, errors.New("input validation failed: invalid or unsupported Trivy JSON")
+	}
+	at := opts.observedAt
+	digest := sha256.Sum256(report)
+	ingestRun := model.IngestRun{
+		ID: opts.runID, Connector: "trivy", Scope: opts.scope,
+		StartedAt: at, FinishedAt: &at, Result: model.IngestResultSuccess,
+		Coverage: model.IngestCoveragePartial, Cursor: "sha256:" + hex.EncodeToString(digest[:]),
+	}
+	if err := store.ValidateSecurityImport(ingestRun, items); err != nil {
+		return model.IngestRun{}, nil, errors.New("normalized report validation failed")
+	}
+	return ingestRun, items, nil
+}
+
 func parseOptions(args []string) (options, error) {
 	var opts options
 	var observedAt string
@@ -145,6 +178,8 @@ func parseOptions(args []string) (options, error) {
 	flags.StringVar(&observedAt, "observed-at", "", "explicit RFC3339 observation timestamp")
 	flags.StringVar(&opts.database, "db", "", "explicit SQLite file path")
 	flags.StringVar(&opts.runID, "run-id", "", "optional stable UUID")
+	flags.StringVar(&opts.ciManifest, "ci-manifest", "", "local Trivy CI sidecar")
+	flags.StringVar(&opts.ciExpected, "ci-expected", "", "separately trusted local CI verification record")
 	flags.BoolVar(&opts.dryRun, "dry-run", false, "validate without opening a database")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -163,22 +198,29 @@ func parseOptions(args []string) (options, error) {
 	}) {
 		return opts, errors.New("--scope requires a nonempty source-account scope of at most 256 bytes without control or format characters")
 	}
-	at, err := time.Parse(time.RFC3339, observedAt)
-	if err != nil || at.IsZero() {
-		return opts, errors.New("--observed-at requires an explicit, nonzero RFC3339 timestamp")
-	}
-	opts.observedAt = at.UTC()
-	runIDSet := false
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "run-id" {
-			runIDSet = true
+	set := make(map[string]bool)
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["ci-manifest"] || set["ci-expected"] {
+		if set["observed-at"] || set["run-id"] {
+			return opts, errors.New("CI replay does not accept --observed-at or --run-id")
 		}
-	})
-	if runIDSet {
-		if !validUUID(opts.runID) {
-			return opts, errors.New("--run-id requires a canonical UUID")
+		for _, path := range []string{opts.ciManifest, opts.ciExpected} {
+			if path == "" || path == "-" || !localPath(path) {
+				return opts, errors.New("CI replay requires both --ci-manifest and --ci-expected as local file paths")
+			}
 		}
-		opts.runID = strings.ToLower(opts.runID)
+	} else {
+		at, err := time.Parse(time.RFC3339, observedAt)
+		if err != nil || at.IsZero() {
+			return opts, errors.New("--observed-at requires an explicit, nonzero RFC3339 timestamp")
+		}
+		opts.observedAt = at.UTC()
+		if set["run-id"] {
+			if !validUUID(opts.runID) {
+				return opts, errors.New("--run-id requires a canonical UUID")
+			}
+			opts.runID = strings.ToLower(opts.runID)
+		}
 	}
 	if !opts.dryRun {
 		if opts.database == "" || !localPath(opts.database) || opts.database == ":memory:" || strings.ContainsAny(opts.database, "?#") {
@@ -236,7 +278,7 @@ func validUUID(id string) bool {
 	return true
 }
 
-func readReport(path string, stdin io.Reader) ([]byte, error) {
+func readInput(path string, stdin io.Reader, limit int64) ([]byte, error) {
 	reader := stdin
 	var file *os.File
 	if path != "-" {
@@ -258,21 +300,21 @@ func readReport(path string, stdin io.Reader) ([]byte, error) {
 	if reader == nil {
 		return nil, errors.New("cannot read input: stdin is unavailable")
 	}
-	report, readErr := io.ReadAll(io.LimitReader(reader, maxInputBytes+1))
+	body, readErr := io.ReadAll(io.LimitReader(reader, limit+1))
 	var closeErr error
 	if file != nil {
 		closeErr = file.Close()
 	}
 	if readErr != nil {
-		return nil, errors.New("cannot read input report")
+		return nil, errors.New("cannot read input")
 	}
 	if closeErr != nil {
 		return nil, errors.New("cannot close input file after reading")
 	}
-	if len(report) > maxInputBytes {
-		return nil, errors.New("input report exceeds the 10 MiB limit")
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("input exceeds the %d byte limit", limit)
 	}
-	return report, nil
+	return body, nil
 }
 
 func reportRunID(scope string, report []byte) string {
