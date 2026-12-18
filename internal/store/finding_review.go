@@ -20,6 +20,11 @@ func (s *Store) FindingReview(ctx context.Context, detail FindingDetail) (*model
 	if f.Source != "dependabot" || f.SourceStatus != model.SourceStatusActive || detail.OutsideMonitoring(ctx) || len(detail.Observations) == 0 {
 		return nil, nil
 	}
+	latest := detail.Observations[len(detail.Observations)-1]
+	if f.AssetID != detail.Asset.ID || latest.FindingID != f.ID ||
+		latest.Source != f.Source || latest.SourceFindingID != f.SourceFindingID {
+		return nil, nil
+	}
 	owner, repo, ok := strings.Cut(detail.Asset.NativeID, "/")
 	n, err := strconv.Atoi(strings.TrimPrefix(f.SourceFindingID, detail.Asset.NativeID+":"))
 	if !ok || err != nil || n < 1 {
@@ -50,12 +55,11 @@ func (s *Store) FindingReview(ctx context.Context, detail FindingDetail) (*model
 	if err := json.Unmarshal(alert, &a.Alert); err != nil {
 		return nil, fmt.Errorf("decode review alert: %w", err)
 	}
-	latest := detail.Observations[len(detail.Observations)-1]
 	current, err := adapter.NormalizeDependabot(a, latest.IngestRunID, latest.ObservedAt)
 	if err != nil {
 		return nil, fmt.Errorf("verify review alert: %w", err)
 	}
-	if current.Finding.ID != f.ID || current.Asset.ID != detail.Asset.ID ||
+	if current.Finding.ID != f.ID || current.Asset.ID != detail.Asset.ID || current.Finding.VulnerabilityID != f.VulnerabilityID ||
 		current.Observation.SourceFindingID != f.SourceFindingID || current.Observation.Fingerprint != latest.Fingerprint {
 		return nil, nil
 	}

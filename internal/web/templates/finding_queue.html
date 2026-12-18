@@ -6,6 +6,8 @@
     <label for="finding-view">観点</label>
     <select id="finding-view" name="view">
       <option value="list" {{if eq .Query.View "list"}}selected{{end}}>最終検出順</option>
+      <option value="owner" {{if eq .Query.View "owner"}}selected{{end}}>担当別</option>
+      <option value="due" {{if eq .Query.View "due"}}selected{{end}}>期限順</option>
       <option value="action" {{if eq .Query.View "action"}}selected{{end}}>作業別</option>
       <option value="asset" {{if eq .Query.View "asset"}}selected{{end}}>資産別</option>
       <option value="environment" {{if eq .Query.View "environment"}}selected{{end}}>環境別</option>
@@ -44,13 +46,14 @@
 </form>
 <section class="finding-results" aria-labelledby="findings-heading">
   <div class="section-heading finding-list-header">
-    <h2 id="findings-heading">{{if eq .Query.View "focus"}}1件ずつ確認{{else if eq .Query.View "action"}}作業別{{else if eq .Query.View "asset"}}資産別{{else if eq .Query.View "environment"}}環境別{{else if eq .Query.View "cve"}}CVE別{{else}}次に確認すること{{end}}</h2>
+    <h2 id="findings-heading">{{if eq .Query.View "owner"}}担当別{{else if eq .Query.View "due"}}期限順{{else if eq .Query.View "focus"}}1件ずつ確認{{else if eq .Query.View "action"}}作業別{{else if eq .Query.View "asset"}}資産別{{else if eq .Query.View "environment"}}環境別{{else if eq .Query.View "cve"}}CVE別{{else}}次に確認すること{{end}}</h2>
     <div class="page-actions">
       <a href="{{.ActionsURL}}">修正候補</a>
       <a href="/findings/saved">保存検索</a>
       <a href="{{.StatusURL}}">{{if .Query.SourceStatus}}全状態を表示{{else}}検出中のみ{{end}}</a>
     </div>
   </div>
+  {{if .Query.CaseOrder}}{{template "caseOrderNote" .}}{{end}}
   {{if .Groups}}
     <p class="finding-section-note">このページの記録を分類しています。</p>
     {{range .Groups}}
@@ -74,7 +77,7 @@
     {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">{{if eq .Query.View "focus"}}次の1件{{else}}次へ{{end}}</a>{{end}}
   </nav>
 </section>
-  <div class="finding-work-summary"><span>このページの Active（検出中） <strong>{{.Active}}</strong>件</span><span>このページの Resolved（解決済み） <strong>{{.Resolved}}</strong>件</span><a href="{{.APIURL}}">一覧の JSON</a></div>
+  <div class="finding-work-summary"><span>このページの Active（検出中） <strong>{{.Active}}</strong>件</span><span>このページの Resolved（解決済み） <strong>{{.Resolved}}</strong>件</span><a href="{{.APIURL}}">一覧の JSON{{if .Query.CaseOrder}}（最終検出順）{{end}}</a></div>
   <details class="finding-source-mix"><summary>表示中の検出元（{{len .Sources}}種類）</summary>{{if .Sources}}<ul>{{range .Sources}}<li><span>{{.Name}}</span><meter value="{{.Count}}" min="0" max="{{len $.Page.Items}}" aria-label="{{.Name}}: 表示中 {{.Count}} 件">{{.Count}}</meter><strong>{{.Count}}</strong></li>{{end}}</ul>{{else}}<p class="text-muted">表示中の Finding はありません。</p>{{end}}</details>
 <p class="finding-section-note">検出元の状態と社内の判断は別に記録されます。承認やマージは<a href="/">アラート・承認</a>から行えます。</p>
 {{end}}

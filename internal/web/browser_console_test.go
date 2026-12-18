@@ -112,6 +112,12 @@ func TestNativeConsoleBrowserQA(t *testing.T) {
 	primary, db := newFindingsAPITestServer(t)
 	primaryBoundary := browserQAConfigure(primary, at)
 	anchor := seedConsoleDependabot(t, db, "browser-synthetic", 1, "CVE-2099-0001")
+	if _, err := db.RecordInvestigation(t.Context(), store.InvestigationChange{
+		Action: "create", Name: "synthetic-case", Actor: "synthetic-actor", Owner: "synthetic-private-owner",
+		Reason: "synthetic-reason", Findings: []string{anchor}, Due: at.Add(time.Hour),
+	}, at); err != nil {
+		t.Fatal(err)
+	}
 	seedConsoleTrivy(t, db)
 	browserQASeedSources(t, db, at)
 	record := &model.AlertRecord{Alert: model.Alert{Owner: "example", Repo: "browser-rich", Number: 11, State: "open", Severity: model.SeverityCritical, CVEID: "CVE-2099-0011", PackageName: "synthetic <browser-package>", Summary: "Synthetic browser advisory", Description: "**Synthetic browser Markdown**\n\n- Real Goldmark fixture\n", CreatedAt: at.Add(-time.Hour), UpdatedAt: at.Add(-time.Hour)}, State: model.AlertStatePending, EvalStatus: model.EvalStatusDone, NotifiedAt: at, Evaluation: &model.Evaluation{Recommendation: "Review synthetic fixture", Reasoning: "**Synthetic reasoning**"}}
@@ -371,6 +377,7 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 	}
 	for _, finding := range findings.Items {
 		allowedPaths["/findings/"+finding.ID] = true
+		allowedPaths["/findings/"+finding.ID+"/priority-preview"] = true
 		allowedPaths["/settings/finding-context/"+finding.ID] = true
 	}
 	for _, record := range s.store.List() {

@@ -4,6 +4,7 @@
     <h2 id="saved-heading" tabindex="-1">検索結果 {{.Page.Total}}件</h2>
   </div>
   <p class="finding-section-note">検索日時 {{.Checked}}（UTC）。分類は表示中の記録が対象です。詳細と資産は別タブで開きます。</p>
+  {{if .Query.CaseOrder}}{{template "caseOrderNote" .}}{{end}}
   {{if .Groups}}
     {{range .Groups}}
       <section aria-label="{{.Label}}">

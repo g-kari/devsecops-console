@@ -1689,6 +1689,33 @@ async function main() {
     assert.equal(queueReturn.hash, '#'+row);
     assert(await ev(session, "!!document.querySelector('.fc-queue h3 a:target')"), 'return missed selected row');
     checks.flows.push({check:'finding columns, keyboard and grouped queue return',viewport:viewport.name,passed:true});
+    for(const view of ['owner','due']) {
+      await navigate(session, base+'/findings?view='+view);
+      assert.equal(await ev(session, "document.querySelector('.finding-item-main h3 a')?.id"), 'row-'+fixture.anchor_id);
+      assert(await ev(session, `document.body.innerText.includes('担当グループ 1') &&
+        !document.body.textContent.includes('synthetic-private-owner') &&
+        document.documentElement.scrollWidth<=window.innerWidth+1`), 'case order lost privacy or overflowed');
+    }
+    await navigate(session, base+'/findings/'+fixture.anchor_id+'/priority-preview?as_of='+encodeURIComponent(fixture.as_of));
+    const baseline=await ev(session, "document.querySelector('#preview-snapshot').value");
+    await ev(session, `(()=>{
+      document.querySelector('#assume-exposure').value='internet';
+      document.querySelector('#assume-applicability').value='affected';
+      document.querySelector('#observed-at').value='2026-11-08T00:00:00Z';
+      document.querySelector('#expires-at').value='2026-11-10T00:00:00Z';
+      document.querySelector('#comparison-form button').focus();
+    })()`);
+    await key(session, 'Enter', 'Enter', 13);
+    await until(session, "document.readyState==='complete'&&!!document.querySelector('#comparison-snapshot')", 'comparison by keyboard');
+    assert.equal(await ev(session, "document.querySelector('#preview-snapshot').value"), baseline);
+    const assumed=JSON.parse(await ev(session, "document.querySelector('#comparison-snapshot').value"));
+    assert.equal(assumed.binding.asset_id, fixture.asset_id);
+    assert.equal(assumed.binding.finding_id, fixture.anchor_id);
+    assert.equal(assumed.as_of, fixture.as_of);
+    assert.equal(assumed.assessment.applicability, 'affected');
+    assert(await ev(session, `document.body.innerText.includes('仮定による差分') &&
+      document.documentElement.scrollWidth<=window.innerWidth+1`), 'comparison missing or overflowing');
+    checks.flows.push({check:'private case order and bound comparison',viewport:viewport.name,passed:true});
     // Leave both legacy log streams, then restore the page through real browser
     // history. This covers history-cached documents as well as fresh reloads.
     await navigate(session, base+'/logs');

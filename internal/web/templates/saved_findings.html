@@ -23,6 +23,7 @@
     <div class="field"><label for="saved-view">観点</label>
       <select id="saved-view">
         <option value="list">最終検出順</option><option value="action">作業別</option><option value="asset">資産別</option>
+        <option value="owner">担当別</option><option value="due">期限順</option>
         <option value="environment">環境別</option><option value="cve">CVE別</option><option value="focus">1件ずつ</option>
       </select>
     </div>
@@ -43,7 +44,7 @@
       <div class="field"><label for="saved-cve">CVE</label><input id="saved-cve" type="text" maxlength="28" placeholder="CVE-2099-0001"></div>
       <div class="field"><label for="saved-limit">1ページの件数</label><input id="saved-limit" type="number" required min="1" max="200" value="50"></div>
     </div>
-    <p class="field-hint">「1件ずつ」では表示を1件に固定します。優先度と担当は未連携のため条件に含みません。</p>
+    <p class="field-hint">「1件ずつ」では表示を1件に固定します。担当別・期限順は並べ替えに使えます。優先度や担当名での絞り込みはできません。</p>
   </details>
   <div class="field">
     <label for="saved-name">保存名（保存時のみ必須）</label>
