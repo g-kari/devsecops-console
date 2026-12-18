@@ -1,0 +1,24 @@
+{
+  "NextToken": "private-token",
+  "Findings": [{
+    "class_uid": 2002,
+    "severity_id": 4,
+    "status_id": 1,
+    "cloud": {"provider": "AWS", "account": {"uid": "123456789012"}, "region": "us-east-1", "cloud_partition": "aws"},
+    "metadata": {
+      "version": "1.6.0", "uid": "private-hub-id",
+      "product": {"uid": "arn:aws:securityhub:us-east-1::productv2/aws/inspector"}
+    },
+    "finding_info": {
+      "uid": "arn:aws:inspector2:us-east-1:123456789012:finding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "modified_time_dt": "2026-12-07T09:00:00Z",
+      "title": "private-title", "desc": "private-description"
+    },
+    "resources": [{
+      "type": "AWS::EC2::Instance",
+      "uid": "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0"
+    }],
+    "vulnerabilities": [{"cve": {"uid": "CVE-2099-10001"}}],
+    "comment": "private-comment"
+  }]
+}

@@ -1,15 +1,15 @@
 # AWS Security Hub OCSF offline projection
 
-This is the initial KAZAMI-281 OCSF adapter, separate from Security Hub CSPM
-ASFF. It accepts the decoded HTTP JSON shape of one successful
+This KAZAMI-281 adapter handles the JSON body of successful
 [GetFindingsV2](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_GetFindingsV2.html)
-page, using only synthetic test data. This is not an authorization check for an
-AWS connection. The caller must establish a trusted account/partition/region
+responses. Tests use only synthetic data. The caller must establish a trusted account/partition/region
 independently of the body. Transport/HTTP success must be checked by the future
 caller before invoking the parser.
 
-- The deliberately narrow subset is Amazon Inspector, OCSF 1.6.0 Vulnerability
-  Finding (class 2002), named AWS source account/region and regional ARNs.
+- The supported OCSF 1.6.0 subset covers Inspector Vulnerability Finding
+  (2002) and GuardDuty [Detection Finding](https://github.com/ocsf/ocsf-schema/blob/v1.6.0/events/findings/detection_finding.json)
+  (2004) with a named source account, region and regional ARNs. The latter
+  requires productv2/aws/guardduty and a full detector/finding ARN.
   Product UID and the native finding UID are used for identity, along with
   account, region and partition. CVE identifiers are optional metadata and
   never decide identity. Resources are keyed individually. This implementation
@@ -30,11 +30,9 @@ caller before invoking the parser.
   timestamp fail rather than overwriting older data. No source status,
   including Resolved, makes a local triage decision. No page, including an
   empty last page, proves complete inventory or authorizes removal.
-- No AWS integration/region availability verification, credentials, workflow
-  activation, SQL writes, multi-page reconciliation, persistence, UI, cross-
-  source grouping or real response validation is included. Additional
-  sources (including direct GuardDuty), unverified AWS payload variants, and
-  provider contract tests remain separate.
+- [Common finding projection](../adapter/aws.md) documents bounded multi-page
+  handling, direct GuardDuty and cross-source correlation. There is no
+  collector, durable reconciliation, SQL write, UI or live AWS validation.
 
 References: [AWS's OCSF version](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-ocsf.html),
 [AWS finding identifier](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_OcsfFindingIdentifier.html),
