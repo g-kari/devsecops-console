@@ -16,6 +16,8 @@ import (
 // Closed vocabularies keep arbitrary free text and pasted payloads out of the
 // catalog. The temporary search's user-supplied name never leaves the page.
 var privateSearchNames = []string{"初動確認", "担当確認", "修正版の確認", "本番の確認", "期限の確認", "再検査", "調査中", "引き継ぎ"}
+var privateSources = []string{"dependabot", "trivy", "github_code_scanning", "github_secret_scanning", "cloudflare_waf", "cyclonedx", "sbom_feed"}
+var privateEnvironments = []string{"production", "prod", "staging", "stage", "development", "dev", "test"}
 var privateSearchID = regexp.MustCompile("^[A-Z2-7]{26,64}$")
 
 func privateAccess(r *http.Request, op webauth.Operation) (webRequest, bool) {
@@ -43,8 +45,8 @@ func privateConditions(item store.PrivateSearch) (savedSearch, string, bool) {
 	raw, err := url.ParseQuery(item.Conditions)
 	if err != nil || raw.Has("q") || raw.Has("offset") ||
 		(search.AssetID != "" && !validFindingAPIID(search.AssetID)) ||
-		!slices.Contains([]string{"", "dependabot", "trivy", "github_code_scanning", "github_secret_scanning", "cloudflare_waf"}, search.Source) ||
-		!slices.Contains([]string{"", "production", "prod", "staging", "stage", "development", "dev", "test"}, search.filters.Environment) {
+		(search.Source != "" && !slices.Contains(privateSources, search.Source)) ||
+		(search.filters.Environment != "" && !slices.Contains(privateEnvironments, search.filters.Environment)) {
 		return savedSearch{}, "", false
 	}
 	values := search.values()

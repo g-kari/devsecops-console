@@ -303,9 +303,8 @@
       if (!remove) {
         const values = read();
         if (!values) return;
-        if (values.q ||
-            !['', 'dependabot', 'trivy', 'github_code_scanning', 'github_secret_scanning', 'cloudflare_waf'].includes(values.source) ||
-            !['', 'production', 'prod', 'staging', 'stage', 'development', 'dev', 'test'].includes(values.environment) ||
+        const listed = key => !values[key] || Array.from(element(key + 's').options).some(o => o.value === values[key]);
+        if (values.q || !listed('source') || !listed('environment') ||
             (values.asset_id && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(values.asset_id)) ||
             (values.cve && !/^CVE-\d{4}-\d{4,}$/i.test(values.cve))) {
           access.textContent = '検索語は空にし、検出元・環境・資産 ID・CVE を確認してください。自由入力は一時保存で使えます。';

@@ -180,6 +180,8 @@ test('private history reloads the current owner and revision without serializing
       replaceState(state) { history[position] = state; },
     };
     field('private').dataset = { version: 'v1' };
+    field('sources').options = [{ value: 'cyclonedx' }];
+    field('environments').options = [{ value: 'prod' }];
     start(fetch);
     page.pageshow();
     return { field, page };
@@ -228,10 +230,17 @@ test('private history reloads the current owner and revision without serializing
   field('write').click();
   assert.equal(writes.length, 0);
   field('q').value = '';
+  field('environment').value = 'prod';
+  field('source').value = 'unlisted';
+  field('write').click();
+  assert.equal(writes.length, 0);
+  field('source').value = 'cyclonedx';
   field('write').click();
   await flush();
   assert.equal(writes[0].version, 'v1');
   assert.equal(writes[0].action, 'create');
+  assert.equal(new URLSearchParams(writes[0].conditions).get('source'), 'cyclonedx');
+  assert.equal(new URLSearchParams(writes[0].conditions).get('environment'), 'prod');
   assert.ok(!JSON.stringify(writes).includes('local-only'));
   assert.equal(field('output').child.id, 'c:0');
   field('priority').value = 'planned';

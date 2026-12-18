@@ -61,15 +61,19 @@ func (s *Server) handleSavedFindings(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	var names []string
-	if _, ok := privateAccess(r, webauth.Read); ok {
-		names = privateSearchNames
-	}
-	s.renderNativeFindings(w, r, http.StatusOK, "saved_findings.html", struct {
+	data := struct {
 		Title        string
 		Tasks        []string
 		PrivateNames []string
-	}{"保存検索", savedTasks(), names})
+		Sources      []string
+		Environments []string
+	}{Title: "保存検索", Tasks: savedTasks()}
+	if _, ok := privateAccess(r, webauth.Read); ok {
+		data.PrivateNames = privateSearchNames
+		data.Sources = privateSources
+		data.Environments = privateEnvironments
+	}
+	s.renderNativeFindings(w, r, http.StatusOK, "saved_findings.html", data)
 }
 
 type savedSearch struct {

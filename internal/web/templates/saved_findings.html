@@ -19,7 +19,9 @@
     <button type="button" class="btn btn-ghost interactive-scale" id="saved-delete" disabled>本人用の検索を削除</button>
     <button type="button" class="btn btn-ghost interactive-scale" id="saved-refresh">一覧を再取得</button>
   </div>
-  <p class="field-hint">下の条件を保存します。検索語は空にし、資産 ID は UUID で指定してください。環境は production、prod、staging、stage、development、dev、test に対応します。</p>
+  <p class="field-hint">下の条件を保存します。検索語は空にし、資産 ID は UUID で指定してください。検出元と環境は入力欄の候補から選べます。</p>
+  <datalist id="saved-sources">{{range .Sources}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="saved-environments">{{range .Environments}}<option value="{{.}}"></option>{{end}}</datalist>
   <p class="field-hint" id="saved-access" role="status"></p>
 </section>
 <h2>このページの一時保存</h2>
@@ -40,7 +42,7 @@
   <div class="finding-filter-grid">
     <div class="field"><label for="saved-q">検索語</label><input id="saved-q" type="text" maxlength="256" placeholder="資産名・パッケージ・CVE など"></div>
     <div class="field"><label for="saved-task">作業の種類</label><select id="saved-task"><option value="">すべて</option>{{range .Tasks}}<option>{{.}}</option>{{end}}</select></div>
-    <div class="field"><label for="saved-environment">環境</label><input id="saved-environment" type="text" maxlength="128" placeholder="記録上の環境名と完全一致"></div>
+    <div class="field"><label for="saved-environment">環境</label><input id="saved-environment" type="text" maxlength="128" {{if .PrivateNames}}list="saved-environments"{{end}} placeholder="記録上の環境名と完全一致"></div>
     <div class="field"><label for="saved-view">観点</label>
       <select id="saved-view">
         <option value="list">最終検出順</option><option value="action">作業別</option><option value="asset">資産別</option>
@@ -52,7 +54,7 @@
   <details class="finding-context" id="saved-extra">
     <summary>検出元・状態・深刻度などで絞り込む</summary>
     <div class="finding-filter-grid">
-      <div class="field"><label for="saved-source">検出元</label><input id="saved-source" type="text" maxlength="64" placeholder="すべて"></div>
+      <div class="field"><label for="saved-source">検出元</label><input id="saved-source" type="text" maxlength="64" {{if .PrivateNames}}list="saved-sources"{{end}} placeholder="すべて"></div>
       <div class="field"><label for="saved-source_status">検出元の状態</label><select id="saved-source_status">
         <option value="">すべて</option><option value="active">検出中</option><option value="resolved">検出元で解決</option>
         <option value="suppressed">抑制中</option><option value="unknown">不明</option>

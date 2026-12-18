@@ -18,7 +18,7 @@
 
 「新しい検索」を選び、下のフォームで条件を指定して本人用の保存名を選びます。「本人用に保存」で登録し、先頭ページから検索します。選択した検索の条件や名前を変えて「本人用の条件を更新」で置き換えます。別の画面で更新された場合は、最新の一覧から選び直してください。
 
-検出元は `dependabot`、`trivy`、`github_code_scanning`、`github_secret_scanning`、`cloudflare_waf`、環境は `production`、`prod`、`staging`、`stage`、`development`、`dev`、`test` が対象です。自由入力が必要な検索にはページ内の一時保存を使います。優先度の絞り込みはほかの条件に一致した全件を評価するため、時間切れの場合は件数を表示せず失敗します。条件を絞ってから再検索してください。
+検出元は `dependabot`、`trivy`、`github_code_scanning`、`github_secret_scanning`、`cloudflare_waf`、`cyclonedx`、`sbom_feed`、環境は `production`、`prod`、`staging`、`stage`、`development`、`dev`、`test` が対象です。自由入力が必要な検索にはページ内の一時保存を使います。優先度の絞り込みはほかの条件に一致した全件を評価するため、時間切れの場合は件数を表示せず失敗します。条件を絞ってから再検索してください。
 
 ## ページ内の一時保存
 
