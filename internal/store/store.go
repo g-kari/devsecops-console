@@ -210,6 +210,9 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS notification_batches (group_key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL, repo TEXT NOT NULL, fingerprint TEXT NOT NULL, sent_fingerprint TEXT NOT NULL DEFAULT '', due_at INTEGER)`); err != nil {
 		return fmt.Errorf("通知待機テーブル作成失敗: %w", err)
 	}
+	if _, err := s.db.Exec(findingDeliverySchema); err != nil {
+		return fmt.Errorf("create finding delivery receipts: %w", err)
+	}
 	return s.migrateSecurity()
 }
 

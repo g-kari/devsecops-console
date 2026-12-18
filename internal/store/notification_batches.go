@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"time"
 )
@@ -44,7 +46,13 @@ func (s *Store) DueNotifications(scope string, now time.Time) ([]NotificationBat
 
 // CompleteNotification は送信成功を記録し、送信中に届いた別の変更を保持する。
 func (s *Store) CompleteNotification(key, fingerprint string, next time.Time) error {
-	_, err := s.db.Exec(`UPDATE notification_batches SET sent_fingerprint=?,due_at=CASE WHEN fingerprint=? THEN NULL ELSE ? END WHERE group_key=?`, fingerprint, fingerprint, next.UnixNano(), key)
+	return completeNotification(context.Background(), s.db, key, fingerprint, next)
+}
+
+func completeNotification(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, key, fingerprint string, next time.Time) error {
+	_, err := db.ExecContext(ctx, `UPDATE notification_batches SET sent_fingerprint=?,due_at=CASE WHEN fingerprint=? THEN NULL ELSE ? END WHERE group_key=?`, fingerprint, fingerprint, next.UnixNano(), key)
 	if err != nil {
 		return fmt.Errorf("通知完了保存失敗: %w", err)
 	}

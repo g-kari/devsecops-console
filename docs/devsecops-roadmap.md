@@ -283,6 +283,8 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 
 ### 7.3 ソース横断通知
 
+K279 では [共通 Finding の通知バッチ](finding-notifications.md) を合成台帳と模擬送信で検証する。収集結果、重要度、個別判断の差分を扱う。通常起動時の通知先や送信処理は変更しない。
+
 既存の Slack/Discord バッチを拡張し、finding/priority/coverage failure/overdue/exception/action の共通 event を受ける。
 
 - 宛先、受信対象 scope、severity/priority、集約窓、重複抑制、初期大量取り込みの扱い、送信時の権限・監視判定を明示する。新しい source の導入で無条件に通知を開始しない。

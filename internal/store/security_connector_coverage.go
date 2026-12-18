@@ -106,12 +106,23 @@ func (s *Store) QueryConnectorCoverage(ctx context.Context, q ConnectorStatusQue
 		return ConnectorCoveragePage{}, fmt.Errorf("begin connector coverage: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	p, err := readConnectorCoverage(ctx, tx, q)
+	if err != nil {
+		return ConnectorCoveragePage{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ConnectorCoveragePage{}, fmt.Errorf("finish connector coverage: %w", err)
+	}
+	return p, nil
+}
+
+func readConnectorCoverage(ctx context.Context, tx *sql.Tx, q ConnectorStatusQuery) (ConnectorCoveragePage, error) {
 	p := ConnectorCoveragePage{Source: q.Source, AsOf: q.AsOf.UTC(), Basis: "inventory", InventoryState: "unknown", Limit: q.Limit, Offset: q.Offset, Items: []ConnectorCoverageItem{}, Groups: []ConnectorCoverageGroup{}}
 	at := p.AsOf.Format(inventoryClock)
 	var from, until string
 	var rev int64
 	var count, versions int
-	err = tx.QueryRowContext(ctx, `SELECT revision,valid_from,valid_until,state,target_count,count(*) OVER ()
+	err := tx.QueryRowContext(ctx, `SELECT revision,valid_from,valid_until,state,target_count,count(*) OVER ()
  FROM connector_inventories WHERE source=? AND valid_from<=? AND valid_until>? LIMIT 1`, q.Source, at, at).Scan(&rev, &from, &until, &p.InventoryState, &count, &versions)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Do not use live settings to fill a gap in retained history.
@@ -144,9 +155,6 @@ func (s *Store) QueryConnectorCoverage(ctx context.Context, q ConnectorStatusQue
 			return ConnectorCoveragePage{}, ErrInvalidConnectorSnapshot
 		}
 		p.ProjectTargets(items, q.Scope)
-	}
-	if err := tx.Commit(); err != nil {
-		return ConnectorCoveragePage{}, fmt.Errorf("finish connector coverage: %w", err)
 	}
 	return p, nil
 }
