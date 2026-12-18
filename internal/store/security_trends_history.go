@@ -142,7 +142,8 @@ func dailyInventories(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Secu
 // At most one case and a cursor over the requested days are needed. A revision
 // exactly at midnight belongs to the next day, even for a shortened deadline.
 const trendCasesSQL = `SELECT case_id,revision,json_extract(body_json,'$.at'),
-    json_extract(body_json,'$.due'),json_extract(body_json,'$.status')
+    json_extract(body_json,'$.due'),json_extract(body_json,'$.status'),
+    coalesce(json_extract(body_json,'$.action'),'')
     FROM investigation_revisions ORDER BY case_id,revision LIMIT ?`
 
 func readDailyCases(ctx context.Context, tx *sql.Tx, q TrendQuery, days []SecurityTrendDay) error {
@@ -154,6 +155,7 @@ func readDailyCases(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Securi
 	var id, status string
 	var opened, last, due time.Time
 	var cursor, revision, total int
+	var closedOnce bool
 	until := func(next time.Time) {
 		for cursor < len(days) {
 			end := q.Start.AddDate(0, 0, cursor+1)
@@ -179,9 +181,9 @@ func readDailyCases(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Securi
 		if total > maxTrendRevisions {
 			return ErrTrendLimit
 		}
-		var key, raw, deadline, state string
+		var key, raw, deadline, state, action string
 		var rev int
-		if err := rows.Scan(&key, &rev, &raw, &deadline, &state); err != nil {
+		if err := rows.Scan(&key, &rev, &raw, &deadline, &state, &action); err != nil {
 			return fmt.Errorf("scan case revision: %w", err)
 		}
 		at, err1 := connectorStatusTime(raw)
@@ -192,14 +194,18 @@ func readDailyCases(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Securi
 		if key != id {
 			until(q.End)
 			id, status, cursor, revision, opened, last = key, "", 0, 0, at, at
+			closedOnce = false
 		}
-		if rev != revision+1 || at.Before(last) || (status == "closed" && state != "closed") {
+		reopened := status == "closed" && state == "in_progress" && action == "reopen"
+		if rev != revision+1 || at.Before(last) || (status == "closed" && state != "closed" && !reopened) {
 			return fmt.Errorf("inconsistent case revision history")
 		}
 		until(at)
 		switch state {
 		case "closed":
-			if status != "closed" && !at.Before(q.Start) && at.Before(q.End) {
+			// Reopening changes the backlog, but only the first closure counts
+			// towards SLA, even when it predates the requested window.
+			if !closedOnce && !at.Before(q.Start) && at.Before(q.End) {
 				d := &days[at.Sub(q.Start)/trendDay]
 				d.Closed++
 				if at.Before(dueAt) {
@@ -207,6 +213,7 @@ func readDailyCases(ctx context.Context, tx *sql.Tx, q TrendQuery, days []Securi
 				}
 				d.MeanHours += (at.Sub(opened).Hours() - d.MeanHours) / float64(d.Closed)
 			}
+			closedOnce = true
 		case "new", "triaged", "in_progress":
 		default:
 			return fmt.Errorf("unknown case status")

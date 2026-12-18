@@ -159,3 +159,67 @@ func TestInvestigationAuditRollbackAndDetach(t *testing.T) {
 		t.Fatalf("accepted inconsistent original asset: %v", err)
 	}
 }
+
+func TestInvestigationReopenAfterLateObservationKeepsDailyHistory(t *testing.T) {
+	db, q, id := trendFixture(t)
+	ctx := t.Context()
+	c, err := db.RecordInvestigation(ctx, InvestigationChange{
+		Action: "create", Actor: "analyst", Reason: "review", Findings: []string{id},
+		Name: "case", Owner: "team", Due: q.Start.Add(12 * time.Hour),
+	}, q.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeCase := func(revision int, at time.Time) {
+		t.Helper()
+		if _, err := db.RecordInvestigation(ctx, InvestigationChange{
+			Action: "update", ID: c.ID, Revision: revision, Status: "closed", Actor: "analyst", Reason: "done",
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe := func(state string, hour int) string {
+		t.Helper()
+		run, items := codeScanningImportFixture(t, state, q.Start.Add(time.Duration(hour)*time.Hour), 110+hour)
+		if _, err := db.ImportSecurityFindings(ctx, run, items); err != nil {
+			t.Fatal(err)
+		}
+		return items[0].Observation.ID
+	}
+	observe("fixed", 2)
+	closeCase(1, q.Start.Add(2*time.Hour))
+	evidence := observe("open", 3)
+	observe("fixed", 1)
+	detail, err := db.GetFindingDetail(ctx, id)
+	if err != nil || len(detail.Observations) != 4 || len(detail.Events) != 3 ||
+		detail.Finding.SourceStatus != model.SourceStatusActive || !detail.Events[2].Timestamp.Equal(q.Start.Add(3*time.Hour)) {
+		t.Fatalf("late observation should not change the latest transition: %+v err=%v", detail, err)
+	}
+	if _, err := db.WriteAuditedInvestigation(ctx, InvestigationChange{
+		Action: "reopen", ID: c.ID, Revision: 2, Target: id, Evidence: evidence, Reason: "confirmed",
+	}, InvestigationAccess{
+		Anchor: id, DecisionID: strings.Repeat("a", 64), ActorDigest: strings.Repeat("b", 64),
+		Recheck: func([]InvestigationMember) (time.Time, error) { return q.Start.Add(24 * time.Hour), nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closeCase(3, q.Start.Add(48*time.Hour))
+	days, err := db.QuerySecurityTrends(ctx, q)
+	if err != nil || len(days) != 3 || days[0].Closed != 1 || days[0].OnTime != 1 || days[0].MeanHours != 2 ||
+		days[0].ObservedReopens != 1 || days[1].Open != 1 || days[1].Overdue != 1 || days[2].Open != 0 || days[2].Closed != 0 {
+		t.Fatalf("expected backlog after reopen and only the first closure in SLA: days=%+v err=%v", days, err)
+	}
+	q.Start = q.Start.Add(24 * time.Hour)
+	if days, err := db.QuerySecurityTrends(ctx, q); err != nil || len(days) != 2 || days[0].Open != 1 || days[1].Closed != 0 {
+		t.Fatalf("first closure predates window: days=%+v err=%v", days, err)
+	}
+	// A plain update still cannot resume a closed case.
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO investigation_revisions
+		SELECT case_id,5,json_set(body_json,'$.revision',5,'$.status','in_progress')
+		FROM investigation_revisions WHERE case_id=? AND revision=4`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.QuerySecurityTrends(ctx, q); err == nil {
+		t.Fatal("accepted a closed-to-in-progress update without an explicit reopen")
+	}
+}
