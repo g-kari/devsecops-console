@@ -160,6 +160,9 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, connectorInventorySchema); err != nil {
 		return fmt.Errorf("migrate connector inventory: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, awsCollectionSchema); err != nil {
+		return fmt.Errorf("migrate AWS collection: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, sbomSchema); err != nil {
 		return fmt.Errorf("migrate SBOM history: %w", err)
 	}

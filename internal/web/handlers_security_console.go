@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/awswire"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
@@ -40,6 +41,7 @@ type nativeIntegrationsPage struct {
 	Title                        string
 	Query                        store.ConnectorStatusQuery
 	Page                         store.ConnectorStatusPage
+	AWS                          store.AWSCollectionPage
 	HasEvaluation                bool
 	PreviousURL, NextURL, APIURL string
 }
@@ -186,6 +188,20 @@ func parseConsoleAssetQuery(raw string) (store.ConsoleAssetQuery, error) {
 		return store.ConsoleAssetQuery{}, err
 	}
 	query := store.ConsoleAssetQuery{Search: values.Get("q"), Provider: values.Get("provider"), Account: values.Get("account"), Region: values.Get("region"), Environment: values.Get("environment"), Criticality: values.Get("criticality"), Source: values.Get("source"), Limit: limit, Offset: offset}
+	// Convert an exact regional ARN to the stored native digest before
+	// rendering search fields, navigation links or return URLs.
+	if query.Provider == "aws" && strings.HasPrefix(query.Search, "arn:") {
+		parts := strings.SplitN(query.Search, ":", 6)
+		if len(parts) != 6 {
+			return store.ConsoleAssetQuery{}, errors.New("invalid regional ARN")
+		}
+		scope := awswire.Scope{Partition: parts[1], Account: parts[4], Region: parts[3]}
+		if _, ok := scope.RegionalARN(query.Search); !ok || !scope.Valid() ||
+			(query.Account != "" && query.Account != scope.Account) || (query.Region != "" && query.Region != scope.Region) {
+			return store.ConsoleAssetQuery{}, errors.New("invalid regional ARN scope")
+		}
+		query.Account, query.Region, query.Search = scope.Account, scope.Region, scope.AssetKey(query.Search)
+	}
 	if err := store.ValidateConsoleAssetQuery(query); err != nil {
 		return store.ConsoleAssetQuery{}, err
 	}
@@ -342,6 +358,9 @@ func (s *Server) handleNativeIntegrations(w http.ResponseWriter, r *http.Request
 	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if evaluate {
 		data.Page, err = s.store.QueryConnectorStatusPage(r.Context(), query)
+		if err == nil && query.Source == "" && query.Scope == "" {
+			data.AWS, err = s.store.QueryAWSCollectionStatus(r.Context(), query.AsOf)
+		}
 		if err != nil {
 			slog.ErrorContext(r.Context(), "Recorded integrations read failed", "error", err)
 			s.nativeConsoleError(w, r, http.StatusInternalServerError)
