@@ -75,7 +75,7 @@ Only tests compose the private `internal/web` protected handler with an
 in-memory authority. They use `httptest`, a fixed clock and temporary data.
 No CLI, listener, callback, configuration switch or request parameter can
 activate this path. Run
-`go test ./internal/web ./internal/store -run '^(TestWebAccess|TestAuditedFindingContext)' -count=1`.
+`go test ./internal/web ./internal/store ./internal/findingtriage -run '^(TestWebAccess|TestAuditedFindingContext|TestFindingTriage|TestPlan|TestRiskAcceptance|TestCloseAndReopen)' -count=1`.
 
 1. The synthetic ingress supplies private request-context evidence bound to the
    expected client, issuer, subject, session digest and validity interval. The
@@ -99,7 +99,7 @@ activate this path. Run
 | `console` | Read | Dashboard, alerts, vulnerability report, native overview, Assets, Findings including related data, saved views, priority previews, list APIs and OpenAPI |
 | `asset:<uuid>` | Read | Individual Finding JSON for the persisted Asset |
 | `asset:<uuid>` | Investigate | GET and POST of the Finding deployment context editor, including the Asset return path |
-| `asset:<uuid>` | Triage | Test-only POST to the detached planner. No product route or write |
+| `asset:<uuid>` | Triage | Private GET of decision history and POST of a local decision in the synthetic router only |
 | `console` | ManageConnections | Integration and coverage pages and connector status APIs |
 | `console` | ManageOperations | Appearance and revision-bound repository include/exclude forms |
 
@@ -139,13 +139,61 @@ configuration locks. They run synchronously and must never re-enter either.
   successful append permits publishing the in-memory snapshot. The synthetic
   handler refuses file-backed changes. This provides no crash durability.
 - Appearance records `cookie_prepared` before setting the response header.
-  The server cannot attest that a browser retained the preference. The
-  detached triage planner has no commit and emits no change receipt.
+  The server cannot attest that a browser retained the preference.
+- A [local Finding decision](#local-finding-decisions) uses one transaction
+  for the Finding projection, private history and receipt, and a corresponding
+  `finding.triage_status_changed` event. The event ID is the authorization
+  decision ID. The event records the actor digest, UTC time, and both revision
+  numbers. The shared Finding response never includes the private free text.
 
 The fixture does not serialize provider revocation with SQLite commit.
 Production session durability, cross-system ordering, recovery from unknown
 commit outcomes, and [current-status evidence](web-current-status-design.md)
 remain open. The ordinary local handlers keep their existing behavior.
+
+### Local Finding decisions
+
+Only the offline fixture registers `/api/v1/findings/{id}/triage`. Both
+methods require Analyst or Admin on the stored Asset. Viewer access to
+ordinary Finding JSON is unchanged. No client field supplies identity,
+scope, permission, approval, source status or AI evaluation.
+
+- GET returns local status, owner, revision, a single-use CSRF token and
+  up to 20 private entries in descending revision order. Use `?before=N`
+  for older entries. Revision zero requires a new Finding with no local
+  history. Inconsistent projection and history block the operation.
+- POST uses the protected form contract above. Send one each of
+  `csrf_token`, `command_id`, `revision` (the observed revision), `status`,
+  `owner` and `reason`. Owner and reason are required on every change and
+  limited to 512 and 1024 UTF-8 bytes respectively. Use local references
+  and omit credentials and source payloads. Query strings, duplicate fields
+  and unrecognized fields are rejected.
+
+| Current local status | Allowed next status |
+| --- | --- |
+| `new`, `closed`, `risk_accepted` | `triaged` |
+| `triaged` | `in_progress`, `closed`, `risk_accepted` |
+| `in_progress` | `triaged`, `closed`, `risk_accepted` |
+
+Closure requires an operator-supplied `evidence_ref` such as `CHECK-21`.
+It does not establish source resolution. Risk acceptance requires a separate
+`exception_id`. The independent synthetic authority must confirm the same
+ID, Finding, Asset and active interval (start inclusive, end exclusive) before
+writing and again before commit. Missing, changed or revoked evidence blocks
+the write. The revision retains the ID and interval. A [case note](cases.md),
+legacy approval or AI recommendation never supplies this authority. Neither
+expiry nor a later observation automatically changes a recorded decision.
+Reopen explicitly through `triaged` for reassessment.
+
+The workspace-wide command ID binds the entire command to the verified
+issuer, subject and resolved scope. A retry with a fresh CSRF token and
+the same command returns the original revision, status and application
+time after checking current access. This remains a historical receipt after
+later changes or exception expiry. It never extends an approval. A stale
+revision, a disallowed transition or different content under an existing
+key returns 409. An unavailable receipt lookup or failed commit returns
+503 without claiming success. No connector, notification, legacy approval,
+source state or investigation is changed by this operation.
 
 ## Verification and remaining integration
 
