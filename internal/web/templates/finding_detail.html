@@ -82,8 +82,15 @@
 {{end}}
 
 {{define "nativeRelated"}}
-<section class="card"{{if not .Queue}} id="related"{{end}} aria-labelledby="related-heading"><div class="section-heading"><div><h2 id="related-heading">同じ CVE の検出記録</h2><p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / {{.Related.Total}} 件。関連付けのみ。Finding の統合や重複排除ではありません。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p></div>{{if .Related.CVEID}}<a href="/findings/actions?cve={{.Related.CVEID}}">資産別の出典</a>{{end}}<a href="{{.RelatedURL}}">関連 JSON</a></div>
-{{if .Rows}}{{template "nativeFindingRows" .Rows}}{{else}}<p class="finding-empty">このページに関連 Finding はありません。</p>{{end}}
+<section class="card"{{if not .Queue}} id="related"{{end}} aria-labelledby="related-heading">
+<h2 id="related-heading">同じ CVE の検出記録</h2>
+<p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / 選択中の記録を除く {{.Related.Total}} 件。元の記録や履歴は個別に残ります。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p>
+<nav class="finding-jumps" aria-label="関連記録の参照">{{if .Related.CVEID}}<a href="/findings/actions?cve={{.Related.CVEID}}">資産別の出典</a>{{end}}<a href="{{.RelatedURL}}">関連 JSON</a></nav>
+{{with .Anchor}}
+<p class="finding-section-note">各ページで選択中の記録と照合します。手入力の配備情報や参考パスは一致の根拠に使いません。片方の記録がなくても、未検出や解消とは判断できません。</p>
+{{template "findingProvenance" .}}
+{{end}}
+{{if .Rows}}{{template "nativeFindingRows" .Rows}}{{else}}<p class="finding-empty">このページに関連 Finding はありません。{{if and .Anchor (eq .Related.Total 0)}}比較不能　監視範囲内に他の記録がありません。検査の有無は不明です。{{end}}</p>{{end}}
 <nav class="pagination" aria-label="関連 Findings のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">Offset {{.Related.Offset}} / 最大 {{.Related.Limit}} 件</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav></section>
 {{end}}
 

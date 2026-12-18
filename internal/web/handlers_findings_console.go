@@ -27,6 +27,7 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
+	Provenance  *findingProvenance
 	Context     deploymentView
 	DigestAsset bool
 	InQueue     bool
@@ -79,6 +80,7 @@ type nativeFindingDetailPage struct {
 	EPSS        nativeFindingSignal
 	KEV         nativeFindingSignal
 	Related     store.RelatedFindingPage
+	Anchor      *findingProvenance
 	Rows        []nativeFindingRow
 	PreviousURL string
 	NextURL     string
@@ -307,21 +309,19 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	detail, err := s.store.GetFindingDetail(r.Context(), id)
+	at := s.consoleTime()
+	work, err := s.store.GetFindingWorkDetail(r.Context(), id, limit, offset, at)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "get_finding", err)
 		return
 	}
-	related, err := s.store.QueryRelatedFindings(r.Context(), id, store.FindingQuery{Limit: limit, Offset: offset})
-	if err != nil {
-		s.nativeFindingReadError(w, r, "query_related", err)
-		return
-	}
+	detail, related := work.Detail, work.Related
 	epss, kev := nativeFindingSignals(detail.Enrichment)
 	data := nativeFindingDetailPage{
 		Title: "Finding 詳細", Detail: detail, EPSS: epss, KEV: kev, Related: related,
 		Rows: nativeFindingRows(related.FindingPage), BackURL: back, Step: findingNextStep(detail.Finding.Finding),
 	}
+	data.setProvenance(work, at)
 	contexts, err := s.store.FindingContexts(r.Context(), []string{id})
 	if err != nil {
 		s.nativeFindingReadError(w, r, "finding_context", err)
@@ -339,7 +339,7 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		s.nativeFindingReadError(w, r, "related_context", err)
 		return
 	}
-	data.Investigations, err = s.store.FindingInvestigations(r.Context(), id, s.consoleTime())
+	data.Investigations, err = s.store.FindingInvestigations(r.Context(), id, at)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "investigations", err)
 		return

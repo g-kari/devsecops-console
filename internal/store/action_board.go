@@ -13,6 +13,7 @@ import (
 // cards, including individual records that are not update candidates.
 type ActionBoard struct {
 	Items                      []ActionEvidence
+	First                      *ActionEvidence
 	Records, Cards, Candidates int
 }
 
@@ -26,6 +27,8 @@ type ActionTarget struct {
 }
 
 var actionDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+const actionObservationWindow = 7 * 24 * time.Hour
 
 func missingActionField(value string) bool {
 	value = strings.TrimSpace(value)
@@ -53,7 +56,7 @@ func (e ActionEvidence) Gaps(at time.Time) ActionGaps {
 		MissingObservation: missing,
 		InvalidTime: !missing && (e.ObservedAt.After(at) || e.StartedAt.IsZero() || e.FinishedAt.IsZero() ||
 			e.ObservedAt.Before(e.StartedAt) || e.ObservedAt.After(e.FinishedAt) || e.FinishedAt.After(at)),
-		Stale:      !missing && at.Sub(e.ObservedAt) > 7*24*time.Hour,
+		Stale:      !missing && at.Sub(e.ObservedAt) > actionObservationWindow,
 		Partial:    partial,
 		Incomplete: !partial && (e.Result != model.IngestResultSuccess || e.Coverage != model.IngestCoverageFull),
 		Unbound: !e.Bound || e.Ambiguous || missingActionField(e.Source) || missingActionField(e.SourceFindingID) ||
@@ -85,6 +88,10 @@ func (s *Store) QueryActionBoard(ctx context.Context, query FindingQuery, at tim
 	var board ActionBoard
 	groups := make(map[ActionTarget]int)
 	include := func(e ActionEvidence) bool {
+		if query.CVEID != "" && board.First == nil {
+			first := e
+			board.First = &first
+		}
 		pos := board.Cards
 		if key, ok := e.Target(at); ok {
 			if prior, found := groups[key]; found {

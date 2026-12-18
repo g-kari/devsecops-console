@@ -1656,6 +1656,19 @@ async function main() {
     await follow(session, 'article a[href$="#audit"]');
     assert(await ev(session, "!!document.querySelector('#audit:target #observations-heading')"), 'action link missed observation evidence');
     checks.flows.push({check:'filtered action board, paging and evidence',viewport:viewport.name,passed:true});
+    await navigate(session, base+'/findings/'+fixture.anchor_id+'?list=limit%3D5');
+    await follow(session, '#open-related');
+    await ev(session, "document.querySelector('#related .finding-item [data-evidence-for] summary').focus()");
+    await key(session, 'Enter', 'Enter', 13);
+    assert(await ev(session, `(()=>{
+      const panel=document.querySelector('#related:target');
+      const [anchor,peer]=panel.querySelectorAll('[data-evidence-for]');
+      return anchor.dataset.evidenceFor===${JSON.stringify(fixture.anchor_id)} && anchor.innerText.includes('dependabot') &&
+        peer.innerText.includes('trivy') && peer.innerText.includes('比較不能') && peer.innerText.includes('部分取得') &&
+        peer.innerText.includes('package-lock.json') && peer.querySelector('details[open]')?.innerText.includes('観測 ID') &&
+        panel.scrollWidth<=panel.clientWidth+1 && document.documentElement.scrollWidth<=window.innerWidth+1;
+    })()`), 'same-CVE evidence lost its anchor, collection limits or keyboard access');
+    checks.flows.push({check:'same-CVE evidence in work detail',viewport:viewport.name,passed:true});
     // Walk the contextual finding from the grouped queue using keyboard links.
     // Only the newest panes should remain visible as the viewport fills up.
     await navigate(session, base+'/findings?limit=5&view=asset');

@@ -149,6 +149,17 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 		return FindingDetail{}, fmt.Errorf("begin finding detail: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	detail, err := readFindingDetail(ctx, tx, id)
+	if err != nil {
+		return FindingDetail{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return FindingDetail{}, fmt.Errorf("finish finding detail: %w", err)
+	}
+	return detail, nil
+}
+
+func readFindingDetail(ctx context.Context, tx *sql.Tx, id string) (FindingDetail, error) {
 	var findingBody, assetBody string
 	if err := tx.QueryRowContext(ctx, `SELECT f.body_json,a.body_json FROM findings AS f JOIN assets AS a ON a.id=f.asset_id WHERE f.id=?`, id).Scan(&findingBody, &assetBody); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -161,10 +172,11 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	if err := json.Unmarshal([]byte(findingBody), &finding); err != nil {
 		return FindingDetail{}, fmt.Errorf("decode finding detail: %w", err)
 	}
-	detail.Finding, err = projectFinding(ctx, tx, finding, "")
+	view, err := projectFinding(ctx, tx, finding, "")
 	if err != nil {
 		return FindingDetail{}, fmt.Errorf("project finding detail: %w", err)
 	}
+	detail.Finding = view
 	if err := json.Unmarshal([]byte(assetBody), &detail.Asset); err != nil {
 		return FindingDetail{}, fmt.Errorf("decode finding asset: %w", err)
 	}
@@ -192,9 +204,6 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	}
 	if enrichment, ok := enrichments[detail.Finding.ID]; ok {
 		detail.Enrichment = &enrichment
-	}
-	if err := tx.Commit(); err != nil {
-		return FindingDetail{}, fmt.Errorf("finish finding detail: %w", err)
 	}
 	return detail, nil
 }
