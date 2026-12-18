@@ -38,6 +38,12 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "表示モードが不正です", http.StatusBadRequest)
 		return
 	}
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		if err := auth.recordLocalChange(r, "cookie_prepared", themeCookie, 0, 0); err != nil {
+			webChangeError(w, err)
+			return
+		}
+	}
 	http.SetCookie(w, pref)
 	http.Redirect(w, r, "/settings#appearance", http.StatusSeeOther)
 }

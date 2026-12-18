@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -263,11 +266,36 @@ func TestWebAccessUsesPersistedAssetAndLocalRoles(t *testing.T) {
 	f.grant(t, scope, webauth.Viewer)
 	serveAccess(t, h, f.request("POST", editor, form), 403)
 	f.grant(t, scope, webauth.Analyst)
+	before, err := db.QueryEvents(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lose access after dispatch while the transaction is in progress.
+	g := f.gate
+	reads := 0
+	g.lookup = func(key [32]byte) (*webSession, *webauth.Policy) {
+		reads++
+		if reads == 3 {
+			return nil, nil
+		}
+		return f.gate.lookup(key)
+	}
+	serveAccess(t, s.protectedHandler(s.routes(), g), f.request("POST", editor, form), 403)
+	form.Set("csrf_token", f.session.token())
 	serveAccess(t, h, f.request("POST", editor, form), 303)
+	decision := f.events[len(f.events)-1]
 	serveAccess(t, h, f.request("POST", editor, form), 403)
 	rows, err := db.FindingContexts(t.Context(), []string{id})
 	if err != nil || len(rows[id]) != 1 {
 		t.Fatalf("saved contexts=%d, want 1: %v", len(rows[id]), err)
+	}
+	after, err := db.QueryEvents(t.Context(), id)
+	if err != nil || len(after) != len(before)+1 {
+		t.Fatalf("want one committed event: %v", err)
+	}
+	event := after[len(before)]
+	if event.ID != decision.id || event.Actor != "web:"+decision.actor || event.AfterRef != strconv.FormatInt(rows[id][0].Revision, 10) {
+		t.Fatalf("receipt does not match decision and saved revision: %+v", event)
 	}
 }
 
@@ -307,7 +335,7 @@ func TestWebAccessAdminCSRFAndDecisionAudit(t *testing.T) {
 	serveAccess(t, h, f.request("POST", path, form), 303)
 	serveAccess(t, h, f.request("POST", path, form), 403)
 	last := f.events[len(f.events)-2]
-	if last.result != "allow" || last.operation != webauth.ManageOperations || last.route != "POST /settings/appearance" || last.actor == "" || last.at != f.now || f.events[len(f.events)-1].result != "csrf_denied" {
+	if last.result != "cookie_prepared" || last.operation != webauth.ManageOperations || last.route != "POST /settings/appearance" || last.actor == "" || last.at != f.now || f.events[len(f.events)-1].result != "csrf_denied" {
 		t.Fatalf("missing access decision: %+v", last)
 	}
 	for _, value := range []string{token, f.cookie.Value, f.proof.subject, "forged", "dark"} {
@@ -353,9 +381,29 @@ func TestWebAccessRechecksBeforeLocalSettingsChange(t *testing.T) {
 		t.Fatal("stale admin grant survived audit")
 	}
 	f.grant(t, "console", webauth.Admin)
+	g.audit = func(e webDecision) error {
+		if e.result == "settings_committed" {
+			return errors.New("audit unavailable")
+		}
+		return f.gate.audit(e)
+	}
+	serveAccess(t, s.protectedHandler(s.routes(), g), post(), 503)
+	if s.cfg.ConfigRevision != 0 || s.cfg.Targets[0].IsExcluded("alpha") {
+		t.Fatal("settings changed without audit")
+	}
+	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	serveAccess(t, h, post(), 503)
+	if _, err := os.Stat(s.cfgPath); !errors.Is(err, os.ErrNotExist) || s.cfg.ConfigRevision != 0 {
+		t.Fatal("synthetic handler reached file-backed configuration")
+	}
+	s.cfgPath = ""
 	serveAccess(t, h, post(), 303)
 	if s.cfg.ConfigRevision != 1 || !s.cfg.Targets[0].IsExcluded("alpha") {
 		t.Fatal("admin settings did not reach the local handler")
+	}
+	commit := f.events[len(f.events)-1]
+	if commit.result != "settings_committed" || commit.before != 0 || commit.after != 1 || commit.target == "" || strings.Contains(commit.target, "alpha") || commit.id != f.events[len(f.events)-2].id {
+		t.Fatalf("settings change missing correlated receipt: %+v", commit)
 	}
 }
 

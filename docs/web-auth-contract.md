@@ -74,7 +74,8 @@ replace its policy snapshot on local role changes and recheck at execution time.
 Only tests compose the private `internal/web` protected handler with an
 in-memory authority. They use `httptest`, a fixed clock and temporary data.
 No CLI, listener, callback, configuration switch or request parameter can
-activate this path. Run `go test ./internal/web -run '^TestWebAccess' -count=1`.
+activate this path. Run
+`go test ./internal/web ./internal/store -run '^(TestWebAccess|TestAuditedFindingContext)' -count=1`.
 
 1. The synthetic ingress supplies private request-context evidence bound to the
    expected client, issuer, subject, session digest and validity interval. The
@@ -118,9 +119,33 @@ remain in effect for the ordinary handler.
 The mandatory audit sink receives a decision ID, time, hashed issuer/subject
 when authenticated, registered route or fixed fallback, scope, operation and
 result. A failed append prevents dispatch. A lost grant during audit records
-`access_changed` under the same ID. These records describe authorization only.
-Durable command receipts, atomic authorization at commit, rollback protection
-and [current-status evidence](web-current-status-design.md) remain open.
+`access_changed` under the same ID. An `allow` entry alone proves only the
+initial decision. A redirect can also occur without a write.
+
+### Evidence for completed changes
+
+The synthetic paths recheck the current session and grants at the mutation
+boundary. The authority and audit sink must be independent of the store and
+configuration locks. They run synchronously and must never re-enter either.
+
+- The protected deployment editor resolves the Asset again inside the write
+  transaction. A save or deletion and its append-only `events` row commit
+  together. The event links the decision ID, hashed actor, Finding ID, time,
+  operation and previous/new revision. Revision zero denotes absence. No
+  environment, version, form body, token or cookie value is copied into the
+  receipt. Losing access or failing to append rolls back the data change.
+- Repository settings use a synchronous `settings_committed` record with a
+  hashed target and both revisions under the configuration lock. Only a
+  successful append permits publishing the in-memory snapshot. The synthetic
+  handler refuses file-backed changes. This provides no crash durability.
+- Appearance records `cookie_prepared` before setting the response header.
+  The server cannot attest that a browser retained the preference. The
+  detached triage planner has no commit and emits no change receipt.
+
+The fixture does not serialize provider revocation with SQLite commit.
+Production session durability, cross-system ordering, recovery from unknown
+commit outcomes, and [current-status evidence](web-current-status-design.md)
+remain open. The ordinary local handlers keep their existing behavior.
 
 ## Verification and remaining integration
 

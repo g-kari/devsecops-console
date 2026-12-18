@@ -7,9 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
 
 //go:embed migrations/012_finding_context.sql
@@ -77,15 +81,32 @@ func (s *Store) FindingContexts(ctx context.Context, ids []string) (map[string][
 
 // SaveFindingContext creates an entry at revision zero or replaces a matching revision.
 func (s *Store) SaveFindingContext(ctx context.Context, c FindingContext) error {
-	return s.writeFindingContext(ctx, c, false)
+	return s.writeFindingContext(ctx, c, false, nil)
 }
 
 // DeleteFindingContext removes only the specified environment and revision.
 func (s *Store) DeleteFindingContext(ctx context.Context, c FindingContext) error {
-	return s.writeFindingContext(ctx, c, true)
+	return s.writeFindingContext(ctx, c, true, nil)
 }
 
-func (s *Store) writeFindingContext(ctx context.Context, c FindingContext, remove bool) error {
+// FindingContextAudit binds a write to a server-side authorization decision.
+// Recheck must confirm the stored Asset and current grant, returning trusted
+// time. It runs under the write lock and must never call back into the store.
+type FindingContextAudit struct {
+	DecisionID, ActorDigest string
+	Recheck                 func(assetID string) (time.Time, error)
+}
+
+// WriteAuditedFindingContext commits the protected edit and an append-only
+// receipt in one transaction. The ordinary local editor retains its own path.
+func (s *Store) WriteAuditedFindingContext(ctx context.Context, c FindingContext, remove bool, audit FindingContextAudit) error {
+	if !securityDigest(audit.DecisionID) || !securityDigest(audit.ActorDigest) || audit.Recheck == nil {
+		return errors.New("missing finding context authorization")
+	}
+	return s.writeFindingContext(ctx, c, remove, &audit)
+}
+
+func (s *Store) writeFindingContext(ctx context.Context, c FindingContext, remove bool, audit *FindingContextAudit) error {
 	if strings.TrimSpace(c.FindingID) == "" || !validSecurityQueryText(c.FindingID, 128) || c.Revision < 0 || (remove && c.Revision == 0) {
 		return ErrInvalidFindingContext
 	}
@@ -138,10 +159,43 @@ func (s *Store) writeFindingContext(ctx context.Context, c FindingContext, remov
 			return fmt.Errorf("insert finding context: %w", err)
 		}
 	}
+	if audit != nil {
+		if err := audit.appendReceipt(ctx, tx, c, remove); err != nil {
+			return fmt.Errorf("audit finding context: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit finding context: %w", err)
 	}
 	return nil
+}
+
+func (a FindingContextAudit) appendReceipt(ctx context.Context, tx *sql.Tx, c FindingContext, remove bool) error {
+	kind := "finding.context_deleted"
+	var revision int64
+	if !remove {
+		kind = "finding.context_saved"
+		err := tx.QueryRowContext(ctx, `SELECT revision FROM finding_contexts
+			WHERE finding_id=? AND asset_id=? AND environment=?`, c.FindingID, c.AssetID, c.Environment).Scan(&revision)
+		if err != nil {
+			return fmt.Errorf("read saved revision: %w", err)
+		}
+	}
+	at, err := a.Recheck(c.AssetID)
+	if err != nil {
+		return fmt.Errorf("recheck finding access: %w", err)
+	}
+	if at.IsZero() {
+		return errors.New("missing finding change time")
+	}
+	e := model.Event{ID: a.DecisionID, EntityID: c.FindingID, EventType: kind, Actor: "web:" + a.ActorDigest,
+		Timestamp: at.UTC(), BeforeRef: strconv.FormatInt(c.Revision, 10), AfterRef: strconv.FormatInt(revision, 10)}
+	body, err := json.Marshal(e)
+	if err != nil {
+		return fmt.Errorf("encode finding context event: %w", err)
+	}
+	return changeFindingContext(ctx, tx, `INSERT INTO events(id,entity_id,event_type,actor,timestamp,before_ref,after_ref,body_json)
+		VALUES(?,?,?,?,?,?,?,?)`, e.ID, e.EntityID, e.EventType, e.Actor, e.Timestamp.Format(time.RFC3339Nano), e.BeforeRef, e.AfterRef, string(body))
 }
 
 func changeFindingContext(ctx context.Context, tx *sql.Tx, query string, args ...any) error {

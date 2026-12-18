@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"path"
 	"strings"
@@ -69,17 +70,22 @@ type webRequest struct {
 	policy    *webauth.Policy
 	at        time.Time
 	submitted string
+	gate      webGate
+	decision  webDecision
 }
 
-// Authorization decisions only. These are not command commit receipts.
+// Authorization and local outcomes share the same decision ID. SQLite
+// writes use that ID for the event in the mutation's own transaction.
 type webDecision struct {
-	at        time.Time
-	id        string
-	actor     string
-	route     string
-	scope     string
-	result    string
-	operation webauth.Operation
+	at            time.Time
+	id            string
+	actor         string
+	route         string
+	scope         string
+	result        string
+	operation     webauth.Operation
+	target        string
+	before, after uint64
 }
 
 type webGate struct {
@@ -89,6 +95,54 @@ type webGate struct {
 	// when the authority cannot confirm current status.
 	lookup func([sha256.Size]byte) (*webSession, *webauth.Policy)
 	audit  func(webDecision) error
+}
+
+func webDigest(value string) string {
+	digest := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(digest[:])
+}
+
+var (
+	errWebChangeAccess = errors.New("Web access changed")
+	errWebChangeAudit  = errors.New("Web change audit unavailable")
+)
+
+// Recheck after handler validation and any wait for the owning write lock.
+// The synthetic authority and sink are independent of store/config locks.
+func (a webRequest) checkChange(r *http.Request, scope string) (time.Time, error) {
+	e := a.decision
+	e.at = a.gate.now()
+	current, ok := a.gate.current(r, e.at)
+	if !ok || current.session != a.session || scope != e.scope ||
+		!current.policy.Allows(a.session.principal, scope, e.operation, e.at) {
+		e.result = "access_changed"
+		if err := a.gate.audit(e); err != nil {
+			return time.Time{}, errWebChangeAudit
+		}
+		return time.Time{}, errWebChangeAccess
+	}
+	return e.at, nil
+}
+
+func (a webRequest) recordLocalChange(r *http.Request, result, target string, before, after uint64) error {
+	at, err := a.checkChange(r, "console")
+	if err != nil {
+		return err
+	}
+	e := a.decision
+	e.at, e.result, e.target, e.before, e.after = at, result, webDigest(target), before, after
+	if err := a.gate.audit(e); err != nil {
+		return errWebChangeAudit
+	}
+	return nil
+}
+
+func webChangeError(w http.ResponseWriter, err error) {
+	status := http.StatusServiceUnavailable
+	if errors.Is(err, errWebChangeAccess) {
+		status = http.StatusForbidden
+	}
+	http.Error(w, http.StatusText(status), status)
 }
 
 func (g webGate) current(r *http.Request, now time.Time) (webRequest, bool) {
@@ -214,7 +268,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 			return
 		}
 		route, op := webRoute(mux, r)
-		event := webDecision{id: rand.Text(), at: g.now(), route: route, operation: op}
+		event := webDecision{id: webDigest(rand.Text()), at: g.now(), route: route, operation: op}
 		record := func(result string, status int) bool {
 			event.result = result
 			if err := g.audit(event); err != nil {
@@ -232,8 +286,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 			return
 		}
 		p := auth.session.principal
-		actor := sha256.Sum256([]byte(p.Issuer + "\x00" + p.Subject))
-		event.actor = hex.EncodeToString(actor[:])
+		event.actor = webDigest(p.Issuer + "\x00" + p.Subject)
 		event.scope = s.webScope(r, route, op)
 		if !auth.policy.Allows(p, event.scope, op, event.at) {
 			record("forbidden", http.StatusForbidden)
@@ -263,6 +316,7 @@ func (s *Server) protectedHandler(mux *http.ServeMux, g webGate) http.Handler {
 			return
 		}
 		current.submitted = auth.submitted
+		current.gate, current.decision = g, event
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), webRequestKey{}, current)))
 	})
 }

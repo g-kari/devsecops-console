@@ -790,7 +790,20 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	next.ConfigRevision = currentRevision + 1
-	if s.cfgPath != "" {
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		// The synthetic transaction can publish an in-memory snapshot under
+		// cfgMu. It has no atomic protocol for a separate configuration file.
+		if s.cfgPath != "" {
+			s.cfgMu.Unlock()
+			webChangeError(w, errWebChangeAudit)
+			return
+		}
+		if err := auth.recordLocalChange(r, "settings_committed", owner+"\x00"+repo, currentRevision, next.ConfigRevision); err != nil {
+			s.cfgMu.Unlock()
+			webChangeError(w, err)
+			return
+		}
+	} else if s.cfgPath != "" {
 		if err := config.Save(s.cfgPath, &next); err != nil {
 			s.cfgMu.Unlock()
 			http.Error(w, "設定保存失敗", http.StatusInternalServerError)
