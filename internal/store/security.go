@@ -46,6 +46,12 @@ var linearLinksSchema string
 //go:embed migrations/013_connector_inventory.sql
 var connectorInventorySchema string
 
+//go:embed migrations/014_daily_trends.sql
+var dailyTrendSchema string
+
+//go:embed migrations/014_sbom.sql
+var sbomSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -65,6 +71,10 @@ func (s *Store) migrateSecurity() error {
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, securitySchema); err != nil {
 		return fmt.Errorf("security schema作成失敗: %w", err)
+	}
+	// The legacy alert backfill below also creates internal receipts.
+	if _, err := tx.ExecContext(ctx, dailyTrendSchema); err != nil {
+		return fmt.Errorf("migrate daily trend indexes and receipt origins: %w", err)
 	}
 	var applied int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_migrations WHERE version=2`).Scan(&applied); err != nil {
@@ -153,11 +163,17 @@ func (s *Store) migrateSecurity() error {
 	if _, err := tx.ExecContext(ctx, awsCollectionSchema); err != nil {
 		return fmt.Errorf("migrate AWS collection: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, sbomSchema); err != nil {
+		return fmt.Errorf("migrate SBOM history: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, findingContextSchema); err != nil {
 		return fmt.Errorf("migrate finding contexts: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, findingTriageSchema); err != nil {
+		return fmt.Errorf("migrate finding triage: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, investigationSchema); err != nil {
 		return fmt.Errorf("migrate investigations: %w", err)
@@ -225,6 +241,10 @@ func (s *Store) startIngestRun(ctx context.Context, connector, scope string, at 
 	if fingerprint != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_attempt_scope(ingest_run_id,fingerprint) VALUES(?,?)`, run.ID, hex.EncodeToString(fingerprint[:])); err != nil {
 			return run, fmt.Errorf("dependabot収集範囲の記録失敗: %w", err)
+		}
+	} else if connector == "dependabot" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_run_origins(ingest_run_id,origin) VALUES(?,'attempt')`, run.ID); err != nil {
+			return run, fmt.Errorf("record unstamped Dependabot attempt: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -335,6 +355,9 @@ func projectDependabot(ctx context.Context, tx *sql.Tx, rec model.AlertRecord, r
 		if err := insertIngestRun(ctx, tx, run); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dependabot_run_origins(ingest_run_id,origin) VALUES(?,'internal')`, id); err != nil {
+			return fmt.Errorf("record internal Dependabot projection: %w", err)
+		}
 		value, err = adapter.NormalizeDependabot(rec, id, at.UTC())
 		if err != nil {
 			return fmt.Errorf("dependabot正規化失敗: %w", err)
@@ -351,6 +374,32 @@ type storedSourceTransition struct {
 	NextSourceStatus     model.SourceStatus `json:"next_source_status"`
 	ObservationID        string             `json:"observation_id"`
 	IngestRunID          string             `json:"ingest_run_id"`
+}
+
+func projectSecurityAsset(ctx context.Context, tx *sql.Tx, a model.Asset) error {
+	var priorAssetBody string
+	assetErr := tx.QueryRowContext(ctx, `SELECT body_json FROM assets WHERE id=?`, a.ID).Scan(&priorAssetBody)
+	if assetErr != nil && assetErr != sql.ErrNoRows {
+		return fmt.Errorf("既存Asset確認失敗: %w", assetErr)
+	}
+	if assetErr == nil {
+		var prior model.Asset
+		if err := json.Unmarshal([]byte(priorAssetBody), &prior); err != nil {
+			return fmt.Errorf("既存Asset解析失敗: %w", err)
+		}
+		if prior.Type != a.Type || prior.Provider != a.Provider || prior.Account != a.Account || prior.Region != a.Region || prior.NativeID != a.NativeID {
+			return fmt.Errorf("asset identity conflict")
+		}
+	}
+
+	assetJSON, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("asset変換失敗: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO assets(id,type,provider,account,region,native_id,environment,criticality,body_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, a.ID, a.Type, a.Provider, a.Account, a.Region, a.NativeID, a.Environment, a.Criticality, string(assetJSON)); err != nil {
+		return fmt.Errorf("asset保存失敗: %w", err)
+	}
+	return nil
 }
 
 func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.SecurityFinding) error {
@@ -371,30 +420,10 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 		value.Finding.TriageStatus = previous.TriageStatus
 	}
 	changed := existingErr == sql.ErrNoRows || previousFingerprint != value.Observation.Fingerprint || previous.SourceStatus != value.Finding.SourceStatus
-	var priorAssetBody string
-	assetErr := tx.QueryRowContext(ctx, `SELECT body_json FROM assets WHERE id=?`, value.Asset.ID).Scan(&priorAssetBody)
-	if assetErr != nil && assetErr != sql.ErrNoRows {
-		return fmt.Errorf("既存Asset確認失敗: %w", assetErr)
+	if err := projectSecurityAsset(ctx, tx, value.Asset); err != nil {
+		return err
 	}
-	if assetErr == nil {
-		var prior model.Asset
-		if err := json.Unmarshal([]byte(priorAssetBody), &prior); err != nil {
-			return fmt.Errorf("既存Asset解析失敗: %w", err)
-		}
-		if prior.Type != value.Asset.Type || prior.Provider != value.Asset.Provider || prior.Account != value.Asset.Account || prior.Region != value.Asset.Region || prior.NativeID != value.Asset.NativeID {
-			return fmt.Errorf("asset identity conflict")
-		}
-	}
-
 	stale := existingErr == nil && value.Observation.ObservedAt.Before(previous.LastSeen)
-	assetJSON, err := json.Marshal(value.Asset)
-	if err != nil {
-		return fmt.Errorf("asset変換失敗: %w", err)
-	}
-	a := value.Asset
-	if _, err := tx.ExecContext(ctx, `INSERT INTO assets(id,type,provider,account,region,native_id,environment,criticality,body_json) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, a.ID, a.Type, a.Provider, a.Account, a.Region, a.NativeID, a.Environment, a.Criticality, string(assetJSON)); err != nil {
-		return fmt.Errorf("asset保存失敗: %w", err)
-	}
 	if !stale {
 		findingJSON, err := json.Marshal(value.Finding)
 		if err != nil {
@@ -405,7 +434,13 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 			return fmt.Errorf("finding保存失敗: %w", err)
 		}
 	}
-	observationJSON, err := json.Marshal(value.Observation)
+	// Keep source facts on the observation itself. Another collector can
+	// replace the shared finding before a scoped notification is delivered.
+	observationJSON, err := json.Marshal(struct {
+		model.Observation
+		Status   model.SourceStatus `json:"observed_source_status"`
+		Severity model.Severity     `json:"observed_severity"`
+	}{value.Observation, value.Finding.SourceStatus, value.Finding.Severity})
 	if err != nil {
 		return fmt.Errorf("observation変換失敗: %w", err)
 	}

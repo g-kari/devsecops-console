@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../internal/web/static/saved_findings.js', import.meta.url), 'utf8');
 
-test('named temporary searches support independent overwrite, recall, deletion and navigation reset', async () => {
+function syntheticPage(width = 1366) {
   const controls = new Map();
   const defaults = { view: 'list', limit: '50' };
   const field = name => {
@@ -14,18 +14,35 @@ test('named temporary searches support independent overwrite, recall, deletion a
       focus() {}, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
       replaceChildren(...items) { this.items = items; this.child = items[0]; },
-      reset() { for (const [key, control] of controls) control.value = defaults[key] ?? ''; },
+      reset() {
+        for (const [key, control] of controls) {
+          if (!['catalog', 'title', 'picker'].includes(key)) control.value = defaults[key] ?? '';
+        }
+      },
     });
     return controls.get(name);
   };
   const page = field('window');
-  const requests = [];
-  const document = { createElement: () => ({}), getElementById: id => field(id.slice(6)) };
+  page.innerWidth = width;
+  const document = Object.assign(field('document'), {
+    createElement: () => ({}), getElementById: id => field(id.slice(6)),
+  });
   class DOMParser {
     parseFromString(id) {
       return { getElementById: () => ({ id, querySelectorAll: () => [] }) };
     }
   }
+  const start = fetch => runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
+  return { field, page, start };
+}
+
+function contextHeaders(value = 'a'.repeat(64)) {
+  return { get: key => key === 'X-Finding-Context' ? value : null };
+}
+
+test('named temporary searches support independent overwrite, recall, deletion and navigation reset', async () => {
+  const { field, page, start } = syntheticPage();
+  const requests = [];
   function fetch(url, options) {
     assert.equal(url, '/findings/saved/results');
     assert.equal(options.cache, 'no-store');
@@ -39,7 +56,7 @@ test('named temporary searches support independent overwrite, recall, deletion a
     requests[index].resolve({ ok: status === 200, status, text: async () => index });
     await new Promise(resolve => setImmediate(resolve));
   }
-  runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
+  start(fetch);
   const picker = field('picker');
   const select = value => {
     assert.equal(picker.items.some(option => option.value === value), true);
@@ -114,3 +131,360 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('name').value, '');
   assert.equal(field('q').value, '');
 });
+
+test('private history reloads the current owner and revision without serializing names or filters', async () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const history = [null];
+  let position = 0;
+  const runs = [];
+  const writes = [];
+  let token = 0;
+  let records = [{ id: 'a', name: '初動確認', revision: 1, version: 'v1', conditions: 'severity=high&limit=1' },
+    { id: 'b', name: '担当確認', revision: 2, version: 'v1', conditions: 'assignment=assigned&limit=50' }];
+  let denied = false;
+  let conflict = false;
+  let delay;
+  async function fetch(url, options) {
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.mode, 'same-origin');
+    assert.ok(!url.includes('?') && !url.includes('#'));
+    if (url === '/findings/saved/private') {
+      if (denied) return { ok: false, status: 403 };
+      return { ok: true, headers: contextHeaders(), json: async () => ({ items: structuredClone(records), csrf_token: String(++token) }) };
+    }
+    if (url === '/settings/finding-searches') {
+      assert.equal(options.method, 'POST');
+      const command = Object.fromEntries(options.body);
+      assert.equal(command.csrf_token, String(token));
+      writes.push(command);
+      if (conflict) return { ok: false, status: 409 };
+      if (command.action === 'delete') {
+        records = records.filter(item => item.id !== command.id);
+        return { ok: true, json: async () => ({ id: command.id, revision: 0 }) };
+      }
+      const entry = { id: command.id || 'c', revision: Number(command.revision) + 1,
+        name: command.name, version: command.version, conditions: command.conditions };
+      records = [...records.filter(item => item.id !== entry.id), entry];
+      return { ok: true, json: async () => entry };
+    }
+    assert.equal(url, '/findings/saved/private/results');
+    const values = Object.fromEntries(new URLSearchParams(options.headers['X-Finding-Search']));
+    assert.deepEqual(Object.keys(values).sort(), ['id', 'offset', 'revision']);
+    runs.push(values);
+    if (delay) return delay.promise;
+    if (denied) return { ok: false, status: 403 };
+    return { ok: true, status: 200, headers: contextHeaders(), text: async () => values.id + ':' + values.offset };
+  }
+  function openPage() {
+    const { field, page, start } = syntheticPage();
+    page.history = {
+      get state() { return history[position]; },
+      pushState(state, ...args) {
+        assert.deepEqual(args, ['']);
+        history.splice(++position, history.length, structuredClone(state));
+      },
+      replaceState(state) { history[position] = state; },
+    };
+    field('private').dataset = { version: 'v1' };
+    field('sources').options = [{ value: 'cyclonedx' }];
+    field('environments').options = [{ value: 'prod' }];
+    start(fetch);
+    page.pageshow();
+    return { field, page };
+  }
+  let { field, page } = openPage();
+  await flush();
+  function run(id) {
+    field('catalog').value = id;
+    field('catalog').change();
+    field('open').click();
+  }
+  function go(delta) {
+    position += delta;
+    page.popstate({ state: history[position] });
+    return flush();
+  }
+  run('a');
+  await flush();
+  field('output').click({ target: { closest: () => ({ dataset: { offset: '1' } }) } });
+  await flush();
+  run('b');
+  await flush();
+  assert.deepEqual(history, [null, { search: 'a', offset: 0 }, { search: 'a', offset: 1 }, { search: 'b', offset: 0 }]);
+  records[0].conditions = 'severity=low&limit=1';
+  records[0].revision++;
+  await go(-1);
+  assert.equal(field('severity').value, 'low');
+  assert.deepEqual(runs.at(-1), { id: 'a', revision: '2', offset: '1' });
+  assert.equal(field('output').child.id, 'a:1');
+  await go(1);
+  assert.equal(field('assignment').value, 'assigned');
+  assert.equal(field('severity').value, '');
+  assert.equal(history.length, 4);
+  page.pagehide();
+  assert.equal(field('output').child, undefined);
+  assert.equal(field('catalog').items.length, 0);
+  ({ field, page } = openPage());
+  await flush();
+  assert.equal(field('output').child.id, 'b:0');
+  assert.equal(history.length, 4);
+  field('reset').click();
+  field('title').value = '調査中';
+  field('name').value = 'local-only';
+  field('priority').value = 'today';
+  field('q').value = 'raw';
+  field('write').click();
+  assert.equal(writes.length, 0);
+  field('q').value = '';
+  field('environment').value = 'prod';
+  field('source').value = 'unlisted';
+  field('write').click();
+  assert.equal(writes.length, 0);
+  field('source').value = 'cyclonedx';
+  field('write').click();
+  await flush();
+  assert.equal(writes[0].version, 'v1');
+  assert.equal(writes[0].action, 'create');
+  assert.equal(new URLSearchParams(writes[0].conditions).get('source'), 'cyclonedx');
+  assert.equal(new URLSearchParams(writes[0].conditions).get('environment'), 'prod');
+  assert.ok(!JSON.stringify(writes).includes('local-only'));
+  assert.equal(field('output').child.id, 'c:0');
+  field('priority').value = 'planned';
+  field('write').click();
+  await flush();
+  assert.equal(writes[1].revision, '1');
+  assert.equal(writes[1].action, 'update');
+  assert.equal(field('priority').value, 'planned');
+  conflict = true;
+  field('write').click();
+  await flush();
+  assert.match(field('access').textContent, /最新の一覧/);
+  assert.equal(field('output').child, undefined);
+  conflict = false;
+  run('c');
+  await flush();
+  field('delete').click();
+  await flush();
+  assert.equal(writes.at(-1).action, 'delete');
+  assert.equal(page.history.state, null);
+  const count = runs.length;
+  await go(-1);
+  assert.equal(runs.length, count);
+  assert.equal(field('output').child, undefined);
+  assert.match(field('message').textContent, /利用できません/);
+  // A late result must not restore the previous user's content on navigation.
+  delay = Promise.withResolvers();
+  run('b');
+  denied = true;
+  await go(-1);
+  delay.resolve({ ok: true, status: 200, text: async () => 'old-owner' });
+  await flush();
+  assert.equal(field('catalog').items.length, 0);
+  assert.equal(field('output').child, undefined);
+  assert.equal(field('assignment').value, '');
+  assert.equal(field('write').disabled, true);
+});
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+// Two tabs share one synthetic session and its one-use token. No cookies,
+// network, browser storage or external identity service are involved.
+function mockSession() {
+  const server = {
+    context: 'a'.repeat(64), token: 'once-1', revision: 1,
+    reads: 0, writes: [], searches: [], requests: [], blocked: false,
+  };
+  server.fetch = async (url, options) => {
+    server.requests.push([url, options.body?.toString(), options.headers]);
+    if (url === '/findings/saved/private') {
+      server.reads++;
+      if (server.delayed) return server.delayed.promise;
+      if (server.blocked) return { ok: false, status: 401 };
+      const data = { csrf_token: server.token, items: [
+        { id: 'one', name: '初動確認', revision: server.revision, conditions: 'severity=high&limit=50' }
+      ] };
+      return { ok: true, headers: contextHeaders(server.context), json: async () => data };
+    }
+    if (url === '/settings/finding-searches') {
+      const command = Object.fromEntries(options.body);
+      server.writes.push(command);
+      if (command.csrf_token !== server.token) return { ok: false, status: 403 };
+      server.token = 'once-' + (server.revision + 1);
+      if (Number(command.revision) !== server.revision) return { ok: false, status: 409 };
+      const receipt = { id: 'one', revision: ++server.revision };
+      return { ok: true, json: async () => receipt };
+    }
+    server.searches.push(url);
+    return { ok: true, status: 200, headers: contextHeaders(server.context), text: async () => 'result' };
+  };
+  return server;
+}
+
+async function openSyntheticTab(server, width) {
+  const { page, field, start } = syntheticPage(width);
+  const history = [null];
+  page.history = {
+    get state() { return history.at(-1); },
+    pushState(value) { history.push(structuredClone(value)); },
+  };
+  field('private').dataset = { version: 'v1' };
+  start(server.fetch);
+  page.pageshow();
+  await settle();
+  function selectPrivate() {
+    field('catalog').value = 'one';
+    field('catalog').change();
+  }
+  async function saveLocal() {
+    field('name').value = 'local-only-name';
+    field('q').value = 'private-term';
+    field('save').click();
+    await settle();
+    assert.equal(field('picker').value, 'local-only-name');
+  }
+  function noPreviousData() {
+    assert.equal(field('picker').items.some(o => o.value === 'local-only-name'), false);
+    assert.equal(field('q').value, '');
+    assert.equal(field('name').value, '');
+    assert.equal(field('output').child, undefined);
+    assert.equal(field('recall').disabled, true);
+    assert.doesNotMatch(JSON.stringify(history), /local-only-name|private-term|once-|a{64}/);
+    assert.doesNotMatch(JSON.stringify(server.requests), /local-only-name|a{64}/);
+  }
+  return { page, field, history, selectPrivate, saveLocal, noPreviousData };
+}
+
+for (const width of [1366, 390]) {
+  test('history never restores the previous user during or after a switch at ' + width + 'px', async () => {
+    const server = mockSession();
+    const tab = await openSyntheticTab(server, width);
+    const { field, page, history } = tab;
+    tab.selectPrivate();
+    field('open').click();
+    await settle();
+    await tab.saveLocal();
+    assert.deepEqual(history, [null, { search: 'one', offset: 0 }, null]);
+    server.delayed = Promise.withResolvers();
+    page.popstate({ state: history[1] });
+    tab.noPreviousData();
+    field('picker').value = 'local-only-name';
+    field('picker').change();
+    field('recall').click();
+    tab.noPreviousData();
+    // Same visible catalog contents and even the same mock CSRF text do
+    // not establish continuity. An older successful read must not win.
+    const old = server.delayed;
+    server.delayed = null;
+    server.context = 'b'.repeat(64);
+    page.popstate({ state: null });
+    await settle();
+    old.resolve({ ok: true, headers: contextHeaders(), json: async () => ({ items: [] }) });
+    await settle();
+    tab.noPreviousData();
+    field('picker').value = 'local-only-name';
+    field('picker').change();
+    field('recall').click();
+    await settle();
+    tab.noPreviousData();
+    assert.equal(server.searches.length, 2);
+  });
+
+  test('a new owner cannot restore a previous history entry or recall across a tab switch at ' + width + 'px', async () => {
+    for (const event of ['history', 'recall', 'visibility', 'results']) {
+      const server = mockSession();
+      const tab = await openSyntheticTab(server, width);
+      await tab.saveLocal();
+      const { field, page } = tab;
+      server.context = 'b'.repeat(64);
+      if (event === 'history') {
+        page.popstate({ state: { search: 'one', offset: 0 } });
+        tab.noPreviousData();
+        // Simulate a browser restoring persisted values after popstate.
+        field('name').value = 'local-only-name';
+        field('q').value = 'private-term';
+      } else if (event === 'recall') {
+        field('recall').click();
+      } else if (event === 'visibility') {
+        field('document').hidden = true;
+        field('document').visibilitychange();
+        tab.noPreviousData();
+        field('document').hidden = false;
+        field('document').visibilitychange();
+      } else {
+        field('form').submit({ preventDefault() {} });
+      }
+      await settle();
+      tab.noPreviousData();
+      assert.equal(server.searches.length, event === 'results' ? 2 : 1);
+      assert.equal(server.writes.length, 0);
+      // A later successful check of the first user cannot resurrect the map.
+      server.context = 'a'.repeat(64);
+      field('refresh').click();
+      await settle();
+      tab.noPreviousData();
+    }
+  });
+
+  test('one spent CSRF in another tab rechecks once and keeps the same user’s local searches at ' + width + 'px', async () => {
+    const server = mockSession();
+    const tab = await openSyntheticTab(server, width);
+    const other = await openSyntheticTab(server, width);
+    await tab.saveLocal();
+    tab.selectPrivate();
+    other.selectPrivate();
+    other.field('write').click();
+    await settle();
+    const before = server.reads;
+    tab.field('write').click();
+    await settle();
+    assert.equal(server.reads, before + 1);
+    assert.equal(server.revision, 2);
+    assert.deepEqual(server.writes.map(w => w.csrf_token), ['once-1', 'once-1']);
+    assert.match(tab.field('access').textContent, /最新の一覧/);
+    assert.equal(tab.field('catalog').value, '');
+    assert.ok(tab.field('picker').items.some(o => o.value === 'local-only-name'));
+    tab.field('picker').value = 'local-only-name';
+    tab.field('picker').change();
+    await settle();
+    assert.equal(tab.field('q').value, 'private-term');
+    assert.equal(tab.field('name').value, 'local-only-name');
+    assert.doesNotMatch(JSON.stringify(server.requests), /local-only-name|a{64}/);
+    tab.field('recall').click();
+    await settle();
+    assert.equal(tab.field('output').child.id, 'result');
+    assert.equal(server.writes.length, 2);
+    tab.selectPrivate();
+    tab.field('write').click();
+    await settle();
+    assert.equal(server.writes[2].csrf_token, 'once-2');
+    assert.equal(server.writes[2].revision, '2');
+    assert.equal(server.revision, 3);
+  });
+
+  test('revocation, lost identity and a different user after 403 clear local data at ' + width + 'px', async () => {
+    for (const mode of ['expired', 'missing', 'malformed', 'different', 'read-only']) {
+      const server = mockSession();
+      const tab = await openSyntheticTab(server, width);
+      await tab.saveLocal();
+      tab.selectPrivate();
+      server.token = 'other-token';
+      if (mode === 'expired') server.blocked = true;
+      if (mode === 'missing') server.context = null;
+      if (mode === 'malformed') server.context = 'invalid';
+      if (mode === 'different') server.context = 'b'.repeat(64);
+      if (mode === 'read-only') server.token = undefined;
+      tab.field('write').click();
+      await settle();
+      tab.noPreviousData();
+      assert.equal(server.writes.length, 1);
+      assert.equal(server.revision, 1);
+      server.blocked = false;
+      server.context = 'a'.repeat(64);
+      server.token = 'fresh';
+      tab.field('refresh').click();
+      await settle();
+      tab.noPreviousData();
+    }
+  });
+}

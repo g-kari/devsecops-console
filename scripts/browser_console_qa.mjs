@@ -628,6 +628,44 @@ function netlogAudit(log, origins, endpoints) {
   if(lifecycleCapture)try{lifecycleLog=log;lifecycleAttempts=attempts;lifecycleNames=names;}catch{ /* Only the new observation. */ }
   return report;
 }
+// Job-log projection only. Never print a NetLog value, timestamp or source ID.
+// On Linux the Chrome ticks and Node monotonic clock are in milliseconds here.
+// Missing boundaries, out-of-window ticks and near ties give no ordering.
+const monotonicMs=()=>Number(process.hrtime.bigint()/1000000n);
+function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
+  const types=log.constants.logEventTypes, phases=log.constants.logEventPhase;
+  const result={connect:{began:0,ended:0},attempt:{began:0,ended:0},pending:[],omitted:0};
+  const {start,lastView,targetClose,browserClose,stopped}=marks;
+  function stage(time) {
+    if(!(start<=lastView&&lastView<=targetClose&&targetClose<=browserClose&&browserClose<=stopped)||
+        typeof time!=='string'||!/^\d{1,15}$/.test(time))return 'unknown';
+    const t=Number(time);
+    if(t<start||t>stopped||[lastView,targetClose,browserClose].some(m=>Math.abs(m-t)<=1))return 'unknown';
+    return t<lastView?'run':t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
+  }
+  const kind=e=>e.type===types.TCP_CONNECT?'connect':e.type===types.TCP_CONNECT_ATTEMPT?'attempt':null;
+  const selected=[];
+  for(const i of pendingIndexes) {
+    if(selected.length===8){result.omitted++;continue;}
+    const e=log.events[i], p=e.params??{};
+    const addresses=Array.isArray(p.address_list)?p.address_list:[];
+    const address=addresses.length===1?addresses[0]:p.address;
+    const endpoint=typeof address==='string'?'http://'+address:null;
+    const role=endpoint===proxyOrigin?'proxy':origins.has(endpoint)?'fixture':'other';
+    const row={kind:kind(e),role,began:stage(e.time),socket_end:'missing'};
+    selected.push({i,id:e.source?.id,row});
+    result.pending.push(row);
+  }
+  for(const [i,e] of log.events.entries()) {
+    const bucket=result[kind(e)];
+    if(bucket&&e.phase===phases.PHASE_BEGIN)bucket.began++;
+    if(bucket&&e.phase===phases.PHASE_END)bucket.ended++;
+    if(e.type===types.SOCKET_ALIVE&&e.phase===phases.PHASE_END) {
+      for(const s of selected)if(i>s.i&&s.id===e.source?.id&&s.row.socket_end==='missing')s.row.socket_end=stage(e.time);
+    }
+  }
+  return result;
+}
 // This only observes/signals the Chrome parent. Linux Go supervision separately
 // reaps/verifies the owned group and adopted descendants, even if Node is killed.
 async function stopChromeParent(child, close, wait=delay) {
@@ -1253,6 +1291,68 @@ async function selfTest() {
   const audit=netlogAudit(log, origins, policy.endpoints);
   assert.deepEqual(audit.violations, []);
   assert.deepEqual(audit.non_fixture_url_attempts, ['https://example.invalid/path']);
+  // Successful fixture traffic and a cancelled proxy job cannot stand in for
+  // the socket's missing TCP_CONNECT and TCP_CONNECT_ATTEMPT ends.
+  const interrupted=structuredClone(log);
+  interrupted.constants.logEventTypes.TCP_CONNECT_JOB_CONNECT=6;
+  interrupted.constants.logEventTypes.SOCKET_ALIVE=7;
+  interrupted.events.push(
+    {type:6, phase:1, source:{id:2}},
+    {type:7, phase:1, source:{id:3}, params:{source_dependency:{id:2}}},
+    {type:1, phase:1, source:{id:3}, params:{address_list:['127.0.0.1:126']}},
+    {type:2, phase:1, source:{id:3}, params:{address:'127.0.0.1:126'}},
+    {type:7, phase:2, source:{id:3}},
+    {type:6, phase:2, source:{id:2}, params:{net_error:-3}}
+  );
+  const cancelled=netlogAudit(interrupted, origins, policy.endpoints);
+  assert.equal(cancelled.tcp_diagnostics.unfinished_key_count, 2);
+  assert.deepEqual(cancelled.violations, ['unfinished TCP attempt; transport outcome unknown']);
+  {
+    const sample=structuredClone(interrupted);
+    const marks={start:100, lastView:200, targetClose:300, browserClose:400, stopped:500};
+    for(const [i,event] of sample.events.entries())event.time=String(150+i);
+    // A proxy job can be cancelled during navigation. Even fully recorded
+    // fixture traffic afterwards cannot close the proxy's two pending keys.
+    const duringRun=structuredClone(sample);
+    for(const event of structuredClone(log.events)) {
+      event.source.id=4;
+      event.time='250';
+      duringRun.events.push(event);
+    }
+    assert.deepEqual(tcpSummary(duringRun,[7,8],origins,'http://127.0.0.1:126',marks).pending,[
+      {kind:'connect',role:'proxy',began:'run',socket_end:'run'},
+      {kind:'attempt',role:'proxy',began:'run',socket_end:'run'}
+    ]);
+    const inFlight=netlogAudit(duringRun,origins,policy.endpoints);
+    assert.equal(inFlight.tcp_diagnostics.unfinished_key_count,2);
+    assert.deepEqual(inFlight.violations,['unfinished TCP attempt; transport outcome unknown']);
+    sample.events[7].time=sample.events[8].time='250';
+    sample.events[9].time='425';
+    sample.events[10].time='426';
+    sample.events[8].params.headers=['Authorization: secret'];
+    const summarize=()=>tcpSummary(sample,[7,8],origins,'http://127.0.0.1:126',marks);
+    const summary=summarize();
+    assert.deepEqual(summary.connect,{began:2,ended:1});
+    assert.deepEqual(summary.attempt,{began:2,ended:1});
+    assert.deepEqual(summary.pending,[
+      {kind:'connect',role:'proxy',began:'last_view',socket_end:'browser_close'},
+      {kind:'attempt',role:'proxy',began:'last_view',socket_end:'browser_close'}
+    ]);
+    sample.events[7].params.address_list=['127.0.0.1:123'];
+    sample.events[8].params.address='https://secret.invalid/?token=secret';
+    sample.events[8].time='secret';
+    sample.events[9].time='400';
+    const redacted=summarize();
+    assert.equal(redacted.pending[0].role,'fixture');
+    assert.equal(redacted.pending[1].role,'other');
+    assert.equal(redacted.pending[1].began,'unknown');
+    assert.equal(redacted.pending[1].socket_end,'unknown');
+    assert(!/secret|127\.0|https|Authorization|token|invalid/.test(JSON.stringify(redacted)));
+    sample.events.splice(9,1);
+    assert.equal(summarize().pending[0].socket_end,'missing');
+    assert(JSON.stringify(tcpSummary(sample,Array(100).fill(8),origins,'http://127.0.0.1:126',marks)).length<1024);
+    assert.deepEqual(netlogAudit(interrupted,origins,policy.endpoints),cancelled);
+  }
   assert(!JSON.stringify(audit).includes('secret'));
   assert(!scrubNetworkText('failed https://example.invalid/path?key=secret#fragment').includes('secret'));
   const escaped=structuredClone(log);
@@ -1364,6 +1464,7 @@ async function main() {
     synthetic:true, visual_review:'pending', metadata:fixture.metadata, as_of:fixture.as_of, images:[]
   };
   let chromeStartedAt, startupDiagnostics;
+  const tcpMarks={start:monotonicMs()};
   let imageBytes=0, chrome, client, proxy, watchdog, chromeStderrBytes=0, fatal, exitCode, exitSignal, spawnError, proxyOrigin;
   const streamFailure=createStreamFailureControl({getClient:()=>client, exitState:process, writeReceipt:line=>console.error(line.slice(0,-1))});
   let chromeParentCleanup= {
@@ -1656,6 +1757,19 @@ async function main() {
     await follow(session, 'article a[href$="#audit"]');
     assert(await ev(session, "!!document.querySelector('#audit:target #observations-heading')"), 'action link missed observation evidence');
     checks.flows.push({check:'filtered action board, paging and evidence',viewport:viewport.name,passed:true});
+    await navigate(session, base+'/findings/'+fixture.anchor_id+'?list=limit%3D5');
+    await follow(session, '#open-related');
+    await ev(session, "document.querySelector('#related .finding-item [data-evidence-for] summary').focus()");
+    await key(session, 'Enter', 'Enter', 13);
+    assert(await ev(session, `(()=>{
+      const panel=document.querySelector('#related:target');
+      const [anchor,peer]=panel.querySelectorAll('[data-evidence-for]');
+      return anchor.dataset.evidenceFor===${JSON.stringify(fixture.anchor_id)} && anchor.innerText.includes('dependabot') &&
+        peer.innerText.includes('trivy') && peer.innerText.includes('比較不能') && peer.innerText.includes('部分取得') &&
+        peer.innerText.includes('package-lock.json') && peer.querySelector('details[open]')?.innerText.includes('観測 ID') &&
+        panel.scrollWidth<=panel.clientWidth+1 && document.documentElement.scrollWidth<=window.innerWidth+1;
+    })()`), 'same-CVE evidence lost its anchor, collection limits or keyboard access');
+    checks.flows.push({check:'same-CVE evidence in work detail',viewport:viewport.name,passed:true});
     // Walk the contextual finding from the grouped queue using keyboard links.
     // Only the newest panes should remain visible as the viewport fills up.
     await navigate(session, base+'/findings?limit=5&view=asset');
@@ -1991,6 +2105,7 @@ async function main() {
       await flows(session, viewport);
       streamFailure.checkpoint();
       if(viewport.mobile) {
+        tcpMarks.lastView=monotonicMs();
         const narrow={name:'mobile-320', width:320, height:viewport.height, mobile:true};
         await client.call('Emulation.setDeviceMetricsOverride', {
           width:narrow.width, height:narrow.height, screenWidth:narrow.width, screenHeight:narrow.height, mobile:true, deviceScaleFactor:1
@@ -2004,6 +2119,7 @@ async function main() {
         }
       }
       await fetchDecisions.drain();
+      if(viewport.mobile)tcpMarks.targetClose=monotonicMs();
       await client.call('Target.closeTarget', {
         targetId
       });
@@ -2032,12 +2148,14 @@ async function main() {
       chromeParentCleanup=await stopChromeParent(chrome, async()=> {
         try {
           if(!client)startupObserve(startupDiagnostics, 'notSent', 'Browser.close', 'client_absent');
+          if(client)tcpMarks.browserClose=monotonicMs();
           await client?.call('Browser.close');
         }catch {
           /* Parent exit and Go supervisor determine cleanup, never this exception. */
         }
       });
       startupObserve(startupDiagnostics, 'parentStopped');
+      tcpMarks.stopped=monotonicMs();
       const cleanupProblem=chromeParentCleanupFailure(chromeParentCleanup);
       if(cleanupProblem)violation(cleanupProblem);
       try {
@@ -2049,6 +2167,9 @@ async function main() {
         lifecycleCapture=false;
         checks.network_audit=report;
         for(const problem of report.violations)violation(problem);
+        try {
+          console.error('TCP audit',JSON.stringify(tcpSummary(log,lifecycleAttempts.values(),origins,proxyOrigin,tcpMarks)));
+        }catch { /* Diagnostics must never affect the guard or print an exception. */ }
       }catch(e) {
         checks.network_audit={status:'unknown',error_code:e.code??e.name};
         violation('network audit unavailable/invalid; transport outcome unknown');

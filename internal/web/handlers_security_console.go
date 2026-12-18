@@ -91,6 +91,7 @@ func (s *Server) overviewHandler(limit time.Duration) http.Handler {
 
 func (s *Server) registerSecurityConsole(mux *http.ServeMux) {
 	mux.Handle("GET /security", s.overviewHandler(9*time.Second))
+	mux.Handle("GET /security/trends", http.TimeoutHandler(http.HandlerFunc(s.handleSecurityTrends), 6*time.Second, "履歴の集計を中断しました。期間を短くして再試行してください。"))
 	mux.HandleFunc("GET /assets", s.handleNativeAssets)
 	mux.HandleFunc("GET /assets/{id}", s.handleNativeAsset)
 	mux.HandleFunc("GET /integrations", s.handleNativeIntegrations)
@@ -377,6 +378,9 @@ func consoleTemplateFuncs(page string) template.FuncMap {
 		funcs[key] = value
 	}
 	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations", "configured_coverage.html": "/integrations", "saved_findings.html": "/findings", "finding_actions.html": "/findings", "finding_context.html": "/findings", "finding_preview.html": "/findings", "ai_settings.html": "/settings"}[page]
+	if page == "security_trends.html" {
+		current = "/security"
+	}
 	if page == "connector_inventory.html" {
 		current = "/integrations"
 		funcs["inventoryRate"] = inventoryRate

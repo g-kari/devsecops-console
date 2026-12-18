@@ -176,6 +176,8 @@
 
     /* --- テーブル --- */
     .table-wrap { overflow-x: auto; border-radius: var(--radius-sm); }
+    .trend-table :is(th,td) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .trend-table th[scope=row] { position: sticky; left: 0; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--color-border); }
     th {
@@ -248,7 +250,7 @@
     /* --- フォーム --- */
     .field { display: flex; flex-direction: column; gap: 6px; }
     .field label { font-size: 0.85rem; font-weight: 500; color: var(--color-muted); }
-    input[type=text], input[type=password], input[type=url], input[type=number], select, textarea {
+    input[type=text], input[type=password], input[type=url], input[type=number], .finding-filter-grid input[type=date], select, textarea {
       min-height: 40px;
       padding: 8px 12px;
       background: var(--md-sys-color-surface);
@@ -260,7 +262,7 @@
       outline: none;
       transition: border-color 0.2s, box-shadow 0.2s;
     }
-    input[type=text]:focus, input[type=password]:focus, input[type=url]:focus, input[type=number]:focus, select:focus, textarea:focus {
+    input[type=text]:focus, input[type=password]:focus, input[type=url]:focus, input[type=number]:focus, .finding-filter-grid input[type=date]:focus, select:focus, textarea:focus {
       border-color: var(--color-accent);
       box-shadow: inset 0 0 0 1px var(--color-accent);
     }
@@ -759,11 +761,11 @@
       .finding-summary > div + div { padding-left: 8px; }
     .findings-console input[type=text], .findings-console input[type=password], .findings-console input[type=url], .findings-console input[type=number], .findings-console select, .findings-console textarea { max-width: 100%; box-sizing: border-box; }
     .finding-summary strong { font-size: 1.25rem; }
-      .findings-console .card .table-wrap table tbody tr:has(> th) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 0; }
-      .findings-console .card .table-wrap table tbody tr:has(> th) > th,
-      .findings-console .card .table-wrap table tbody tr:has(> th) > td { display: block; width: auto !important; min-width: 0; border: 0; text-align: left; }
-      .findings-console .card .table-wrap table tbody tr:has(> th) > th { padding: 4px 8px 0; background: transparent; color: var(--color-muted); font-size: 0.75rem; white-space: normal; }
-      .findings-console .card .table-wrap table tbody tr:has(> th) > td { padding: 4px 8px 8px; }
+      .findings-console .card .table-wrap:not(.trend-table) table tbody tr:has(> th) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 0; }
+      .findings-console .card .table-wrap:not(.trend-table) table tbody tr:has(> th) > th,
+      .findings-console .card .table-wrap:not(.trend-table) table tbody tr:has(> th) > td { display: block; width: auto !important; min-width: 0; border: 0; text-align: left; }
+      .findings-console .card .table-wrap:not(.trend-table) table tbody tr:has(> th) > th { padding: 4px 8px 0; background: transparent; color: var(--color-muted); font-size: 0.75rem; white-space: normal; }
+      .findings-console .card .table-wrap:not(.trend-table) table tbody tr:has(> th) > td { padding: 4px 8px 8px; }
     }
 
     /* 操作の状態は色以外でも区別する。 */

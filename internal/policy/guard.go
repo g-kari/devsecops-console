@@ -136,6 +136,25 @@ func (g *Guard) Snapshot() (config.Snapshot, error) {
 // LockUpdate waits for existing effects and blocks new effects through publication.
 func (g *Guard) LockUpdate(ctx context.Context) (func(), error) { return g.barrier.lock(ctx, true) }
 
+// WithSnapshot holds the settings barrier for a multi-target operation.
+// The caller must check every target against this snapshot before acting.
+func (g *Guard) WithSnapshot(ctx context.Context, fn func(config.Snapshot) error) error {
+	if g == nil || fn == nil {
+		return errors.New("監視操作が未設定です")
+	}
+	release, err := g.barrier.lock(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer release()
+	snapshot, err := g.Snapshot()
+	if err != nil {
+		// A settings loader can include private configuration in its error.
+		return errors.New("監視設定の取得に失敗しました")
+	}
+	return fn(snapshot)
+}
+
 // WithAllowed checks the current policy and guards the entire repository effect.
 func (g *Guard) WithAllowed(ctx context.Context, owner, repo string, fn func(config.Snapshot) error) error {
 	if fn == nil {

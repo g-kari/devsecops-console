@@ -32,8 +32,10 @@ type findingReadScope struct {
 
 // A repository can also carry findings from unrelated sources. Restrict only
 // the source-native Dependabot rows, never the asset or the observation log.
+// Keep this correlated lookup keyed by finding. The source-first daily index
+// would scan the same source history for every excluded finding.
 const nonDependabot = `NOT EXISTS (
-	SELECT 1 FROM observations monitor
+	SELECT 1 FROM observations monitor INDEXED BY observations_latest_finding
 	WHERE monitor.finding_id=retained.id AND monitor.source='dependabot'
 )`
 

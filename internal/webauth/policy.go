@@ -5,7 +5,9 @@
 package webauth
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -41,6 +43,8 @@ const (
 	ProposeRemediation Operation = "propose_remediation"
 	// RequestException permits submitting an exception request, not approval.
 	RequestException Operation = "request_exception"
+	// ReviewException permits independent local review, never external changes.
+	ReviewException Operation = "review_exception"
 	// ManageConnections permits local connection configuration, not issuing credentials.
 	ManageConnections Operation = "manage_connections"
 	// ManageOperations permits local operational configuration, not production changes.
@@ -136,11 +140,26 @@ func (p *Policy) Allows(session SessionSnapshot, scope string, operation Operati
 		return validRole(role)
 	case Triage, Investigate, ProposeRemediation, RequestException:
 		return role == Analyst || role == Admin
-	case ManageConnections, ManageOperations:
+	case ReviewException, ManageConnections, ManageOperations:
 		return role == Admin
 	default:
 		return false
 	}
+}
+
+// RetainsExceptionReview checks the current grant behind a previous local
+// audit actor. It cannot authenticate a new operation or renew a session.
+func (p *Policy) RetainsExceptionReview(actor, scope string) bool {
+	if p == nil {
+		return false
+	}
+	for key, role := range p.grants {
+		if key.scope == scope && role == Admin &&
+			actor == fmt.Sprintf("web:%x", sha256.Sum256([]byte(p.issuer+"\x00"+key.subject))) {
+			return true
+		}
+	}
+	return false
 }
 
 func validRole(role Role) bool {

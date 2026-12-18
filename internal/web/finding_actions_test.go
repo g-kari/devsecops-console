@@ -205,7 +205,7 @@ func TestFindingActionsRequireIdenticalBoundTargets(t *testing.T) {
 	}
 	peer := item
 	peer.ID, peer.SourceFindingID = "second", "two"
-	page := buildFindingActions([]store.ActionEvidence{item, peer}, findingListState{}, at)
+	page := buildFindingActions(store.ActionBoard{Items: []store.ActionEvidence{item, peer}}, findingListState{}, at)
 	if page.Candidates != 1 || len(page.Groups) != 1 || len(page.Groups[0].Rows) != 2 || page.Groups[0].Rows[1].ID != peer.ID {
 		t.Fatal("identical targets must retain both original records in one group")
 	}
@@ -233,7 +233,7 @@ func TestFindingActionsRequireIdenticalBoundTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			other := peer
 			tc.change(&other)
-			result := buildFindingActions([]store.ActionEvidence{item, other}, findingListState{}, at)
+			result := buildFindingActions(store.ActionBoard{Items: []store.ActionEvidence{item, other}}, findingListState{}, at)
 			if len(result.Groups) != 2 || !strings.Contains(result.Groups[1].Rows[0].Notes, tc.note) {
 				t.Fatalf("expected separate records with note %q", tc.note)
 			}
@@ -241,7 +241,7 @@ func TestFindingActionsRequireIdenticalBoundTargets(t *testing.T) {
 	}
 	peer.TriageStatus = model.TriageStatusRiskAccepted
 	item.SourceStatus = model.SourceStatusResolved
-	result := buildFindingActions([]store.ActionEvidence{item, peer}, findingListState{}, at)
+	result := buildFindingActions(store.ActionBoard{Items: []store.ActionEvidence{item, peer}}, findingListState{}, at)
 	if result.Candidates != 0 || len(result.Groups) != 2 {
 		t.Fatal("resolved and accepted records must remain visible outside update candidates")
 	}
