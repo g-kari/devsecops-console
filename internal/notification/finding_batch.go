@@ -33,6 +33,7 @@ type FindingBatcher struct {
 	batchQueue
 	guard  *policy.Guard
 	grants func() ([]store.NotificationTarget, error)
+	now    func() time.Time
 }
 
 // NewFindingBatcher binds a destination to its current, authorized target list.
@@ -42,7 +43,7 @@ func NewFindingBatcher(s *store.Store, provider, destination string, guard *poli
 		return nil, errors.New("invalid finding destination")
 	}
 	scope := "finding:" + store.NotificationGroupKey(provider, destination, "", "")
-	return &FindingBatcher{batchQueue: batchQueue{s, scope}, guard: guard, grants: grants}, nil
+	return &FindingBatcher{batchQueue: batchQueue{s, scope}, guard: guard, grants: grants, now: time.Now}, nil
 }
 
 // Queue stores only the current fingerprint and first deadline. A restart
@@ -96,7 +97,11 @@ func (b *FindingBatcher) prepare(ctx context.Context, now time.Time, cfg *config
 		return "", "", fmt.Errorf("encode finding snapshot: %w", err)
 	}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256(body))
-	if err := b.schedule(b.scope, "", "", fingerprint, now.Add(cfg.NotificationInterval)); err != nil {
+	due := now.Add(cfg.NotificationInterval)
+	if d.Status == "unknown" {
+		return "", "", b.store.ScheduleFindingUpdate(ctx, b.scope, d.AttemptID, fingerprint, due)
+	}
+	if err := b.schedule(b.scope, "", "", fingerprint, due); err != nil {
 		return "", "", err
 	}
 	if !flush {
@@ -129,7 +134,16 @@ func (b *FindingBatcher) Flush(ctx context.Context, now time.Time, send func(con
 		if result.Delivered == result.Rejected || result.RetryAfter < 0 {
 			return ErrDeliveryUnknown
 		}
-		if err := b.store.FinishFindingDelivery(ctx, b.scope, id, result.Delivered, now.Add(settings.Config.NotificationInterval), now.Add(result.RetryAfter)); err != nil {
+		// Retry-After starts at receipt of the response, including time
+		// spent waiting for the settings barrier and the provider.
+		retry := now
+		if result.Rejected {
+			if received := b.now(); received.After(retry) {
+				retry = received
+			}
+			retry = retry.Add(result.RetryAfter)
+		}
+		if err := b.store.FinishFindingDelivery(ctx, b.scope, id, result.Delivered, retry); err != nil {
 			return errors.Join(ErrDeliveryUnknown, err)
 		}
 		if result.Rejected {
@@ -151,9 +165,5 @@ func (b *FindingBatcher) PendingAttempt(ctx context.Context) (string, error) {
 // Reconcile records a verified outcome. It cannot send, settle another
 // destination, replace an acknowledged attempt or skip a newer change.
 func (b *FindingBatcher) Reconcile(ctx context.Context, id string, delivered bool, now time.Time) error {
-	settings, err := b.guard.Snapshot()
-	if err != nil {
-		return errors.New("finding notification settings unavailable")
-	}
-	return b.store.FinishFindingDelivery(ctx, b.scope, id, delivered, now.Add(settings.Config.NotificationInterval), now)
+	return b.store.FinishFindingDelivery(ctx, b.scope, id, delivered, now)
 }

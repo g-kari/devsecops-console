@@ -42,8 +42,14 @@ func newDigestFixture(t *testing.T) *digestFixture {
 		if source == "trivy" {
 			target.Kind, target.Scope = "filesystem", "private-build"
 		}
+		targets := []store.ConnectorTarget{target}
+		if source == "dependabot" {
+			other := target
+			other.Subject = "30000000-0000-4000-8000-000000000003"
+			targets = append(targets, other)
+		}
 		if err := f.db.SaveConnectorInventory(t.Context(), store.ConnectorInventory{Source: source, Revision: 1,
-			ValidFrom: f.start, ValidUntil: f.start.Add(24 * time.Hour), State: "complete", Targets: []store.ConnectorTarget{target}}); err != nil {
+			ValidFrom: f.start, ValidUntil: f.start.Add(24 * time.Hour), State: "complete", Targets: targets}); err != nil {
 			t.Fatal(err)
 		}
 		f.allowed = append(f.allowed, store.NotificationTarget{Source: source, Revision: 1, Target: target})
@@ -72,6 +78,7 @@ func (f *digestFixture) batch(t *testing.T, provider, destination string) *Findi
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.now = func() time.Time { return f.start }
 	return b
 }
 

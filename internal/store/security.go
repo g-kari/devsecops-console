@@ -419,12 +419,13 @@ func projectSecurityFinding(ctx context.Context, tx *sql.Tx, value model.Securit
 			return fmt.Errorf("finding保存失敗: %w", err)
 		}
 	}
-	// Keep the observed state private to the ledger. Missing legacy values
-	// stay unknown, even if the current finding has a known disposition.
+	// Keep source facts on the observation itself. Another collector can
+	// replace the shared finding before a scoped notification is delivered.
 	observationJSON, err := json.Marshal(struct {
 		model.Observation
-		Status model.SourceStatus `json:"observed_source_status"`
-	}{value.Observation, value.Finding.SourceStatus})
+		Status   model.SourceStatus `json:"observed_source_status"`
+		Severity model.Severity     `json:"observed_severity"`
+	}{value.Observation, value.Finding.SourceStatus, value.Finding.Severity})
 	if err != nil {
 		return fmt.Errorf("observation変換失敗: %w", err)
 	}

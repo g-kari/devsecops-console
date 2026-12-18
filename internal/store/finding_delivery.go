@@ -88,9 +88,39 @@ func (s *Store) BeginFindingDelivery(ctx context.Context, key, fingerprint strin
 	return id, nil
 }
 
+// ScheduleFindingUpdate starts the next window on the first difference from
+// the outstanding attempt. Its old deadline belongs to the reserved batch.
+// Reverting to the attempt cancels only the follow-up, even if an earlier
+// delivered fingerprint would have cancelled an ordinary batch.
+func (s *Store) ScheduleFindingUpdate(ctx context.Context, key, id, fingerprint string, due time.Time) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE notification_batches AS b SET
+ due_at=CASE WHEN ?1=r.fingerprint THEN NULL
+             WHEN b.fingerprint=r.fingerprint OR b.due_at IS NULL THEN ?2
+             ELSE b.due_at END,
+ fingerprint=?1
+ FROM finding_delivery_receipts r
+ WHERE b.group_key=?3 AND r.group_key=b.group_key AND r.attempt_id=?4 AND r.status='unknown'`,
+		fingerprint, due.UnixNano(), key, id)
+	if err != nil {
+		return fmt.Errorf("schedule finding update: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count finding updates: %w", err)
+	}
+	if n != 1 {
+		return errors.New("no matching outstanding finding delivery")
+	}
+	return nil
+}
+
 // FinishFindingDelivery settles only the exact unresolved attempt. The safe
 // snapshot and the existing batch deadline advance in the same transaction.
-func (s *Store) FinishFindingDelivery(ctx context.Context, key, id string, delivered bool, next, retry time.Time) error {
+func (s *Store) FinishFindingDelivery(ctx context.Context, key, id string, delivered bool, retry time.Time) error {
+	// Serialize settlement with reading the attempt and scheduling a change,
+	// without holding the lock while the sender is running.
+	s.notificationMu.Lock()
+	defer s.notificationMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin finding receipt: %w", err)
@@ -108,9 +138,18 @@ func (s *Store) FinishFindingDelivery(ctx context.Context, key, id string, deliv
 		return fmt.Errorf("record finding receipt: %w", err)
 	}
 	if delivered {
-		if err := completeNotification(ctx, tx, key, fingerprint, next); err != nil {
+		// An acknowledgement can arrive hours after the first new change.
+		// Keep its original due time, including deadlines already passed.
+		var next int64
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(due_at,?) FROM notification_batches WHERE group_key=?`, retry.UnixNano(), key).Scan(&next); err != nil {
+			return fmt.Errorf("read finding update deadline: %w", err)
+		}
+		if err := completeNotification(ctx, tx, key, fingerprint, time.Unix(0, next)); err != nil {
 			return err
 		}
+	} else if _, err := tx.ExecContext(ctx, `UPDATE notification_batches SET
+ due_at=CASE WHEN fingerprint=sent_fingerprint THEN NULL ELSE ? END WHERE group_key=?`, retry.UnixNano(), key); err != nil {
+		return fmt.Errorf("schedule finding retry: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit finding receipt: %w", err)

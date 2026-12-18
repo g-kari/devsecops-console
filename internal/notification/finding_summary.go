@@ -15,17 +15,20 @@ import (
 func keepConfirmedStatus(before, after store.NotificationSnapshot) {
 	for key, scope := range after {
 		previous := before[key]
-		if len(scope.Findings) == 0 && (scope.Coverage == "permission_denied" || scope.Coverage == "unknown") {
-			scope.Findings = previous.Findings
-			after[key] = scope
-			continue
-		}
 		for id, f := range scope.Findings {
 			f.LastConfirmed = f.Status
 			if f.Status == model.SourceStatusUnknown {
 				f.LastConfirmed = previous.Findings[id].LastConfirmed
 			}
 			scope.Findings[id] = f
+		}
+		// A filtered or temporarily missing finding is not a new baseline.
+		// Copy only already delivered facts for this still-authorized target.
+		// The unchanged records compare equal and never enter the message.
+		for id, prior := range previous.Findings {
+			if _, present := scope.Findings[id]; !present {
+				scope.Findings[id] = prior
+			}
 		}
 	}
 }

@@ -111,28 +111,37 @@ func (s *Store) FindingNotificationSnapshot(ctx context.Context, at time.Time, c
 	return snapshot, nil
 }
 
-// Current positive observations may survive a later failed or empty run.
-// A resolution, however, needs a matching explicit status on the latest
-// successful, fully covered receipt. Neither an absence nor a local closure
-// contributes one. Restrict rows to the asset kind in the trusted inventory.
-const notificationFindingsSQL = `
-SELECT j.value,f.id,f.severity,f.source_status,f.triage_status,coalesce(d.revision,0),
-       r.finished_at,o.observed_at,
-       r.id=j.key AND json_extract(o.body_json,'$.observed_source_status') IS 'resolved'
-FROM json_each(?) j
-JOIN connector_target_evidence last ON last.run_id=j.key
-JOIN connector_targets t ON t.id=last.target_id
-JOIN connector_target_evidence e ON e.target_id=t.id AND e.permission_denied=0
-JOIN ingest_runs r ON r.id=e.run_id AND r.connector=t.source AND r.scope=t.scope
-JOIN observations o ON o.ingest_run_id=r.id AND o.source=t.source
-JOIN findings f ON f.id=o.finding_id AND f.last_seen=o.observed_at AND f.fingerprint=o.fingerprint
-JOIN assets a ON a.id=f.asset_id AND a.type=t.kind
+// Rank observations within each attributed target, excluding failed runs
+// before ranking and applying the severity filter afterwards. Canonical UTC
+// timestamps sort at nanosecond precision once the trailing Z is removed.
+// Only triage is shared across collectors. Missing legacy facts stay unknown.
+var notificationFindingsSQL = `
+WITH ranked AS (
+ SELECT j.value AS scope_key, o.id AS observation_id, r.id=j.key AS latest,
+        r.finished_at, row_number() OVER (
+          PARTITION BY t.id,o.finding_id ORDER BY ` + securityTimeDescending("o.observed_at") + "," +
+	securityTimeDescending("r.started_at") + `,r.id DESC,o.id DESC) AS position
+ FROM json_each(?1) j
+ JOIN connector_target_evidence last ON last.run_id=j.key
+ JOIN connector_targets t ON t.id=last.target_id
+ JOIN connector_target_evidence e ON e.target_id=t.id AND e.permission_denied=0
+ JOIN ingest_runs r ON r.id=e.run_id AND r.connector=t.source AND r.scope=t.scope
+ JOIN observations o ON o.ingest_run_id=r.id AND o.source=t.source
+ JOIN findings f ON f.id=o.finding_id
+ JOIN assets a ON a.id=f.asset_id AND a.type=t.kind
+ WHERE r.result IN ('success','partial')
+   AND rtrim(r.finished_at,'Z')<=?2 AND rtrim(o.observed_at,'Z')<=?2
+   AND ((t.kind='repository' AND a.provider='github' AND a.native_id=t.scope COLLATE NOCASE)
+     OR (t.source='trivy' AND a.provider='trivy' AND a.account=t.scope))
+)
+SELECT ranked.scope_key,f.id,coalesce(json_extract(o.body_json,'$.observed_severity'),'unknown'),
+       coalesce(json_extract(o.body_json,'$.observed_source_status'),'unknown'),
+       f.triage_status,coalesce(d.revision,0),ranked.finished_at,o.observed_at,ranked.latest
+FROM ranked JOIN observations o ON o.id=ranked.observation_id
+JOIN findings f ON f.id=o.finding_id
 LEFT JOIN finding_triage_revisions d ON d.finding_id=f.id AND d.revision=(
   SELECT max(revision) FROM finding_triage_revisions WHERE finding_id=f.id)
-WHERE r.result IN ('success','partial') AND
- ((t.kind='repository' AND a.provider='github' AND a.native_id=t.scope COLLATE NOCASE)
-  OR (t.source='trivy' AND a.provider='trivy' AND a.account=t.scope))
-LIMIT ?`
+WHERE ranked.position=1 LIMIT ?3`
 
 func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg *config.Config, latest map[string]string, snapshot NotificationSnapshot) error {
 	bindings, err := json.Marshal(latest)
@@ -140,7 +149,8 @@ func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg
 		return fmt.Errorf("encode notification bindings: %w", err)
 	}
 	const maxRows = 50000
-	rows, err := tx.QueryContext(ctx, notificationFindingsSQL, string(bindings), maxRows+1)
+	cutoff := strings.TrimSuffix(at.UTC().Format(time.RFC3339Nano), "Z")
+	rows, err := tx.QueryContext(ctx, notificationFindingsSQL, string(bindings), cutoff, maxRows+1)
 	if err != nil {
 		return fmt.Errorf("query notification findings: %w", err)
 	}
@@ -151,13 +161,13 @@ func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg
 		}
 		var key, id, finished, observed string
 		var f NotificationFinding
-		var confirmed bool
-		if err := rows.Scan(&key, &id, &f.Severity, &f.Status, &f.Triage, &f.Revision, &finished, &observed, &confirmed); err != nil {
+		var latestAttempt bool
+		if err := rows.Scan(&key, &id, &f.Severity, &f.Status, &f.Triage, &f.Revision, &finished, &observed, &latestAttempt); err != nil {
 			return fmt.Errorf("scan notification finding: %w", err)
 		}
 		end, err1 := connectorStatusTime(finished)
 		seen, err2 := connectorStatusTime(observed)
-		if err1 != nil || err2 != nil || !securityUUID(id) {
+		if err1 != nil || err2 != nil || !securityUUID(id) || !knownTrendSourceStatus(f.Status) {
 			return ErrInvalidConnectorSnapshot
 		}
 		if end.After(at) || seen.After(at) || !cfg.ShouldNotify(string(f.Severity)) {
@@ -170,10 +180,8 @@ func readNotificationFindings(ctx context.Context, tx *sql.Tx, at time.Time, cfg
 		}
 		scope := snapshot[key]
 		token := fmt.Sprintf("%x", sha256.Sum256([]byte(id)))
-		if f.Status == model.SourceStatusResolved && (!confirmed || scope.Coverage != "success") {
-			if scope.Findings[token].Status == model.SourceStatusResolved {
-				continue
-			}
+		// A retained observation alone cannot certify a resolution.
+		if f.Status == model.SourceStatusResolved && (!latestAttempt || scope.Coverage != "success") {
 			f.Status = model.SourceStatusUnknown
 		}
 		scope.Findings[token] = f
