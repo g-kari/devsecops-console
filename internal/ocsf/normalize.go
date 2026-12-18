@@ -3,9 +3,9 @@
 package ocsf
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
@@ -22,8 +22,6 @@ var (
 	ErrMalformed   = errors.New("OCSF input malformed or outside supported bounds")
 	ErrUnsupported = errors.New("OCSF finding class, version or product is not supported")
 	ErrConflict    = errors.New("OCSF provider evidence conflicts at the same update time")
-
-	resourceType = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_ -]{0,127}$`)
 )
 
 // Scope is one trusted source account, partition and region supplied by the caller.
@@ -74,10 +72,11 @@ type wireFinding struct {
 		ModifiedDT *string  `json:"modified_time_dt"`
 	} `json:"finding_info"`
 	Resources []struct {
-		UID       string `json:"uid"`
-		Type      string `json:"type"`
-		Partition string `json:"cloud_partition"`
-		Region    string `json:"region"`
+		UID       string          `json:"uid"`
+		UIDAlt    json.RawMessage `json:"uid_alt"`
+		Type      string          `json:"type"`
+		Partition string          `json:"cloud_partition"`
+		Region    string          `json:"region"`
 		Owner     struct {
 			Account wireAccount `json:"account"`
 		} `json:"owner"`
@@ -200,15 +199,13 @@ func project(f wireFinding, s Scope) (Observation, error) {
 		SourceStatus: enum(f.Status, "UNKNOWN", "NEW", "IN_PROGRESS", "SUPPRESSED", "RESOLVED", "ARCHIVED", "DELETED"),
 	}
 	for _, r := range f.Resources {
-		if !s.RegionalResource(r.UID, r.Type) || (r.Region != "" && r.Region != s.Region) || (r.Partition != "" && r.Partition != s.Partition) ||
+		arn, ok := resourceARN(r.UID, r.UIDAlt, r.Type, s)
+		if !ok || (r.Region != "" && r.Region != s.Region) || (r.Partition != "" && r.Partition != s.Partition) ||
 			(r.Owner.Account.UID != "" && r.Owner.Account.UID != s.Account) {
 			return Observation{}, ErrScope
 		}
-		if !resourceType.MatchString(r.Type) {
-			return Observation{}, ErrMalformed
-		}
-		o.AssetKeys = append(o.AssetKeys, s.AssetKey(r.UID))
-		o.ResourceKeys = append(o.ResourceKeys, awswire.Hash("security-hub-ocsf-resource/v1", s.Partition, s.Account, s.Region, r.UID))
+		o.AssetKeys = append(o.AssetKeys, s.AssetKey(arn))
+		o.ResourceKeys = append(o.ResourceKeys, awswire.Hash("security-hub-ocsf-resource/v1", s.Partition, s.Account, s.Region, arn))
 	}
 	for _, v := range f.Vulnerabilities {
 		if v == nil {
@@ -228,6 +225,25 @@ func project(f wireFinding, s Scope) (Observation, error) {
 	slices.Sort(o.CVEs)
 	o.ResourceKeys, o.CVEs = slices.Compact(o.ResourceKeys), slices.Compact(o.CVEs)
 	return o, nil
+}
+
+// A supplied uid_alt must be a scoped ARN for exactly the same resource.
+// A short uid alone cannot establish an account or region.
+func resourceARN(uid string, alt json.RawMessage, kind string, s Scope) (string, bool) {
+	arn := uid
+	if alt != nil {
+		var value string
+		if err := json.Unmarshal(alt, &value); err != nil {
+			return "", false
+		}
+		arn = value
+	}
+	parts, ok := s.RegionalARN(arn)
+	if !ok {
+		return "", false
+	}
+	id, ok := awswire.ResourceID(kind, parts[2], parts[5])
+	return arn, ok && (uid == arn || uid == id)
 }
 
 func providerClock(ms *int64, dt *string) (time.Time, error) {

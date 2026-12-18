@@ -15,6 +15,11 @@ caller before invoking the parser.
   never decide identity. Resources are keyed individually. This implementation
   does not infer scope for global or incomplete ARNs, normalize a legacy
   singular resource field, or accept unrecognized product/class/version.
+- Resources require a matching ARN and CloudFormation type. Supported types
+  cover EC2 instances, volumes, network interfaces and unqualified Lambda
+  functions. An explicit `uid_alt` must be a scoped ARN, with `uid` equal to
+  that ARN or its resource ID. Without `uid_alt`, `uid` must be a scoped ARN.
+  Equivalent representations share one resource key.
 - Page size is capped at 2 MiB; findings at 100; resources at 32 and
   vulnerability entries at 128 per finding. An invalid item or ambiguous JSON
   member fails the entire page. Output has only derived identity keys, scoped
