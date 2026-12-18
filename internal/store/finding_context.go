@@ -39,6 +39,16 @@ type FindingContext struct {
 // FindingContexts lists environments per finding in one snapshot. Only names
 // are shared across the same asset. Versions and exposure belong to one finding.
 func (s *Store) FindingContexts(ctx context.Context, ids []string) (map[string][]FindingContext, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return readFindingContexts(ctx, s.db, ids)
+}
+
+type findingContextReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func readFindingContexts(ctx context.Context, db findingContextReader, ids []string) (map[string][]FindingContext, error) {
 	result := make(map[string][]FindingContext)
 	if len(ids) == 0 {
 		return result, nil
@@ -47,9 +57,7 @@ func (s *Store) FindingContexts(ctx context.Context, ids []string) (map[string][
 	if err != nil {
 		return nil, fmt.Errorf("encode finding context IDs: %w", err)
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := db.QueryContext(ctx, `
 		WITH requested AS (
 			SELECT id, asset_id FROM findings WHERE id IN (SELECT value FROM json_each(?))
 		), names AS (

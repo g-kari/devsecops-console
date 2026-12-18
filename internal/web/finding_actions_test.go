@@ -4,13 +4,117 @@ import (
 	"context"
 	"html"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
+	"github.com/g-kari/dependabot-alert-notice/internal/linear"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
+
+func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ctx := t.Context()
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	record := model.AlertRecord{Alert: model.Alert{
+		Owner: "example", Repo: "service", Number: 1, CVEID: "CVE-2099-0001", State: "open",
+		PackageName: "demo", PackageEcosystem: "npm", FixedIn: "2", PRNumber: 73, UpdatedAt: at,
+		HTMLURL: "https://github.com/example/unrelated/pull/999", Summary: "not a link DEV-999",
+	}, NotifiedAt: at}
+	if _, err := db.SaveObservedWithError(ctx, &record); err != nil {
+		t.Fatal(err)
+	}
+	source, err := adapter.NormalizeDependabot(record, "synthetic", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := source.Finding.ID
+	d, err := db.GetFindingDetail(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at = d.Finding.LastSeen
+	srv.consoleNow = func() time.Time { return at.Add(8 * 24 * time.Hour) }
+	const actor = "00000000-0000-4000-8000-000000000001"
+	issue := linear.Issue{ID: "00000000-0000-4000-8000-000000000003", Team: linear.Team{ID: "00000000-0000-4000-8000-000000000002", Key: "DEV"}, Identifier: "DEV-42", URL: "https://linear.app/demo/issue/DEV-42/private"}
+	issue.State.Name = "Done"
+	if err := db.LinkLinear(ctx, d.Finding.Finding, issue, actor); err != nil {
+		t.Fatal(err)
+	}
+	pending := linear.Team{ID: "00000000-0000-4000-8000-000000000004", Key: "WAIT"}
+	if _, err := db.ReserveLinear(ctx, d.Finding.Finding, pending, actor, strings.Repeat("b", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveFindingContext(ctx, store.FindingContext{FindingID: id, Environment: "prod", DeployedVersion: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	other := seedConsoleDependabot(t, db, "other", 1, "CVE-2099-0001")
+	snapshot := func() []any {
+		links, err := db.LinearLinks(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		contexts, err := db.FindingContexts(ctx, []string{id, other})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []any{nativeSnapshot(t, db), links, contexts}
+	}
+	before := snapshot()
+	const path = "/findings/actions?source=dependabot&limit=1"
+	seen := map[string]bool{}
+	for _, suffix := range []string{"", "&offset=1"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path+suffix, http.StatusOK)
+		for _, want := range []string{"条件全体の更新候補 1件", "記録 全2件", "表示中の記録 1件", "解消数", "部分取得", "#audit\">観測の根拠"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%q missing %q", suffix, want)
+			}
+		}
+		if strings.Contains(body, id) {
+			seen[id] = true
+			for _, want := range []string{"このページの更新候補 1件", "DEV-42", "#linear", "example/service#73", "手入力　prod", "記録版 不明", "古い観測", d.Observations[0].ID} {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing stored evidence %q", want)
+				}
+			}
+		} else {
+			seen[other] = strings.Contains(body, other)
+			if strings.Contains(body, "DEV-42") || strings.Contains(body, "#73") || !strings.Contains(body, "修正版の記録なし") || !strings.Contains(body, "このページの更新候補 0件") {
+				t.Error("references crossed assets or missing version counted")
+			}
+		}
+		for _, bad := range []string{"DEV-999", "/pull/999", "linear.app", pending.ID, pending.Key, d.Observations[0].Fingerprint} {
+			if strings.Contains(body, bad) {
+				t.Errorf("exposed %q", bad)
+			}
+		}
+	}
+	if !seen[id] || !seen[other] {
+		t.Fatal("pagination skipped a record")
+	}
+	empty := nativeConsoleRequest(t, srv, http.MethodGet, path+"&offset=10&q=demo", http.StatusOK)
+	if !strings.Contains(empty, "条件全体の更新候補 1件") || !strings.Contains(empty, "記録 全1件") || !strings.Contains(empty, "offset=0&amp;q=demo&amp;source=dependabot") {
+		t.Error("empty page lost filtered totals or reset link")
+	}
+	if !reflect.DeepEqual(before, snapshot()) {
+		t.Fatal("reading changed evidence, references or manual entries")
+	}
+	record.Alert.PRNumber = 88
+	run, err := db.StartIngestRun(ctx, "dependabot", "example", at.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ObserveDependabot(ctx, record.Alert, run.ID, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, path+"&q=demo", http.StatusOK)
+	if strings.Contains(body, "#73") || strings.Contains(body, "#88") || !strings.Contains(body, "PR 未確認") {
+		t.Fatal("unverified legacy PR was attributed to a different observation")
+	}
+}
 
 func TestFindingActionsReadOnlyPage(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
@@ -39,6 +143,15 @@ func TestFindingActionsReadOnlyPage(t *testing.T) {
 	if strings.Contains(page, imported) || strings.Contains(page, first) == strings.Contains(page, second) {
 		t.Fatal("expected exactly one filtered record")
 	}
+	const queue = "/findings?limit=1&offset=1&source=dependabot"
+	const board = "/findings/actions?limit=1&offset=0&queue_offset=1&source=dependabot"
+	if !strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, queue, http.StatusOK), html.EscapeString(board)) {
+		t.Fatal("used a raw finding offset to select a grouped card")
+	}
+	page = nativeConsoleRequest(t, srv, http.MethodGet, board, http.StatusOK)
+	if !strings.Contains(page, html.EscapeString(queue)) || !strings.Contains(page, "offset=1&amp;queue_offset=1&amp;source=dependabot") {
+		t.Fatal("lost the queue position or confused queue and card paging")
+	}
 	focus := nativeConsoleRequest(t, srv, http.MethodGet, route+"?limit=50&view=focus", http.StatusOK)
 	if !strings.Contains(focus, "表示中の記録 1件") || !strings.Contains(focus, "limit=50&amp;offset=1&amp;view=focus") {
 		t.Fatal("focus must page by one while retaining the original page size")
@@ -56,7 +169,7 @@ func TestFindingActionsReadOnlyPage(t *testing.T) {
 	if !strings.Contains(page, "&lt;script&gt;") || !strings.Contains(page, "該当する記録はありません") {
 		t.Fatal("empty results lost escaped filter")
 	}
-	for _, bad := range []string{"cve=GHSA-example", "limit=0", "limit=201", "offset=1000001", "q=a&q=b", "view=bad"} {
+	for _, bad := range []string{"cve=GHSA-example", "limit=0", "limit=201", "offset=1000001", "queue_offset=1000001", "queue_offset=1&queue_offset=2", "queue_offset=", "q=a&q=b", "view=bad"} {
 		nativeConsoleRequest(t, srv, http.MethodGet, route+"?"+bad, http.StatusBadRequest)
 	}
 	nativeConsoleRequest(t, srv, http.MethodHead, route, http.StatusOK)
@@ -111,6 +224,7 @@ func TestFindingActionsRequireIdenticalBoundTargets(t *testing.T) {
 		{"digest", func(e *store.ActionEvidence) { e.AssetNativeID = "example/app" }, "リビジョン"},
 		{"partial", func(e *store.ActionEvidence) { e.Coverage = model.IngestCoveragePartial }, "部分取得"},
 		{"unbound", func(e *store.ActionEvidence) { e.Bound = false }, "収集記録との対応"},
+		{"ambiguous", func(e *store.ActionEvidence) { e.Ambiguous = true }, "同時刻の観測"},
 		{"missing", func(e *store.ActionEvidence) { e.ObservedAt = time.Time{} }, "観測記録なし"},
 		{"time", func(e *store.ActionEvidence) { e.ObservedAt = at.Add(-time.Minute) }, ""},
 		{"future", func(e *store.ActionEvidence) { e.ObservedAt = at.Add(time.Minute) }, "収集時刻"},
