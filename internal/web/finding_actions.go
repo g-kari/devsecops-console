@@ -4,29 +4,26 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
-	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 	"github.com/g-kari/dependabot-alert-notice/internal/threat"
 )
 
-const actionEvidenceWindow = 7 * 24 * time.Hour
-
-var actionDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
 type findingActionPage struct {
-	Title       string
-	Query       findingListState
-	BackURL     string
-	PreviousURL string
-	NextURL     string
-	Total       int
-	Count       int
-	Candidates  int
-	Groups      []findingActionGroup
+	Title           string
+	Query           findingListState
+	BackURL         string
+	FirstURL        string
+	PreviousURL     string
+	NextURL         string
+	Total           int
+	Count           int
+	Candidates      int
+	TotalCandidates int
+	TotalCards      int
+	Groups          []findingActionGroup
 }
 
 type findingActionGroup struct {
@@ -46,14 +43,33 @@ type findingActionRow struct {
 
 // ActionsURL keeps the validated filters and the user's return view intact.
 func (p nativeFindingsPage) ActionsURL() string {
-	return "/findings/actions?" + p.Query.values().Encode()
+	v := p.Query.values()
+	// An offset into the queue can be past the last card after grouping.
+	if p.Query.Offset > 0 {
+		v.Set("queue_offset", v.Get("offset"))
+		v.Set("offset", "0")
+	}
+	return "/findings/actions?" + v.Encode()
 }
 
 func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 	if !s.nativeFindingsGET(w, r) {
 		return
 	}
-	state, err := parseFindingList(r.URL.RawQuery)
+	v, err := parseFindingsAPIValues(r.URL.RawQuery, "q", "source", "severity", "source_status", "asset_id", "cve", "limit", "offset", "view", "queue_offset")
+	if err != nil {
+		s.nativeFindingsError(w, r, http.StatusBadRequest)
+		return
+	}
+	queueOffset := v.Get("queue_offset")
+	if v.Has("queue_offset") {
+		if _, _, err := findingsAPIPagination(url.Values{"offset": {queueOffset}}); err != nil {
+			s.nativeFindingsError(w, r, http.StatusBadRequest)
+			return
+		}
+		v.Del("queue_offset")
+	}
+	state, err := parseFindingList(v.Encode())
 	if err != nil {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
@@ -62,40 +78,25 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 	if state.View == "focus" {
 		query.Limit = 1
 	}
-	items, total, err := s.store.QueryActionEvidence(r.Context(), query)
+	at := s.consoleTime()
+	board, err := s.store.QueryActionBoard(r.Context(), query, at)
 	if err != nil {
 		s.nativeFindingReadError(w, r, "query_action_evidence", err)
 		return
 	}
-	data := buildFindingActions(items, state, time.Now().UTC())
-	ids := make([]string, len(items))
-	for i := range items {
-		ids[i] = items[i].ID
+	data := buildFindingActions(board.Items, state, at)
+	data.Total, data.TotalCandidates, data.TotalCards = board.Records, board.Candidates, board.Cards
+	paging := state.values()
+	if queueOffset != "" {
+		back := state.values()
+		back.Set("offset", queueOffset)
+		data.BackURL = "/findings?" + back.Encode()
+		paging.Set("queue_offset", queueOffset)
 	}
-	contexts, err := s.store.FindingContexts(r.Context(), ids)
-	if err != nil {
-		s.nativeFindingReadError(w, r, "action_context", err)
-		return
-	}
-	list := state.values().Encode()
-	for _, group := range data.Groups {
-		for i := range group.Rows {
-			row := &group.Rows[i]
-			row.Context = newDeploymentView(row.ID, row.AssetEnvironment, contexts[row.ID], list, "actions")
-		}
-	}
-	data.Total = total
-	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/actions", state.values(), total, query.Limit, state.Offset)
+	paging.Set("offset", "0")
+	data.FirstURL = "/findings/actions?" + paging.Encode()
+	data.PreviousURL, data.NextURL = nativeFindingPagination("/findings/actions", paging, board.Cards, query.Limit, state.Offset)
 	s.renderNativeFindings(w, r, http.StatusOK, "finding_actions.html", data)
-}
-
-// Only identical, fully observed update targets may share a heading. Neither
-// an advisory nor a repository name establishes an immutable deployment.
-type findingActionKey struct {
-	asset, target, environment, path string
-	ecosystem, name, version, fixed  string
-	source, run, scope               string
-	observed                         time.Time
 }
 
 func buildFindingActions(items []store.ActionEvidence, state findingListState, at time.Time) findingActionPage {
@@ -106,12 +107,21 @@ func buildFindingActions(items []store.ActionEvidence, state findingListState, a
 	if state.CVEID != "" {
 		page.Title = "資産別の出典"
 	}
-	var other []findingActionGroup
-	groups := make(map[findingActionKey]int)
+	groups := make(map[store.ActionTarget]int)
 	for i, item := range items {
+		// The queue counts findings, whereas this page counts cards.
+		queue := state
+		size := max(1, state.Limit)
+		if state.View == "focus" {
+			size = 1
+		}
+		if item.Position < state.Offset || item.Position >= state.Offset+size {
+			queue.Offset = min(findingsAPIMaxOffset, item.Position/size*size)
+		}
 		row := findingActionRow{
 			ActionEvidence: item,
-			DetailURL:      "/findings/" + url.PathEscape(item.ID) + "?list=" + url.QueryEscape(list),
+			Context:        newDeploymentView(item.ID, item.AssetEnvironment, item.Contexts, list, "actions"),
+			DetailURL:      "/findings/" + url.PathEscape(item.ID) + "?list=" + url.QueryEscape(queue.values().Encode()),
 		}
 		if state.CVEID != "" {
 			if i == 0 {
@@ -129,17 +139,10 @@ func buildFindingActions(items []store.ActionEvidence, state findingListState, a
 		row.Notes = actionEvidenceNotes(item, at)
 		heading := findingNextStep(item.Finding).Task
 		idx := len(page.Groups)
-		candidate := item.SourceStatus == model.SourceStatusActive && item.Category == "vulnerability" &&
-			(item.TriageStatus == model.TriageStatusNew || item.TriageStatus == model.TriageStatusTriaged || item.TriageStatus == model.TriageStatusInProgress) &&
-			!missingActionField(item.PackageName) && !missingActionField(item.FixedVersion) && strings.TrimSpace(item.FixedVersion) != strings.TrimSpace(item.InstalledVersion)
+		candidate := item.Candidate()
 		if candidate {
 			heading = item.PackageName + " → " + item.FixedVersion
-			if row.Notes == "" {
-				key := findingActionKey{
-					item.AssetID, item.AssetNativeID, item.AssetEnvironment, item.FilePath,
-					item.PackageEcosystem, item.PackageName, item.InstalledVersion, item.FixedVersion,
-					item.Source, item.RunID, item.Scope, item.ObservedAt.UTC(),
-				}
+			if key, ok := item.Target(at); ok {
 				if prior, ok := groups[key]; ok {
 					idx = prior
 				} else {
@@ -150,16 +153,11 @@ func buildFindingActions(items []store.ActionEvidence, state findingListState, a
 				page.Candidates++
 			}
 		}
-		if !candidate && state.CVEID == "" {
-			other = append(other, findingActionGroup{Heading: heading, Rows: []findingActionRow{row}})
-			continue
-		}
 		if idx == len(page.Groups) {
 			page.Groups = append(page.Groups, findingActionGroup{Heading: heading, Candidate: candidate})
 		}
 		page.Groups[idx].Rows = append(page.Groups[idx].Rows, row)
 	}
-	page.Groups = append(page.Groups, other...)
 	return page
 }
 
@@ -182,43 +180,39 @@ func recordedActionPath(item store.ActionEvidence) string {
 	return parts[3]
 }
 
-func missingActionField(value string) bool {
-	value = strings.TrimSpace(value)
-	return value == "" || strings.EqualFold(value, "unknown")
-}
-
 func actionEvidenceNotes(e store.ActionEvidence, at time.Time) string {
 	var notes []string
-	if e.ObservedAt.IsZero() {
+	gaps := e.Gaps(at)
+	if gaps.MissingObservation {
 		notes = append(notes, "観測記録なし・検査の有無は不明")
-	} else {
-		if e.ObservedAt.After(at) || e.StartedAt.IsZero() || e.FinishedAt.IsZero() ||
-			e.ObservedAt.Before(e.StartedAt) || e.ObservedAt.After(e.FinishedAt) || e.FinishedAt.After(at) {
-			notes = append(notes, "収集時刻を確認できません")
-		}
-		if at.Sub(e.ObservedAt) > actionEvidenceWindow {
-			notes = append(notes, "古い観測（7日超）")
-		}
 	}
-	switch {
-	case e.Result == model.IngestResultPartial || e.Coverage == model.IngestCoveragePartial:
+	if gaps.InvalidTime {
+		notes = append(notes, "収集時刻を確認できません")
+	}
+	if gaps.Stale {
+		notes = append(notes, "古い観測（7日超）")
+	}
+	if gaps.Partial {
 		notes = append(notes, "部分取得")
-	case e.Result != model.IngestResultSuccess || e.Coverage != model.IngestCoverageFull:
+	} else if gaps.Incomplete {
 		notes = append(notes, "完全取得を確認できません")
 	}
-	if !e.Bound || missingActionField(e.Source) || missingActionField(e.SourceFindingID) ||
-		missingActionField(e.RunID) || missingActionField(e.Scope) {
+	if e.Ambiguous {
+		notes = append(notes, "同時刻の観測が複数あり、最新の記録を特定できません")
+	} else if gaps.Unbound {
 		notes = append(notes, "収集記録との対応が不明")
 	}
-	if missingActionField(e.AssetID) || !actionDigest.MatchString(e.AssetNativeID) {
+	if gaps.UnknownTarget {
 		notes = append(notes, "対象のリビジョンを特定できません")
 	}
-	if missingActionField(e.AssetEnvironment) {
+	if gaps.UnknownEnvironment {
 		notes = append(notes, "検出元の環境不明")
 	}
-	if e.Category == "vulnerability" && (missingActionField(e.PackageName) || missingActionField(e.PackageEcosystem) ||
-		missingActionField(e.InstalledVersion) || missingActionField(e.FilePath)) {
+	if gaps.MissingPackage {
 		notes = append(notes, "パッケージ・版・パスの情報が不足")
+	}
+	if gaps.MissingFix {
+		notes = append(notes, "修正版の記録なし")
 	}
 	return strings.Join(notes, " ／ ")
 }
