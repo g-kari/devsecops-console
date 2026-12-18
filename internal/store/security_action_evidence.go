@@ -114,9 +114,10 @@ func (s *Store) queryActionEvidence(ctx context.Context, query FindingQuery, inc
 // The board and the detail must select exactly the same observation, even
 // with ties or no observation. Selection is internal SQL, values are bound.
 func actionEvidenceRows(ctx context.Context, tx *sql.Tx, selection, source string, args ...any) (*sql.Rows, error) {
+	var sourceClause string
 	if source != "" {
+		sourceClause = " AND latest.source=?"
 		args = append(args, source)
-		source = " AND latest.source=?"
 	}
 	stmt := `WITH page AS (
 		SELECT f.id,f.asset_id,f.body_json,f.last_seen,f.fingerprint,a.native_id,a.environment,
@@ -136,7 +137,7 @@ func actionEvidenceRows(ctx context.Context, tx *sql.Tx, selection, source strin
 	FROM (SELECT page.*,row_number() OVER () AS position FROM page) p
 	LEFT JOIN observations o ON o.id=(
 		SELECT latest.id FROM observations latest WHERE latest.finding_id=p.id` +
-		source + " ORDER BY " + securityTimeDescending("latest.observed_at") + `,latest.id DESC LIMIT 1
+		sourceClause + " ORDER BY " + securityTimeDescending("latest.observed_at") + `,latest.id DESC LIMIT 1
 	) LEFT JOIN ingest_runs r ON r.id=o.ingest_run_id
 	ORDER BY p.position`
 	rows, err := tx.QueryContext(ctx, stmt, args...)
