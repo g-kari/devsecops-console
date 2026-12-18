@@ -37,6 +37,7 @@ const assignmentJoin = `
 		FROM investigation_members m JOIN investigation_revisions r ON r.case_id=m.case_id
 		AND r.revision=(SELECT max(revision) FROM investigation_revisions WHERE case_id=m.case_id)
 		WHERE json_extract(r.body_json,'$.status') IN ('new','triaged','in_progress')
+		AND ` + currentInvestigationMemberSQL + `
 	), deadlines AS (
 		SELECT *, substr(due,1,19) || substr(replace(substr(due,21),'Z','') || '000000000',1,9) AS due_key
 		FROM open_cases

@@ -1,0 +1,22 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T00:00:00Z",
+    "tools": {"components":[{"type":"application","name":"fixture","version":"7.1"}]},
+    "component": {
+      "type": "application",
+      "name": "payments",
+      "version": "007",
+      "hashes": [{"alg":"SHA-256","content":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+    }
+  },
+  "components": [
+    {"type":"library","bom-ref":"lib1","name":"example","version":"1.0.0","purl":"pkg:npm/example@1.0.0","cpe":"cpe:2.3:a:demo:example:1.0.0:*:*:*:*:*:*:*"}
+  ],
+  "vulnerabilities": [
+    {"id":"CVE-2026-1234","source":{"name":"fixture-db"},"affects":[{"ref":"lib1"}]}
+  ]
+}
