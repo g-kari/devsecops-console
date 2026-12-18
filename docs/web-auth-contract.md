@@ -54,6 +54,7 @@ matched by email, display name or GitHub login.
 | Scoped read | Yes | Yes | Yes |
 | Local triage / investigation | No | Yes | Yes |
 | Prepare remediation proposal / request exception | No | Yes | Yes |
+| [Review or revoke a local exception in the synthetic ledger](exception-reviews.md) | No | No | Yes |
 | Manage local connection / operation configuration | No | No | Yes |
 | Approve or execute external changes, merge, issue credentials, deploy | No | No | No |
 

@@ -42,6 +42,7 @@ func TestRoleOperationMatrix(t *testing.T) {
 		{webauth.Investigate, [3]bool{false, true, true}},
 		{webauth.ProposeRemediation, [3]bool{false, true, true}},
 		{webauth.RequestException, [3]bool{false, true, true}},
+		{webauth.ReviewException, [3]bool{false, false, true}},
 		{webauth.ManageConnections, [3]bool{false, false, true}},
 		{webauth.ManageOperations, [3]bool{false, false, true}},
 		{"", [3]bool{}},
@@ -223,7 +224,7 @@ func FuzzUnknownOperationCannotAcquirePrivileges(f *testing.F) {
 	f.Fuzz(func(t *testing.T, value string) {
 		operation := webauth.Operation(value)
 		switch operation {
-		case webauth.Read, webauth.Triage, webauth.Investigate, webauth.ProposeRemediation, webauth.RequestException, webauth.ManageConnections, webauth.ManageOperations:
+		case webauth.Read, webauth.Triage, webauth.Investigate, webauth.ProposeRemediation, webauth.RequestException, webauth.ReviewException, webauth.ManageConnections, webauth.ManageOperations:
 			return
 		}
 		if p.Allows(verifiedSession(), "asset:one", operation, fixedNow) {
