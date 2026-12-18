@@ -31,6 +31,7 @@ type AWSEvidence struct {
 	CreatedAt, ProviderUpdatedAt                           time.Time
 	Severity, RecordState, Status                          string
 	SeverityAmbiguous, StatusAmbiguous                     bool
+	TypeAmbiguous                                          bool `json:",omitempty"`
 	CVEs                                                   []string
 }
 
@@ -68,14 +69,11 @@ func ParseASFF(pages [][]byte, opts AWSOptions) (AWSBatch, error) {
 	}
 	batch := AWSBatch{HasMore: p.HasMore}
 	for _, v := range p.Observations {
-		if v.Product == "GuardDuty" && v.DetectorKey == "" {
-			return AWSBatch{}, asff.ErrScope
-		}
 		e := AWSEvidence{
 			ProductKey: v.ProductKey, NativeKey: v.NativeKey, DetectorKey: v.DetectorKey, TypeKey: v.TypeKey,
 			CreatedAt: v.CreatedAt, ProviderUpdatedAt: v.ProviderUpdatedAt, CVEs: v.CVEs,
 			Severity: v.Severity, RecordState: v.RecordState, Status: v.WorkflowStatus,
-			SeverityAmbiguous: v.SeverityAmbiguous, StatusAmbiguous: v.WorkflowAmbiguous,
+			SeverityAmbiguous: v.SeverityAmbiguous, StatusAmbiguous: v.WorkflowAmbiguous, TypeAmbiguous: v.TypeAmbiguous,
 		}
 		if err := batch.add(opts, "aws_securityhub_asff", v.Product, v.Key, v.AssetKeys, e); err != nil {
 			return AWSBatch{}, err

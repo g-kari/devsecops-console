@@ -23,6 +23,9 @@
 
 ## 状態と保存範囲
 
+- ASFF の [必須項目](https://docs.aws.amazon.com/securityhub/latest/userguide/asff-required-attributes.html) のうち、作成日時 `CreatedAt` と生成元 `GeneratorId` の欠落・空値を拒否する。[Vulnerabilities の各要素](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_Vulnerability.html) には Id を要求し、null と CVE が混在した場合はページ群全体を拒否する。
+- ASFF の [BatchUpdateFindings](https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_BatchUpdateFindings.html) は `UpdatedAt` を進めずに `Types` を変更できる。同じ時刻で分類の集合が異なるときは `TypeKey` を空にして `TypeAmbiguous` を立てる。再配信で一方の値に戻さず、新しい時刻の分類があればそれを採用する。資産や CVE の同時刻の矛盾は引き続き拒否する。
+
 - ASFF の LOW〜CRITICAL、OCSF の severity_id 2〜5 は共通の low〜critical に対応する。OCSF の 6 は critical に寄せる。[GuardDuty の数値](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html) は 1〜3.9、4〜6.9、7〜8.9、9〜10 の順に割り当てる。それ以外は unknown。
 - ASFF の ACTIVE で NEW / NOTIFIED、OCSF の [status_id](https://github.com/ocsf/ocsf-schema/blob/v1.6.0/events/findings/finding.json) 1 / 2、直接の GuardDuty の archived=false は active。ASFF の ACTIVE で SUPPRESSED / RESOLVED と OCSF の 3 / 4 は suppressed / resolved。アーカイブ、削除、未知は unknown。同一時刻で Security Hub の重要度やワークフローが割れた場合は該当項目を unknown に保つ。ローカル triage は常に初期値 new。
 - ARN、検出 ID、detector、分類はダイジェストにする。自由記述、タグ、トークン、原文は出力・エラー・指紋に入れない。対象アカウントやリージョンは残るため匿名データとして公開しない。実 AWS の応答や対象リージョンでの利用可否は未検証。
