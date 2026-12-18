@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/awscollect"
@@ -135,7 +137,7 @@ func TestAWSResumeFromLastCompleteScopeAndNeverCloseOnPartialOrEmpty(t *testing.
 		}
 		p := awscollect.Page{Request: r, Body: []byte(active), Complete: true}
 		switch phase {
-		case 1, 2, 3, 4:
+		case 1, 2, 3, 4, 5, 6:
 			if r.Token == "" {
 				p.Body = []byte(prefix)
 				p.Complete = false
@@ -153,10 +155,14 @@ func TestAWSResumeFromLastCompleteScopeAndNeverCloseOnPartialOrEmpty(t *testing.
 				p.Body = []byte(strings.Replace(late, "detector/aaaa", "detector/ffff", 1))
 			case 4:
 				interrupt()
+			case 5:
+				p.Body = []byte(strings.Replace(late, `"CreatedAt"`, `"MissingCreatedAt"`, 1))
+			case 6:
+				p.Body = []byte(strings.Replace(late, `"GeneratorId"`, `"MissingGeneratorId"`, 1))
 			}
-		case 5, 6:
+		case 7, 8:
 			p.Body = []byte(`{"Findings":[]}`)
-			p.Complete = phase == 6
+			p.Complete = phase == 8
 		}
 		return p, nil
 	})
@@ -179,7 +185,8 @@ func TestAWSResumeFromLastCompleteScopeAndNeverCloseOnPartialOrEmpty(t *testing.
 		failure error
 	}{
 		{"partial", awscollect.ErrRead}, {"quarantined", awscollect.ErrQuarantine}, {"quarantined", awscollect.ErrQuarantine},
-		{"running", context.Canceled}, {"partial", awscollect.ErrIncomplete}, {"success", nil},
+		{"running", context.Canceled}, {"quarantined", awscollect.ErrQuarantine}, {"quarantined", awscollect.ErrQuarantine},
+		{"partial", awscollect.ErrIncomplete}, {"success", nil},
 	} {
 		phase = i + 1
 		at = at.Add(awscollect.Interval)
@@ -216,7 +223,7 @@ func TestAWSResumeFromLastCompleteScopeAndNeverCloseOnPartialOrEmpty(t *testing.
 		t.Fatal(got)
 	}
 	runs, err := s.QueryIngestRuns(ctx)
-	if err != nil || len(runs) != 6 {
+	if err != nil || len(runs) != 8 {
 		t.Fatalf("runs=%+v err=%v", runs, err)
 	}
 	for _, run := range runs[1 : len(runs)-1] {
@@ -288,4 +295,115 @@ func TestAWSIndependentCursorsRateLimitAndStoppingOneTarget(t *testing.T) {
 			t.Fatalf("stopped target %+v", v)
 		}
 	}
+}
+
+func TestAWSRunHonorsStaggeredNextChecksAfterRateLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openAWSStore(t, filepath.Join(t.TempDir(), "aws.db"))
+		start := time.Now()
+		west := awsEast
+		west.Region = "us-west-2"
+		type call struct {
+			target  awscollect.Target
+			elapsed time.Duration
+		}
+		const lag = 20 * time.Second
+		var calls []call
+		reader := awsReader(func(r awscollect.Request) (awscollect.Page, error) {
+			calls = append(calls, call{r.Target, r.Through.Sub(start)})
+			switch len(calls) {
+			case 1:
+				time.Sleep(lag)
+			case 2:
+				return awscollect.Page{}, awscollect.ErrRateLimited
+			}
+			return awscollect.Page{Request: r, Body: []byte(`{"Findings":[]}`), Complete: true}, nil
+		})
+		reads := 0
+		now := func() time.Time {
+			reads++
+			if reads > 100 {
+				t.Fatal("scheduler busy-looped between deadlines")
+			}
+			return time.Now()
+		}
+		c, err := s.NewAWSCollector(t.Context(), AWSCollectionConfig{Enabled: true, Targets: []awscollect.Target{awsEast, west}, Reader: reader, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 31*time.Minute)
+		defer cancel()
+		if err := c.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		want := []call{
+			{awsEast, 0}, {west, lag},
+			{awsEast, 15 * time.Minute}, {west, 15*time.Minute + lag},
+			{awsEast, 30 * time.Minute}, {west, 30*time.Minute + lag},
+		}
+		if !slices.Equal(calls, want) {
+			t.Fatalf("request times = %v, want %v", calls, want)
+		}
+	})
+}
+
+func TestAWSRunResumesAtStoredDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openAWSStore(t, filepath.Join(t.TempDir(), "aws.db"))
+		var calls []time.Time
+		cfg := AWSCollectionConfig{Enabled: true, Targets: []awscollect.Target{awsEast}, Reader: awsReader(func(r awscollect.Request) (awscollect.Page, error) {
+			calls = append(calls, r.Through)
+			if len(calls) == 1 {
+				return awscollect.Page{}, awscollect.ErrRateLimited
+			}
+			return awscollect.Page{Request: r, Body: []byte(`{"Findings":[]}`), Complete: true}, nil
+		})}
+		start := time.Now().UTC()
+		for _, duration := range []time.Duration{5 * time.Minute, 12 * time.Minute, 14 * time.Minute} {
+			c, err := s.NewAWSCollector(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), duration)
+			err = c.Run(ctx)
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal(err)
+			}
+		}
+		want := []time.Time{start, start.Add(15 * time.Minute), start.Add(30 * time.Minute)}
+		if !slices.Equal(calls, want) {
+			t.Fatalf("collection across restarts = %v, want %v", calls, want)
+		}
+	})
+}
+
+func TestAWSRunBacksOffWhenCheckpointUnavailable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openAWSStore(t, filepath.Join(t.TempDir(), "aws.db"))
+		reads := 0
+		now := func() time.Time {
+			reads++
+			if reads > 20 {
+				t.Fatal("scheduler spun after checkpoint read error")
+			}
+			return time.Now()
+		}
+		reader := awsReader(func(awscollect.Request) (awscollect.Page, error) {
+			t.Fatal("reader called without checkpoint")
+			return awscollect.Page{}, nil
+		})
+		c, err := s.NewAWSCollector(t.Context(), AWSCollectionConfig{Enabled: true, Targets: []awscollect.Target{awsEast}, Reader: reader, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 16*time.Minute)
+		defer cancel()
+		if err := c.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+	})
 }

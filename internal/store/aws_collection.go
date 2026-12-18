@@ -68,47 +68,66 @@ func (s *Store) NewAWSCollector(ctx context.Context, cfg AWSCollectionConfig) (*
 	return &AWSCollector{store: s, reader: cfg.Reader, targets: append([]awscollect.Target(nil), cfg.Targets...), now: cfg.Now}, nil
 }
 
-// Run reconciles immediately and at 15-minute intervals. A failed target
-// neither stops the others nor permanently stops scheduled retries.
+// Run wakes for the earliest target deadline. The in-memory schedule avoids
+// revisiting every checkpoint on each wake. A restart or a due target always
+// checks the persisted NextCheck before contacting the reader.
 func (c *AWSCollector) Run(ctx context.Context) error {
 	if len(c.targets) == 0 {
 		return nil
 	}
-	ticker := time.NewTicker(awscollect.Interval)
-	defer ticker.Stop()
+	next := make([]time.Time, len(c.targets))
 	for {
-		if err := c.Reconcile(ctx); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "AWS reconciliation incomplete", "error", err)
+		for i, target := range c.targets {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if c.now().Before(next[i]) {
+				continue
+			}
+			deadline, err := c.reconcile(ctx, target, true)
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "AWS reconciliation incomplete", "error", err)
+			}
+			if deadline.IsZero() {
+				// No checkpoint was available (for example a DB error).
+				// Do not spin on an already elapsed deadline.
+				deadline = c.now().Add(awscollect.Interval)
+			}
+			next[i] = deadline
 		}
+		wake := slices.MinFunc(next, time.Time.Compare)
+		timer := time.NewTimer(wake.Sub(c.now()))
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return ctx.Err()
-		case <-ticker.C:
+		case <-timer.C:
 		}
 	}
 }
 
-// Reconcile attempts a fresh snapshot per target. The durable watermark is
-// inclusive so retries and boundary updates can safely overlap.
+// Reconcile requests a manual snapshot, including recovery of interrupted
+// attempts. Even manual requests must honor a persisted rate limit.
 func (c *AWSCollector) Reconcile(ctx context.Context) error {
 	var failures []error
 	for _, t := range c.targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := c.reconcile(ctx, t); err != nil {
+		if _, err := c.reconcile(ctx, t, false); err != nil {
 			failures = append(failures, err)
 		}
 	}
 	return errors.Join(failures...)
 }
 
-func (c *AWSCollector) reconcile(ctx context.Context, t awscollect.Target) error {
+func (c *AWSCollector) reconcile(ctx context.Context, t awscollect.Target, scheduled bool) (time.Time, error) {
 	id, err := securityID()
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	var request awscollect.Request
+	var next time.Time
 	err = c.store.awsWrite(ctx, func(tx *sql.Tx) error {
 		s, err := readAWSState(ctx, tx, t)
 		if err != nil {
@@ -118,16 +137,21 @@ func (c *AWSCollector) reconcile(ctx context.Context, t awscollect.Target) error
 		if at.Before(s.AttemptedAt) || at.Before(s.RegisteredAt) || at.Before(s.LastSuccess) {
 			return ErrIngestConflict
 		}
-		if s.Through.Equal(at) || (s.State == "rate_limited" && at.Before(s.NextCheck)) {
+		if (scheduled || s.State == "rate_limited") && at.Before(s.NextCheck) {
+			next = s.NextCheck
+			return nil
+		}
+		if s.Through.Equal(at) {
 			return nil
 		}
 		request = awscollect.Request{Target: t, From: s.Through, Through: at}
-		s.AttemptID, s.AttemptedAt, s.NextCheck = id, at, at.Add(awscollect.Interval)
+		next = at.Add(awscollect.Interval)
+		s.AttemptID, s.AttemptedAt, s.NextCheck = id, at, next
 		s.State, s.Pages, s.Count = "running", 0, nil
 		return saveAWSState(ctx, tx, t, s, false)
 	})
 	if err != nil || request.Through.IsZero() {
-		return err
+		return next, err
 	}
 	// Never hold the SQLite transaction or store mutex during a reader call.
 	readCtx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -139,7 +163,7 @@ func (c *AWSCollector) reconcile(ctx context.Context, t awscollect.Target) error
 		readErr = err
 		err = c.finish(ctx, t, id, pages, adapter.AWSBatch{}, readErr)
 	}
-	return errors.Join(err, readErr)
+	return next, errors.Join(err, readErr)
 }
 
 func (c *AWSCollector) finish(ctx context.Context, t awscollect.Target, id string, pages int, batch adapter.AWSBatch, readErr error) error {
