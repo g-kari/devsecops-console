@@ -293,6 +293,8 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 
 ### 7.4 Cloudflare WAF のルール別集計
 
+合成集計の検証には [preview-waf の手順](cloudflare-waf-preview.md) を使う。要調査の15分区間を共通 Finding に変換し、欠落と保留理由を JSON と単体の HTML に示す。運用 DB や常設の収集画面には取り込まない。
+
 初版は Cloudflare WAF の集計をルール別・15分単位で取り込む。欠落区間を示し、期間全体の合計と前日比を保留する。初期検証は合成データを使う。実際の契約・利用を前提にせず、接続前に取得方法、費用、保持期間、個人情報、レート制限、必要権限を確認する。
 
 - 生 request ごとに Finding を作らない。web ACL/zone、rule、時間窓、action、集計 count 等の bounded event と、要調査の aggregate を分ける。
