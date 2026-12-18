@@ -52,11 +52,7 @@ func validConnectorTarget(source string, t ConnectorTarget) bool {
 	}
 	switch source {
 	case "dependabot", "github_code_scanning", "github_secret_scanning":
-		if t.Kind == "owner" {
-			return configuredDependabotOwner.MatchString(t.Scope)
-		}
-		owner, repo, ok := strings.Cut(t.Scope, "/")
-		return t.Kind == "repository" && ok && configuredDependabotOwner.MatchString(owner) && configuredDependabotRepo.MatchString(repo) && repo != "." && repo != ".."
+		return validGitHubInventoryScope(t.Kind, t.Scope)
 	case "trivy":
 		// Use only a preassigned scope identifier, never a path, URL or report.
 		return (t.Kind == "container_image" || t.Kind == "filesystem") && trivyInventoryScope.MatchString(t.Scope)
@@ -65,6 +61,14 @@ func validConnectorTarget(source string, t ConnectorTarget) bool {
 		return t.Kind == "cve_selection" && ok && securityDigest(digest)
 	}
 	return false
+}
+
+func validGitHubInventoryScope(kind, scope string) bool {
+	if kind == "owner" {
+		return configuredDependabotOwner.MatchString(scope)
+	}
+	owner, repo, ok := strings.Cut(scope, "/")
+	return kind == "repository" && ok && configuredDependabotOwner.MatchString(owner) && configuredDependabotRepo.MatchString(repo) && repo != "." && repo != ".."
 }
 
 func validInventory(inv ConnectorInventory) bool {

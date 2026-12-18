@@ -30,7 +30,10 @@
   {{if eq .InventoryState "unknown"}}
   <p class="finding-notice">設定不明です。この時点で有効な台帳を確認できません。収集率は不明です。</p>
   {{else}}
-  <p class="console-result-meta">{{inventoryLabel .InventoryState}} ／ 設定の版 {{.Revision}}{{if .ValidFrom}} ／ 有効期間（UTC）{{findingTime .ValidFrom}} 以上 {{findingTime .ValidUntil}} 未満{{end}}</p>
+  <p class="console-result-meta">{{inventoryLabel .InventoryState}} ／ 設定の版 {{.Revision}}{{if .ValidFrom}} ／ 適用開始（UTC）{{findingTime .ValidFrom}}{{if .ValidUntil}} ／ 終了（この時刻を含まず）{{findingTime .ValidUntil}}{{end}}{{end}}</p>
+  {{if eq .Basis "saved_settings"}}
+  <p class="finding-notice">保存済みの監視設定です。収集主体を確認できないため、取得結果と収集率は不明です。</p>
+  {{end}}
   {{if eq .Basis "current_settings"}}
   <p class="finding-notice">現在の監視設定を表示しています。設定の有効期間と収集主体を確認できないため、過去の取得記録は割り当てていません。</p>
   {{end}}
@@ -44,7 +47,7 @@
     </li>
     {{end}}
   </ul>
-  <p class="console-result-meta">総数が確定した対象のうち、最新の取得で全範囲と結果件数を確認できた割合です。対象の絞り込みやページ移動で母数は変わりません。</p>
+  {{if eq .Basis "inventory"}}<p class="console-result-meta">総数が確定した対象のうち、最新の取得で全範囲と結果件数を確認できた割合です。対象の絞り込みやページ移動で母数は変わりません。</p>{{end}}
   {{end}}
   {{end}}
 </section>

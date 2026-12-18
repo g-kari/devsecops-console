@@ -44,6 +44,7 @@ type ConnectorCoveragePage struct {
 	Limit          int                      `json:"limit"`
 	Offset         int                      `json:"offset"`
 	HasHistory     bool                     `json:"-"`
+	savedTargets   []ConnectorTarget
 }
 
 // ProjectTargets groups an already ordered, unpaged inventory before filtering.
@@ -53,10 +54,13 @@ func (p *ConnectorCoveragePage) ProjectTargets(items []ConnectorCoverageItem, sc
 		n := len(p.Groups)
 		if n == 0 || p.Groups[n-1].Kind != item.Kind || p.Groups[n-1].Subject != item.Subject {
 			g := ConnectorCoverageGroup{Kind: item.Kind, Subject: item.Subject}
-			if p.InventoryState == "complete" && p.Basis == "inventory" {
-				g.TargetDenominator, g.VerifiedTargets = new(0), new(0)
-				if item.Kind != "cve_selection" {
-					g.AssetDenominator = g.TargetDenominator
+			if p.InventoryState == "complete" {
+				g.TargetDenominator = new(0)
+				if p.Basis == "inventory" {
+					g.VerifiedTargets = new(0)
+					if item.Kind != "cve_selection" {
+						g.AssetDenominator = g.TargetDenominator
+					}
 				}
 			}
 			p.Groups = append(p.Groups, g)
@@ -113,6 +117,11 @@ func (s *Store) QueryConnectorCoverage(ctx context.Context, q ConnectorStatusQue
 		// Do not use live settings to fill a gap in retained history.
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM connector_inventories WHERE source=?)`, q.Source).Scan(&p.HasHistory); err != nil {
 			return ConnectorCoveragePage{}, fmt.Errorf("read connector history boundary: %w", err)
+		}
+		if q.Source == "dependabot" && !p.HasHistory {
+			if err := readSavedDependabot(ctx, tx, &p, q.Scope); err != nil {
+				return ConnectorCoveragePage{}, fmt.Errorf("read saved monitoring targets: %w", err)
+			}
 		}
 	} else if err != nil {
 		return ConnectorCoveragePage{}, fmt.Errorf("read connector inventory: %w", err)

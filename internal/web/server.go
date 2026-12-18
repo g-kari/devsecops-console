@@ -31,7 +31,7 @@ import (
 var templateFS embed.FS
 
 type Server struct {
-	consoleNow               func() time.Time // Fixed-clock injection for read-only snapshot rendering.
+	consoleNow               func() time.Time // Fixed clock for snapshot rendering and settings history.
 	manualRefreshMu          sync.RWMutex
 	manualRefreshController  *enrichmentrefresh.ManualController
 	port                     int

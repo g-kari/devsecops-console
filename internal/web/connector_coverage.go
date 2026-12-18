@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/coverage"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -20,35 +23,55 @@ const (
 
 func (s *Server) connectorCoverage(ctx context.Context, q store.ConnectorStatusQuery) (store.ConnectorCoveragePage, error) {
 	page, err := s.store.QueryConnectorCoverage(ctx, q)
-	if err != nil || page.HasHistory || q.Source != "dependabot" {
+	if err != nil || q.Source != "dependabot" || (page.HasHistory && (page.Basis != "saved_settings" || page.ValidUntil != nil)) {
 		return page, err
 	}
-	// Only the current settings are available on legacy installations. They
-	// cannot supply a principal, an effective interval, or an attempt binding.
 	snapshot := s.configuredCoverageSettings()
+	settings := dependabotSettings(snapshot)
+	if page.Basis == "saved_settings" {
+		// Don't display the last saved revision as active after a failed
+		// database write, an out-of-band edit, or a clock reversal.
+		if snapshot == nil || !page.MatchesSavedSettings(settings) || page.AsOf.After(s.consoleTime()) {
+			return store.ConnectorCoveragePage{Source: q.Source, AsOf: page.AsOf, Basis: "saved_settings", InventoryState: "unknown", HasHistory: true, Limit: q.Limit, Offset: q.Offset, Groups: []store.ConnectorCoverageGroup{}, Items: []store.ConnectorCoverageItem{}}, nil
+		}
+		return page, nil
+	}
 	if snapshot == nil {
 		return page, nil
 	}
-	inv, _, err := coverage.DependabotInputsFromSnapshot(snapshot)
-	if err != nil {
-		return page, nil
-	}
-	projection, err := coverage.Project(inv, nil, q.AsOf)
-	if err != nil {
-		return page, fmt.Errorf("project current targets: %w", err)
-	}
-	page.Basis, page.Revision = "current_settings", projection.ConfigRevision
-	switch {
-	case snapshot.Config.Targets == nil:
-		page.InventoryState = "not_configured"
-	case projection.InventoryState == coverage.InventoryKnownEmpty:
-		page.InventoryState = "known_empty"
-	default:
+	page.Basis, page.Revision, page.InventoryState = "current_settings", &settings.Revision, settings.State
+	if page.InventoryState == "complete" {
 		page.InventoryState = "open"
 	}
-	var items []store.ConnectorCoverageItem
+	page.ProjectSettingsTargets(settings.Targets, q.Scope)
+	return page, nil
+}
+
+// dependabotSettings consumes only the monitoring policy. A configured login
+// or credential source cannot prove who actually collected a receipt.
+func dependabotSettings(snapshot *config.Snapshot) store.DependabotSettings {
+	d := store.DependabotSettings{State: "unknown"}
+	if snapshot == nil {
+		return d
+	}
+	d.Revision = snapshot.Revision
+	inv, scopes, err := coverage.DependabotInputsFromSnapshot(snapshot)
+	if err != nil || len(scopes) != len(inv.ExplicitScopes) {
+		// Record an unknown boundary instead of carrying stale names forward.
+		return d
+	}
+	switch {
+	case snapshot.Config.Targets == nil:
+		d.State = "not_configured"
+	case inv.HasOwnerWideScopes:
+		d.State = "open"
+	case len(scopes) == 0:
+		d.State = "known_empty"
+	default:
+		d.State = "complete"
+	}
 	add := func(kind, scope string) {
-		items = append(items, store.ConnectorCoverageItem{ConnectorTarget: store.ConnectorTarget{Kind: kind, Scope: scope, Subject: "unknown"}, Status: "unknown"})
+		d.Targets = append(d.Targets, store.ConnectorTarget{Kind: kind, Scope: scope, Subject: "unknown"})
 	}
 	var owners []string
 	for _, t := range snapshot.Config.Targets {
@@ -60,15 +83,26 @@ func (s *Server) connectorCoverage(ctx context.Context, q store.ConnectorStatusQ
 	for _, owner := range slices.Compact(owners) {
 		add("owner", owner)
 	}
-	for _, repo := range projection.Repositories {
-		if repo.ExactScope != "" {
-			add("repository", repo.ExactScope)
-		} else {
-			add("repository", repo.Key)
+	for _, scope := range scopes {
+		add("repository", scope)
+	}
+	return d
+}
+
+// settingsAppliedLocked runs after a successful configuration save and
+// installation under cfgMu. The file has already committed at this point.
+func (s *Server) settingsAppliedLocked(ctx context.Context) {
+	if s.cfgPath != "" {
+		at := s.consoleTime()
+		settings := dependabotSettings(&config.Snapshot{Revision: s.cfg.ConfigRevision, Config: config.Config{Targets: s.cfg.Targets}})
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if err := s.store.SaveDependabotSettings(saveCtx, settings, at); err != nil {
+			// Don't report a failed YAML save or log database contents.
+			slog.WarnContext(ctx, "設定を保存しましたが監視対象の履歴を記録できませんでした", "revision", settings.Revision)
 		}
 	}
-	page.ProjectTargets(items, q.Scope)
-	return page, nil
+	s.notifyRiskConfigChanged()
 }
 
 func (s *Server) handleConnectorCoverageAPI(w http.ResponseWriter, r *http.Request) {

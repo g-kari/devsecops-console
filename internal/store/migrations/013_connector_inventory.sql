@@ -21,3 +21,18 @@ CREATE TABLE IF NOT EXISTS connector_target_evidence (
  result_count INTEGER CHECK (result_count >= 0)
 );
 CREATE INDEX IF NOT EXISTS connector_evidence_target ON connector_target_evidence(target_id);
+
+-- A settings save proves target names, never the collector principal. Keep
+-- these events outside the foreign key space used to attribute receipts.
+CREATE TABLE IF NOT EXISTS dependabot_settings_versions (
+ revision INTEGER PRIMARY KEY CHECK (revision >= 0),
+ saved_at TEXT NOT NULL UNIQUE,
+ state TEXT NOT NULL CHECK (state IN ('not_configured','known_empty','open','complete','unknown')),
+ target_count INTEGER NOT NULL CHECK (target_count BETWEEN 0 AND 1000)
+);
+CREATE TABLE IF NOT EXISTS dependabot_settings_targets (
+ revision INTEGER NOT NULL REFERENCES dependabot_settings_versions(revision),
+ kind TEXT NOT NULL CHECK (kind IN ('owner','repository')),
+ scope TEXT NOT NULL COLLATE NOCASE,
+ PRIMARY KEY (revision, kind, scope)
+);

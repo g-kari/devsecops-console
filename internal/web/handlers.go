@@ -798,7 +798,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	*s.cfg = next
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(r.Context())
 	s.cfgMu.Unlock()
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
@@ -1016,7 +1016,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if s.onEvaluatorConfigChanged != nil {
 		s.onEvaluatorConfigChanged(*s.cfg)
 	}
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(r.Context())
 
 	slog.Info("設定を保存しました")
 	s.store.AddLog(model.LogEntry{
