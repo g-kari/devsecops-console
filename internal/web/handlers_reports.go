@@ -14,6 +14,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/feed"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/policy"
 	"github.com/g-kari/dependabot-alert-notice/internal/risk"
 	"github.com/g-kari/dependabot-alert-notice/internal/scoring"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
@@ -21,6 +22,7 @@ import (
 )
 
 type reportData struct {
+	OutOfScope bool
 	Items      []reportItem
 	Feeds      []reportFeed
 	Refreshing bool
@@ -75,11 +77,19 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		CVE:  strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("cve"))),
 		Repo: strings.TrimSpace(r.URL.Query().Get("repo")),
 	}
-	result, err := s.store.QueryReport(r.Context(), filter)
-	if err != nil {
-		slog.Error("レポート取得失敗", "error", err)
-		http.Error(w, "レポート取得失敗", http.StatusInternalServerError)
-		return
+	owner, repo, valid := strings.Cut(filter.Repo, "/")
+	excluded := filter.Repo != "" && (!valid || !policy.IsMonitored(cfg.Targets, owner, repo))
+	var result store.ReportPage
+	if excluded {
+		page = 1
+	} else {
+		var err error
+		result, err = s.store.QueryReport(r.Context(), filter)
+		if err != nil {
+			slog.Error("レポート取得失敗", "error", err)
+			http.Error(w, "レポート取得失敗", http.StatusInternalServerError)
+			return
+		}
 	}
 	var cves []string
 	for _, row := range result.Rows {
@@ -190,8 +200,8 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 	if page*pageSize < result.Total {
 		nextURL = pageURL(page + 1)
 	}
-	s.render(w, "vulnerability_report.html", reportData{
-		Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
+	s.render(w, r, "vulnerability_report.html", reportData{
+		OutOfScope: excluded, Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,
 		PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),

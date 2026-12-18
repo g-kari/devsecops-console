@@ -64,7 +64,7 @@ func TestVulnerabilityReportShowsPartialFailureAndRefreshing(t *testing.T) {
 	srv.feedRefreshing = true
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities", nil))
-	for _, want := range []string{"Working Feed", "Blocked Feed", "403 Forbidden", "更新中", "disabled", "一部のフィード"} {
+	for _, want := range []string{"<h1>脆弱性レポート</h1>", "Working Feed", "Blocked Feed", "403 Forbidden", "更新中", "disabled", "一部のフィード"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("report missing %q", want)
 		}

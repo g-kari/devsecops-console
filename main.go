@@ -24,6 +24,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/setup"
 	"github.com/g-kari/dependabot-alert-notice/internal/slack"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/summary"
 	"github.com/g-kari/dependabot-alert-notice/internal/tui"
 	"github.com/g-kari/dependabot-alert-notice/internal/updater"
 	"github.com/g-kari/dependabot-alert-notice/internal/web"
@@ -32,6 +33,38 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "startup" {
+		launch, err := runStartupCLI(os.Args[2:], os.Stdout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if !launch {
+			return
+		}
+		os.Args = os.Args[:1]
+	}
+	if len(os.Args) > 1 && os.Args[1] == "ai" {
+		if err := summary.Run(context.Background(), os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "case" {
+		if err := runCaseCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "linear" {
+		if err := runLinearCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := runAndRestart(runApplication, restartProcess, os.Args, os.Environ()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -42,6 +75,7 @@ func runApplication() string {
 	cleanupPreviousBinary()
 	configPath := flag.String("config", "config.yaml", "設定ファイルパス")
 	interactiveSetup := flag.Bool("setup", false, "ブラウザなしの対話型設定を実行して終了")
+	appSetup := flag.Bool("setup-github-app", false, "GitHub App で読み取り専用の監視を対話設定して終了")
 	terminalUI := flag.Bool("tui", false, "稼働中アプリに接続し、状態・設定をターミナルで操作")
 	terminalURL := flag.String("tui-url", "", "TUIのローカル接続先URL（省略時は--configのWeb設定）")
 	once := flag.Bool("once", false, "1回だけ実行して終了")
@@ -56,12 +90,16 @@ func runApplication() string {
 	updateInterval := flag.Duration("update-interval", 6*time.Hour, "常駐中のRelease更新確認間隔")
 	flag.Parse()
 
-	if *interactiveSetup {
+	if *interactiveSetup || *appSetup {
 		if *terminalUI || *once || *showVersion || *showWebURL || *checkUpdate || *applyUpdate {
 			slog.Error("--setupは--tui、--once、--version、--web-url、--check-update、--updateと同時に指定できません")
 			os.Exit(1)
 		}
-		if err := setup.Run(*configPath, os.Stdin, os.Stdout); err != nil {
+		runSetup := setup.Run
+		if *appSetup {
+			runSetup = setup.RunGitHubApp
+		}
+		if err := runSetup(*configPath, os.Stdin, os.Stdout); err != nil {
 			slog.Error("対話型セットアップ失敗", "error", err)
 			os.Exit(1)
 		}
@@ -276,7 +314,10 @@ func runApplication() string {
 	}
 	restartRequests := make(chan string, 1)
 	u := updater.Updater{Current: version, OS: runtime.GOOS, Arch: runtime.GOARCH}
-	if *autoUpdate && !*once && u.SupportsAutomaticUpdates() {
+	scheduleUpdate := *autoUpdate && !*once && u.SupportsAutomaticUpdates()
+	if scheduleUpdate && cfg.GitHubAuth.Mode == "github_app" {
+		slog.Info("GitHub App は監視専用のため、本体の定期更新は無効です")
+	} else if scheduleUpdate {
 		executable, err := os.Executable()
 		if err != nil {
 			slog.Warn("定期Release更新無効、実行ファイル取得失敗", "error", err)
@@ -412,17 +453,24 @@ func makeFetchHandler(cfg *config.Config, ghClient github.Client, s *store.Store
 		var skippedRepos []string
 		resultAware := false
 		client := ghClient
-		if configurable, ok := client.(github.ConfigClient); ok {
-			client, err = configurable.WithConfig(*cfg)
-			if err != nil {
-				return err
-			}
-		}
 		scope := target.Owner
 		if target.Repo != "" {
 			scope += "/" + target.Repo
 		}
-		run, err := s.StartIngestRun(ctx, "dependabot", scope, time.Now().UTC())
+		var run model.IngestRun
+		if configurable, ok := client.(github.ConfigClient); ok {
+			// Hash only the request fields from the same snapshot being handed
+			// to the collector, not the live policy when the attempt finishes.
+			fingerprint := github.DependabotRequestScope(target, cfg.FetchMinSeverity)
+			client, err = configurable.WithConfig(*cfg)
+			if err != nil {
+				return err
+			}
+			run, err = s.StartDependabotIngestRun(ctx, scope, time.Now().UTC(), fingerprint)
+		} else {
+			// A client that cannot accept settings provides no scope identity.
+			run, err = s.StartIngestRun(ctx, "dependabot", scope, time.Now().UTC())
+		}
 		if err != nil {
 			return fmt.Errorf("ingest run開始失敗: %w", err)
 		}
@@ -650,28 +698,39 @@ func makeFetchHandler(cfg *config.Config, ghClient github.Client, s *store.Store
 			return nil
 		}
 		// 対応済みアラートのクリーンアップ: fetch 結果に含まれないものは GitHub 側で close 済み
-		openByRepo := make(map[string][]int) // "owner/repo" → [numbers]
+		// The store resolves missing numbers case-insensitively. Build one
+		// open-number set for that same identity so a differently spelled
+		// target never starts a second, empty resolution pass.
+		type repositoryAlerts struct {
+			name    string
+			numbers []int
+		}
+		openByRepo := make(map[string]*repositoryAlerts)
+		includeRepo := func(name string) *repositoryAlerts {
+			key := strings.ToLower(name)
+			entry := openByRepo[key]
+			if entry == nil {
+				entry = &repositoryAlerts{name: name}
+				openByRepo[key] = entry
+			}
+			return entry
+		}
 		for _, alert := range alerts {
-			key := alert.Owner + "/" + alert.Repo
-			openByRepo[key] = append(openByRepo[key], alert.Number)
+			entry := includeRepo(alert.Owner + "/" + alert.Repo)
+			entry.numbers = append(entry.numbers, alert.Number)
 		}
 		// target.Repo 指定時は空結果でもそのリポをクリーンアップ対象に含める
 		if target.Repo != "" {
-			key := target.Owner + "/" + target.Repo
-			if _, ok := openByRepo[key]; !ok {
-				openByRepo[key] = nil
-			}
+			includeRepo(target.Owner + "/" + target.Repo)
 		} else {
 			// org レベルターゲット: DB に存在するすべてのリポを対象に含める（全解決済みリポの漏れ防止）
 			for _, repo := range s.ListReposByOwner(target.Owner) {
-				key := target.Owner + "/" + repo
-				if _, ok := openByRepo[key]; !ok {
-					openByRepo[key] = nil
-				}
+				includeRepo(target.Owner + "/" + repo)
 			}
 		}
 		slog.Debug("クリーンアップ対象リポ", "count", len(openByRepo))
-		for key, numbers := range openByRepo {
+		for _, entry := range openByRepo {
+			key, numbers := entry.name, entry.numbers
 			parts := strings.SplitN(key, "/", 2)
 			if len(parts) != 2 {
 				continue

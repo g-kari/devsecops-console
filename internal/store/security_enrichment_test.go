@@ -230,12 +230,14 @@ func TestSecurityEnrichmentQueriesAndAdditiveMigrationPreserveLegacy(t *testing.
 
 func TestSecurityEnrichmentRejectsInvalidInputBeforeDatabase(t *testing.T) {
 	at := time.Date(2026, 11, 7, 0, 0, 0, 0, time.UTC)
-	for _, field := range []string{"connector", "scope", "cursor", "result", "coverage", "error", "id", "start", "finished", "source", "probability", "selection", "entry", "publication"} {
+	for _, field := range []string{"connector", "trivy_ci", "scope", "cursor", "result", "coverage", "error", "id", "start", "finished", "source", "probability", "selection", "entry", "publication"} {
 		t.Run(field, func(t *testing.T) {
 			run, feed := enrichmentFixture(t, 100, "epss", at, at)
 			switch field {
 			case "connector":
 				run.Connector = "epss"
+			case "trivy_ci":
+				run.TrivyCI.Target = "fixture-fs"
 			case "scope":
 				run.Scope = "all"
 			case "cursor":

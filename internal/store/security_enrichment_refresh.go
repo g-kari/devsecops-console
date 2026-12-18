@@ -76,6 +76,16 @@ func normalizeRefreshCompletion(c SecurityEnrichmentRefreshCompletion) (Security
 	return c, running, success, nil
 }
 
+// ExpectedReceipt computes the canonical success receipt for a retained
+// completion. It performs no I/O and provides no proof that the write committed.
+func (c SecurityEnrichmentRefreshCompletion) ExpectedReceipt() (string, error) {
+	_, _, success, err := normalizeRefreshCompletion(c)
+	if err != nil {
+		return "", fmt.Errorf("compute expected refresh receipt: %w", err)
+	}
+	return success.Cursor, nil
+}
+
 // BeginSecurityEnrichmentRefresh reserves the caller's UUID and target manifest.
 // Repeating the identical running attempt is read-only. This does not fetch data.
 func (s *Store) BeginSecurityEnrichmentRefresh(ctx context.Context, attempt SecurityEnrichmentRefreshAttempt) (bool, error) {

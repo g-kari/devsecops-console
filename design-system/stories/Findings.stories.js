@@ -1,0 +1,521 @@
+import { expect } from 'storybook/test';
+
+export default { id: 'findings', title: '画面例/対応一覧' };
+
+// These fixtures, including the evidence and the next steps, are fictional.
+const rows = [
+  {
+    id: 'A01', asset: 'demo/checkout', environment: '本番', severity: 'high', status: 'active',
+    task: '配備版と修正版を照合', reason: '検出元に修正版の記録があります。配備状況は未確認です。',
+    title: '決済 API の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
+    source: 'dependabot', observed: '10:42', epss: '3.2%（最新）',
+  },
+  {
+    id: 'A02', asset: 'demo/worker', environment: '検証', severity: 'high', status: 'resolved',
+    task: '解消の根拠を確認', reason: '検出元では解決済みです。反映と再検査の記録を確認してください。',
+    title: '受注処理の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
+    source: 'trivy', observed: '10:16', epss: '3.2%（最新）',
+  },
+  {
+    id: 'A03', asset: 'demo/checkout', environment: '本番', severity: 'medium', status: 'active',
+    task: '利用中の版を確認', reason: '修正版の記録がなく、配備状況は未確認です。',
+    title: '帳票出力の依存関係', version: 'print-sample 1.0.0', cve: '',
+    source: 'trivy', observed: '09:34',
+  },
+  {
+    id: 'A04', asset: 'demo/catalog', environment: '開発', severity: 'low', status: 'suppressed',
+    task: '抑制の理由を確認', reason: '検出元で抑制中です。対象と理由を確認してください。',
+    title: '商品データの変換処理', version: 'sample-csv 1.4.1', cve: 'CVE-2099-0002',
+    source: 'dependabot', observed: '09:05',
+  },
+];
+const views = { list: '最終検出順', action: '作業別', asset: '資産別', environment: '環境別', cve: 'CVE別', focus: '1件ずつ' };
+const statuses = { active: '検出中', resolved: '検出元で解決', suppressed: '抑制中', unknown: '不明' };
+const severity = { critical: '重大', high: '高', medium: '中', low: '低', unknown: '不明' };
+const groups = {
+  asset: row => row.asset,
+  environment: row => '環境 ' + row.environment,
+  cve: row => row.cve || 'CVE の指定なし',
+  action: row => row.task,
+};
+
+function evidence(row) {
+  return `<dl class="finding-row-states">
+    <div><dt>検出元の状態</dt><dd>${row.source} · ${row.status}</dd></div>
+    <div><dt>ローカルトリアージ</dt><dd>未確認</dd></div>
+    <div><dt>EPSS</dt><dd>${row.epss || '不明（証拠なし）'}</dd></div>
+    <div><dt>KEV</dt><dd>不明（証拠なし）</dd></div>
+    <div><dt>分類・深刻度</dt><dd>vulnerability · ${row.severity}</dd></div>
+    <div><dt>最終検出 (UTC)</dt><dd>2099-05-10 ${row.observed}</dd></div>
+    <div><dt>検出元の ID</dt><dd>${row.source}-${row.id}</dd></div>
+    <div><dt>Asset ID</dt><dd>${row.asset}</dd></div>
+    <div><dt>Finding ID</dt><dd>${row.id}</dd></div>
+  </dl>`;
+}
+
+function entry(row) {
+  const [name, version, , fixed] = row.version.split(' ');
+  const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
+  return `<li><article class="finding-item">
+    <div class="finding-identity">
+      <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}</a>
+      <span class="finding-env">${row.environment}</span>
+    </div>
+    <div class="finding-item-main">
+      <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
+        <span class="finding-labels">
+          <span class="finding-subject">
+            <strong>${name}</strong>
+            ${version ? '<span>検出時の版 ' + version + '</span>' : ''}
+            ${fixed ? '<span>修正版 ' + fixed + '</span>' : ''}
+            ${row.cve ? '<span class="finding-reference">' + row.cve + '</span>' : ''}
+          </span>
+          <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
+        </span>
+      </a></h3>
+    </div>
+    <div class="finding-status">
+      <span class="badge badge-${row.severity}"><span class="assistive">深刻度 </span>${severity[row.severity]}</span>
+      <span>${statuses[row.status]}</span>
+    </div>
+    <details class="finding-origin">
+      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span></summary>
+      <div class="finding-source-note"><p>${row.title}</p><p>${row.reason}</p></div>
+      ${evidence(row)}
+    </details>
+  </article></li>`;
+}
+
+const options = labels => Object.entries(labels).map(([key, label]) =>
+  `<option value="${key}">${label}</option>`).join('');
+
+function controls() {
+  return `<header class="finding-page-heading finding-work-heading">
+    <h1>対応一覧 <span class="finding-count" role="status"></span></h1>
+    <form class="finding-view-switch">
+      <label for="finding-view">観点</label>
+      <select id="finding-view" name="view">${options(views)}</select>
+      <button class="btn btn-ghost interactive-scale" type="submit">切り替え</button>
+    </form>
+  </header>
+  <form class="finding-work-filters" role="search" aria-label="Findings を絞り込む">
+    <div class="finding-query-line">
+      <label for="finding-q" class="assistive">検索</label>
+      <input id="finding-q" name="q" type="text" maxlength="256" placeholder="資産名・CVE など" aria-describedby="finding-search-hint">
+      <button class="btn btn-primary interactive-scale" type="submit">検索</button>
+    </div>
+    <details class="finding-more-filters">
+      <summary>絞り込み</summary>
+      <p class="field-hint" id="finding-search-hint">タイトル、パッケージ、検出元の ID も検索できます。部分一致で、% と _ も文字として扱います。</p>
+      <div class="finding-filter-grid">
+        <div class="field">
+          <label for="finding-source">検出元</label>
+          <input id="finding-source" name="source" type="text" maxlength="64" list="finding-sources" placeholder="すべて">
+          <datalist id="finding-sources"><option value="dependabot"><option value="trivy"></datalist>
+        </div>
+        <div class="field">
+          <label for="finding-severity">深刻度</label>
+          <select id="finding-severity" name="severity"><option value="">すべて</option>
+            ${options({ critical: 'critical', high: 'high', medium: 'medium', low: 'low', unknown: '不明' })}
+          </select>
+        </div>
+        <div class="field">
+          <label for="finding-source-status">検出元の状態</label>
+          <select id="finding-source-status" name="source_status">
+            <option value="">すべて（解決済みを含む）</option>${options(statuses)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="finding-asset">Asset ID</label>
+          <input id="finding-asset" name="asset_id" type="text" maxlength="128" placeholder="完全一致">
+        </div>
+        <div class="field">
+          <label for="finding-cve">CVE</label>
+          <input id="finding-cve" name="cve" type="text" maxlength="28" placeholder="CVE-2099-0001">
+        </div>
+        <div class="field">
+          <label for="finding-limit">1 ページの件数</label>
+          <input id="finding-limit" name="limit" type="number" min="1" max="200" value="50" required aria-describedby="finding-limit-hint">
+          <p class="field-hint" id="finding-limit-hint">最大200件。「1件ずつ」でのみ1件に固定します。</p>
+        </div>
+      </div>
+      <div class="finding-filter-actions">
+        <button class="btn btn-primary interactive-scale" type="submit">条件を適用</button>
+        <a data-reset href="#finding-q">条件をリセット</a>
+      </div>
+    </details>
+  </form>
+  <section class="finding-results" aria-labelledby="findings-heading"></section>`;
+}
+
+function matches(row, filter) {
+  const searchable = [row.asset, row.title, row.cve, row.version, row.source + '-' + row.id];
+  return searchable.some(text => text.toLowerCase().includes(filter.q.toLowerCase())) &&
+    (!filter.asset_id || row.asset === filter.asset_id) &&
+    (!filter.cve || row.cve === filter.cve.toUpperCase()) &&
+    (!filter.severity || row.severity === filter.severity) &&
+    (!filter.source || row.source === filter.source.toLowerCase()) &&
+    (!filter.source_status || row.status === filter.source_status);
+}
+
+const empty = '一致する Finding がありません';
+const retry = '検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。';
+
+function results(mode, filtered, start, limit, status) {
+  const items = filtered.slice(start, start + limit);
+  const group = groups[mode];
+  const sections = group ? Object.groupBy(items, group) : { '': items };
+  const heading = mode === 'list' ? '次に確認すること' : mode === 'focus' ? '1件ずつ確認' : views[mode];
+  const range = (items.length > 1 ? `${start + 1}–` : '') + (start + items.length) + ' / ' + filtered.length + ' 件';
+  const sources = Object.entries(Object.groupBy(items, row => row.source));
+  const count = status => items.filter(row => row.status === status).length;
+  return `<div class="section-heading finding-list-header">
+      <h2 id="findings-heading" tabindex="-1">${heading}</h2>
+      <a href="#findings-heading" data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
+    </div>
+    ${group && items.length ? '<p class="finding-section-note">このページの記録を分類しています。</p>' : ''}
+    ${!items.length ? `<div class="finding-empty"><h3>${empty}</h3><p>${retry}</p><a class="btn btn-ghost" data-reset href="#finding-q">すべての Findings を見る</a></div>` :
+      Object.entries(sections).map(([name, records]) => `
+        ${name ? `<div class="finding-group-heading"><strong>${name}</strong><span>${records.length} 件</span></div>` : ''}
+        <ul class="finding-list">${records.map(entry).join('')}</ul>`).join('')}
+    <nav class="pagination" aria-label="Findings のページ">
+      ${start ? `<button type="button" class="btn btn-ghost interactive-scale" data-step="-1">${mode === 'focus' ? '前の1件' : '前へ'}</button>` : ''}
+      <span class="pagination-info">${range}</span>
+      ${start + limit < filtered.length ? `<button type="button" class="btn btn-ghost interactive-scale" data-step="1">${mode === 'focus' ? '次の1件' : '次へ'}</button>` : ''}
+    </nav>
+    <div class="finding-work-summary">
+      <span>このページの Active（検出中） <strong>${count('active')}</strong>件</span>
+      <span>このページの Resolved（解決済み） <strong>${count('resolved')}</strong>件</span>
+    </div>
+    <details class="finding-source-mix"><summary>表示中の検出元（${sources.length}種類）</summary>
+      <ul>${sources.map(([source, records]) => `<li><span>${source}</span>
+        <meter min="0" max="${items.length}" value="${records.length}" aria-label="${source} 表示中 ${records.length} 件"></meter>
+        <strong>${records.length}</strong></li>`).join('')}</ul>
+    </details>
+    <p class="finding-section-note">架空の記録です。検索や表示の操作はこの画面内で完結します。</p>`;
+}
+
+const facts = {
+  deployment: '配備記録',
+  summary: 'AI要約・和訳',
+  audit: '監査結果',
+  events: '対応履歴',
+  linear: 'Linear の課題',
+};
+
+function factBody(row, key) {
+  if (key === 'linear') {
+    if (row.id !== 'A01') return '<p>関連付けた Issue はありません。</p>';
+    return `<p>最後に確認した状態です。Linear で完了しても、この案件の解消にはなりません。</p>
+      <h3>APP</h3><p>APP-42（架空の Issue）</p>
+      <dl class="fc-facts"><div><dt>状態</dt><dd>対応中</dd></div>
+      <div><dt>確認日時（UTC）</dt><dd>2099-05-10 10:42</dd></div></dl>
+      <h3>OPS</h3><p class="finding-notice">起票結果が未確認です。再送せず、保存済みの Issue ID で照合してください。</p>`;
+  }
+  if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
+  if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
+  if (key === 'events') return `<p>2099-05-10 ${row.observed} UTC</p>
+    <p>検出元での状態は「${statuses[row.status]}」です。社内の判断は未確認です。</p>`;
+  return `<dl class="fc-facts">
+    <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
+    <div><dt>最終検出</dt><dd>2099-05-10 ${row.observed} UTC</dd></div>
+    <div><dt>配備版</dt><dd>未確認</dd></div>
+  </dl><p>検出元の版から、実際の配備状況は判断できません。</p>`;
+}
+
+function queue({ view, expanded = false } = {}) {
+  const root = document.createElement('div');
+  const list = document.createElement('div');
+  root.className = 'fc-board';
+  list.className = 'fc-pane fc-queue';
+  root.append(list);
+  list.innerHTML = controls();
+  const select = list.querySelector('#finding-view');
+  const form = list.querySelector('.finding-work-filters');
+  const more = form.querySelector('details');
+  const readFilter = () => Object.fromEntries(new FormData(form));
+  let filter = readFilter();
+  let mode = Object.hasOwn(views, view) ? view : 'list';
+  let start = 0;
+  const limit = () => mode === 'focus' ? 1 : Number(filter.limit);
+
+  // Keep ancestor nodes mounted, including the query, scroll position and open disclosures.
+  function trimAfter(pane) {
+    while (root.lastElementChild !== pane) root.lastElementChild.remove();
+    pane.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    root.dataset.depth = root.childElementCount;
+  }
+
+  function openPane(opener, kind, title, backLabel, content, tools = '') {
+    const parent = opener.closest('.fc-pane');
+    trimAfter(parent);
+    (opener.closest('.finding-item') || opener).setAttribute('aria-current', 'true');
+    const pane = document.createElement('section');
+    pane.className = 'fc-pane fc-' + kind;
+    pane.setAttribute('aria-labelledby', 'heading-' + kind);
+    pane.innerHTML = `<div class="fc-tools">
+      <a href="#${opener.id}">${backLabel}</a>${tools}
+    </div><p class="fc-meta"></p><h2 id="heading-${kind}" tabindex="-1">${title}</h2>${content}`;
+    pane.querySelector('.fc-tools a').onclick = event => {
+      event.preventDefault();
+      trimAfter(parent);
+      opener.focus();
+    };
+    root.append(pane);
+    root.dataset.depth = root.childElementCount;
+    if (root.isConnected) pane.querySelector('h2').focus();
+    return pane;
+  }
+
+  function openDecision(link) {
+    const row = rows.find(item => item.id === link.dataset.record);
+    const links = [...list.querySelectorAll('[data-record]')];
+    const index = links.indexOf(link);
+    const tools = `<span>
+      <button class="btn btn-ghost" type="button" data-move="-1" ${index === 0 ? 'disabled' : ''}>前の案件</button>
+      ${index + 1} / ${links.length}
+      <button class="btn btn-ghost" type="button" data-move="1" ${index === links.length - 1 ? 'disabled' : ''}>次の案件</button>
+    </span>`;
+    const meta = row.environment + ' / ' + row.asset;
+    const factLink = key => `<a class="fc-link" id="open-${key}" data-fact="${key}" href="#heading-fact">${facts[key]}</a>`;
+    const decision = openPane(link, 'decision', row.title, '対応一覧へ戻る', `
+      <h3>次にすること</h3><p><strong>${row.task}</strong></p><p>${row.reason}</p>
+      ${factLink('deployment')}
+      <h3>判断の根拠</h3>
+      <dl class="fc-facts">
+        <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
+        <div><dt>未確認</dt><dd>実際の配備版</dd></div>
+      </dl>
+      ${factLink('summary')}${factLink('audit')}${factLink('linear')}${factLink('events')}`, tools);
+    decision.querySelector('.fc-meta').textContent = meta;
+    for (const button of decision.querySelectorAll('[data-move]')) {
+      button.onclick = () => openDecision(links[index + Number(button.dataset.move)]);
+    }
+    for (const action of decision.querySelectorAll('[data-fact]')) {
+      action.onclick = event => {
+        event.preventDefault();
+        const key = action.dataset.fact;
+        const fact = openPane(action, 'fact', facts[key], '対応判断へ戻る',
+          factBody(row, key) + (key === 'deployment'
+            ? '<a class="fc-link" id="open-origin" href="#heading-origin">元の記録</a>' : ''));
+        fact.querySelector('.fc-meta').textContent = meta;
+        const origin = fact.querySelector('#open-origin');
+        if (!origin) return;
+        origin.onclick = next => {
+          next.preventDefault();
+          const record = openPane(origin, 'origin', '元の記録', facts[key] + 'へ戻る', evidence(row));
+          record.querySelector('.fc-meta').textContent = meta;
+        };
+      };
+    }
+  }
+
+  function show(offset = 0) {
+    trimAfter(list);
+    start = offset;
+    select.value = mode;
+    const filtered = rows.filter(row => matches(row, filter));
+    list.querySelector('.finding-count').textContent = filtered.length + '件';
+    list.querySelector('.finding-results').innerHTML = results(mode, filtered, start, limit(), filter.source_status);
+    more.open = false;
+    const labels = { q: '検索', source: '検出元', severity: '深刻度', source_status: '状態', asset_id: '資産', cve: 'CVE' };
+    const keys = Object.keys(labels).filter(key => filter[key]);
+    more.querySelector('summary').textContent = keys.some(key => key !== 'q') ? '絞り込み中' : '絞り込み';
+    form.querySelector('.finding-applied')?.remove();
+    if (!keys.length) return;
+    const applied = document.createElement('div');
+    applied.className = 'finding-applied';
+    applied.innerHTML = '<a data-reset href="#finding-q">すべて解除</a>';
+    for (const key of keys) {
+      const text = document.createElement('span');
+      text.textContent = key === 'q' ? '検索「' + filter.q + '」' : labels[key] + ' ' + (key === 'source_status' ? statuses[filter[key]] : filter[key]);
+      applied.lastElementChild.before(text);
+    }
+    form.append(applied);
+  }
+
+  list.querySelector('.finding-view-switch').onsubmit = event => {
+    event.preventDefault();
+    mode = select.value;
+    show();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    filter = readFilter();
+    show();
+    list.querySelector('h2').focus();
+  };
+  list.onclick = event => {
+    const target = event.target.closest('a, button');
+    if (!target) return;
+    const { step, record, asset, reset } = target.dataset;
+    if (target.hasAttribute('data-status')) {
+      event.preventDefault();
+      filter.source_status = filter.source_status ? '' : 'active';
+      form.elements.source_status.value = filter.source_status;
+      show();
+      list.querySelector('[data-status]').focus();
+    } else if (step) {
+      show(start + Number(step) * limit());
+      list.querySelector('h2').focus();
+    } else if (reset !== undefined || asset) {
+      event.preventDefault();
+      form.reset();
+      if (asset) form.elements.asset_id.value = asset;
+      filter = readFilter();
+      show();
+      list.querySelector(asset ? 'h2' : '#finding-q').focus();
+    } else if (record) {
+      event.preventDefault();
+      openDecision(target);
+    }
+  };
+  show();
+  if (expanded) {
+    openDecision(list.querySelector('[data-record]'));
+    root.querySelector('#open-deployment').click();
+  }
+  return root;
+}
+
+export const Queue = {
+  name: '観点の切り替え',
+  args: { view: 'list' },
+  argTypes: { view: { name: '観点', options: Object.keys(views), control: { type: 'select', labels: views } } },
+  render: queue,
+  play: async ({ canvas, userEvent }) => {
+    const view = canvas.getByRole('combobox', { name: '観点' });
+    const change = canvas.getByRole('button', { name: '切り替え' });
+    const initial = view.value;
+    await userEvent.click(canvas.getByRole('link', { name: '検出中のみ' }));
+    await expect(canvas.getByText('2件')).toBeVisible();
+    await userEvent.click(canvas.getByRole('link', { name: '全状態を表示' }));
+    await userEvent.selectOptions(view, 'cve');
+    await userEvent.click(change);
+    await expect(canvas.getByText('CVE の指定なし')).toBeVisible();
+    await expect(canvas.getAllByRole('article')).toHaveLength(rows.length);
+    await userEvent.selectOptions(view, 'focus');
+    await userEvent.click(change);
+    await userEvent.click(canvas.getByRole('button', { name: '次の1件' }));
+    await expect(canvas.getAllByRole('article')).toHaveLength(1);
+    await expect(canvas.getByText('解消の根拠を確認')).toBeVisible();
+    await userEvent.click(canvas.getByText('絞り込み'));
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: '深刻度' }), 'high');
+    await userEvent.click(canvas.getByRole('button', { name: '条件を適用' }));
+    await expect(canvas.getByText('2件')).toBeVisible();
+    await userEvent.type(canvas.getByRole('textbox', { name: '検索' }), '決済{Enter}');
+    await expect(canvas.getByText('1件')).toBeVisible();
+    await userEvent.click(canvas.getByText('指標と記録'));
+    await expect(canvas.getByText('dependabot-A01')).toBeVisible();
+    const task = canvas.getByRole('link', { name: /配備版と修正版を照合/ });
+    await expect(task).toHaveTextContent('quartz');
+    await expect(task).toHaveTextContent('修正版 3.2.4');
+    await expect(task).toHaveTextContent('CVE-2099-0001');
+    await userEvent.click(task);
+    await expect(canvas.getByRole('heading', { name: '決済 API の依存関係' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('link', { name: '対応一覧へ戻る' }));
+    await expect(task).toHaveFocus();
+    await expect(canvas.getByText('dependabot-A01')).toBeVisible();
+    await userEvent.click(canvas.getByRole('link', { name: 'すべて解除' }));
+    await userEvent.selectOptions(view, initial);
+    await userEvent.click(change);
+    change.blur();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  },
+};
+
+export const Columns = {
+  name: '対応判断と配備記録',
+  render: () => queue({ view: 'list', expanded: true }),
+  play: async ({ canvas, userEvent }) => {
+    const link = name => canvas.getByRole('link', { name });
+    const heading = name => canvas.getByRole('heading', { name });
+    await expect(heading('配備記録')).toBeVisible();
+    const origin = link('元の記録');
+    origin.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(heading('元の記録')).toHaveFocus();
+    await expect(canvas.getByText('dependabot-A01', { selector: '.fc-origin dd' })).toBeVisible();
+    await userEvent.click(link('配備記録へ戻る'));
+    await expect(origin).toHaveFocus();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(link('配備記録')).toHaveFocus();
+    await userEvent.click(link('Linear の課題'));
+    await expect(canvas.getByText('APP-42（架空の Issue）')).toBeVisible();
+    await expect(canvas.getByText(/起票結果が未確認/)).toBeVisible();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(link('Linear の課題')).toHaveFocus();
+    await userEvent.click(canvas.getByRole('button', { name: '次の案件' }));
+    await expect(heading('受注処理の依存関係')).toBeVisible();
+    await userEvent.click(link('監査結果'));
+    await expect(heading('監査結果')).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: '元の記録' })).toBeNull();
+    await userEvent.click(link('対応判断へ戻る'));
+    await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
+    await userEvent.click(link('配備記録'));
+    await expect(heading('配備記録')).toHaveFocus();
+  },
+};
+
+export const Empty = {
+  name: '検索結果がない場合',
+  render: () => `
+    <h1>対応一覧</h1>
+    <section class="finding-empty"><h2>${empty}</h2><p>${retry}</p></section>`,
+};
+
+export const Unavailable = {
+  name: '取得に失敗した場合',
+  render: () => `
+    <section class="card finding-empty"><span class="badge badge-error">取得失敗</span>
+      <h1>対応一覧を読み込めませんでした</h1>
+      <p>現在の件数は不明です。時間をおいて再度確認してください。</p></section>`,
+};
+
+export const DeploymentEntry = {
+  name: '環境が未入力のとき',
+  render: () => {
+    const el = document.createElement('div');
+    el.className = 'deployment-editor';
+    el.innerHTML = `
+      <h1>demo/checkout</h1>
+      <p>quartz ／ CVE-2099-0001</p>
+      <div data-entries aria-live="polite"></div>
+      <button class="btn btn-ghost" type="button">＋ 環境を入力</button>
+      <section class="deployment-entry" hidden>
+        <h2>環境と配備情報</h2>
+        <form class="deployment-fields">
+          <div class="field deployment-name"><label for="demo-env">環境名（必須）</label><input id="demo-env" name="env" type="text" required maxlength="64" placeholder="例　本番、検証、開発"></div>
+          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" placeholder="未確認"></div>
+          <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
+          <button class="btn btn-primary" type="submit">保存して戻る</button>
+        </form>
+      </section>`;
+    const add = el.querySelector('button');
+    const panel = el.querySelector('section');
+    const form = el.querySelector('form');
+    add.onclick = () => {
+      panel.hidden = false;
+      form.querySelector('input').focus();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const fields = new FormData(form);
+      const line = document.createElement('p');
+      line.textContent = [fields.get('env'), fields.get('version') || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
+      el.querySelector('[data-entries]').append(line);
+      form.reset();
+      panel.hidden = true;
+      add.textContent = '別の環境を追加';
+      add.focus();
+    };
+    return el;
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
+    await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
+    await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+    await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
+  },
+};

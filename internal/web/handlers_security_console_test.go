@@ -16,6 +16,83 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
+func TestOverviewPrefetchSkipsContendedSettingsAndRealNavigationReadsFreshData(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	h := srv.Handler()
+	for _, tt := range []struct{ header, value string }{
+		{"Sec-Purpose", "prefetch"},
+		{"Sec-Purpose", "prefetch;prerender"},
+		{"Purpose", "Prefetch"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/security", nil)
+		r.Header.Set(tt.header, tt.value)
+		w := httptest.NewRecorder()
+		srv.cfgMu.Lock()
+		h.ServeHTTP(w, r)
+		srv.cfgMu.Unlock()
+		if w.Code != http.StatusNoContent || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(w.Header().Get("Vary"), tt.header) || w.Header().Get("Server-Timing") != "" {
+			t.Fatalf("%s: %d, headers=%v, bytes=%d", tt.value, w.Code, w.Header(), w.Body.Len())
+		}
+	}
+	id := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
+	r := httptest.NewRequest(http.MethodGet, "/security", nil)
+	r.Header.Set("Sec-Purpose", "not-prefetch")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), id) || !strings.Contains(w.Header().Get("Server-Timing"), "overview") {
+		t.Fatalf("direct navigation did not run a fresh summary: %d %v", w.Code, w.Header())
+	}
+}
+
+func TestOverviewBusySettingsOffersRetryWithoutUnscopedReads(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	id := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
+	h := srv.Handler()
+	srv.cfgMu.Lock()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/security", nil))
+	srv.cfgMu.Unlock()
+	if w.Code != 503 || w.Header().Get("Retry-After") != "1" || strings.Contains(w.Body.String(), id) ||
+		!strings.Contains(w.Body.String(), "概要を再読み込み") || !strings.Contains(w.Body.String(), "監視設定") {
+		t.Fatalf("busy direct navigation: %d %v", w.Code, w.Header())
+	}
+	if !strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, "/security", 200), id) {
+		t.Fatal("retry did not recover")
+	}
+}
+
+func TestOverviewResponseDeadlineIndependentlyBoundsSlowRead(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	unblock := make(chan struct{})
+	entered := make(chan struct{})
+	srv.consoleNow = func() time.Time {
+		close(entered)
+		<-unblock
+		return time.Now()
+	}
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.overviewHandler(100*time.Millisecond).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/security", nil))
+	}()
+	defer close(unblock)
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("overview did not start")
+	}
+	select {
+	case <-done:
+		if w.Code != 503 || !strings.Contains(w.Body.String(), "概要を再読み込み") || !strings.Contains(w.Body.String(), "対応一覧へ") {
+			t.Fatalf("missing recovery navigation: %d %q", w.Code, w.Body.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("direct navigation blocked on a stalled read")
+	}
+}
+
 func TestSecurityOverviewFixedClockGlobalCountsAndPartialCollection(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	id := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
@@ -58,7 +135,7 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 	target := "/assets/" + detail.Asset.ID + "?" + url.Values{"source": {"dependabot"}, "assets_query": {"q=example&provider=github&limit=1&offset=1"}}.Encode()
 	body = nativeConsoleRequest(t, srv, http.MethodGet, target, http.StatusOK)
-	for _, want := range []string{id, detail.Asset.NativeID, `href="/findings?asset_id=` + detail.Asset.ID, `source=dependabot`, "offset=1&amp;provider=github", `aria-current="page">Assets`} {
+	for _, want := range []string{id, detail.Asset.NativeID, `href="/findings?asset_id=` + detail.Asset.ID, `source=dependabot`, "offset=1&amp;provider=github", `aria-current="page">資産台帳`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("asset detail missing %q", want)
 		}
@@ -141,7 +218,7 @@ func TestSecurityConsoleMethodsSharedShellAndTemplateEscaping(t *testing.T) {
 		}
 	}
 	body := findingsAPIRequest(t, srv, http.MethodGet, "/", http.StatusOK).Body.String()
-	for _, want := range []string{`class="findings-console legacy-console"`, `href="/security"`, `href="/assets"`, `href="/integrations"`, "Alerts / 承認", "EventSource"} {
+	for _, want := range []string{`class="findings-console legacy-console"`, `href="/security"`, `href="/assets"`, `href="/integrations"`, "アラート・承認", "EventSource"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("shared legacy shell missing %q", want)
 		}
@@ -321,5 +398,22 @@ func TestSharedConsoleLegacyHandlersKeepProductionDataShapesSSEAndCSRF(t *testin
 	srv.Handler().ServeHTTP(w, req)
 	if w.Header().Get("Content-Type") != "text/event-stream" {
 		t.Fatal("legacy log SSE routing changed")
+	}
+}
+
+func TestOverviewReportsTimingsAndHandlesExpiredRead(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	w := findingsAPIRequest(t, srv, http.MethodGet, "/security", http.StatusOK)
+	timings := strings.Join(w.Header().Values("Server-Timing"), ",")
+	if !strings.Contains(timings, "overview;dur=") || !strings.Contains(timings, "collections;dur=") {
+		t.Fatalf("missing summary timings: %s", timings)
+	}
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	w = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/security", nil))
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "概要を再読み込み") || strings.Contains(w.Body.String(), "Active Findings") {
+		t.Fatalf("expected explicit retry without fabricated totals, status=%d", w.Code)
 	}
 }

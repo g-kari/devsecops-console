@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/trivyartifact"
 )
 
 func importFixture() (model.IngestRun, model.SecurityFinding) {
@@ -52,6 +53,71 @@ func TestImportSecurityFindingsAtomicReplayAndConflict(t *testing.T) {
 	}
 	if records := s.List(); len(records) != 0 {
 		t.Fatalf("legacy records changed: %d", len(records))
+	}
+}
+
+func TestTrivyCIReceiptBindsProvenanceAndConflictsAtomically(t *testing.T) {
+	ctx := t.Context()
+	s := journalOwnedStore(t)
+	run, item := importFixture()
+	run.TrivyCI = model.TrivyCIProvenance{
+		Repository: "fixture/console", Commit: strings.Repeat("ab", 20),
+		WorkflowID: 51, RunID: 62, RunAttempt: 2, ArtifactID: 73,
+		Target: "fixture-fs", ScannerVersion: "v0.68.1",
+	}
+	run.ID = trivyartifact.IngestRunID(run.Scope, run.TrivyCI)
+	item.Observation.IngestRunID = run.ID
+	items := []model.SecurityFinding{item}
+	for _, mutate := range []func(*model.IngestRun){
+		func(r *model.IngestRun) { r.TrivyCI.Target = "" },
+		func(r *model.IngestRun) { r.TrivyCI.ArtifactID++ },
+		func(r *model.IngestRun) { r.Connector, r.Scope = "github_code_scanning", "fixture/console" },
+	} {
+		invalid := run
+		mutate(&invalid)
+		if err := ValidateSecurityImport(invalid, nil); err == nil {
+			t.Fatalf("invalid provenance accepted for empty batch: %+v", invalid)
+		}
+	}
+	if result, err := s.ImportSecurityFindings(ctx, run, items); err != nil || result.Replay {
+		t.Fatalf("initial CI import: %+v, %v", result, err)
+	}
+	runs, err := s.QueryIngestRuns(ctx)
+	if err != nil || len(runs) != 1 || runs[0].TrivyCI != run.TrivyCI {
+		t.Fatalf("wrong stored provenance: %+v, %v", runs, err)
+	}
+	before := journalSnapshot(t, s, false)
+	for _, tc := range []struct {
+		name   string
+		change func(*model.TrivyCIProvenance)
+	}{
+		{"target", func(p *model.TrivyCIProvenance) { p.Target = "another-fs" }},
+		{"commit", func(p *model.TrivyCIProvenance) { p.Commit = strings.Repeat("cd", 20) }},
+		{"scanner version", func(p *model.TrivyCIProvenance) { p.ScannerVersion = "v0.69.0" }},
+		{"local import", func(p *model.TrivyCIProvenance) { *p = model.TrivyCIProvenance{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := run
+			tc.change(&changed.TrivyCI)
+			_, receipt, err := validateSecurityImport(changed, items)
+			if err != nil || receipt == runs[0].Cursor {
+				t.Fatalf("expected a distinct valid receipt: %q, %v", receipt, err)
+			}
+			result, err := s.ImportSecurityFindings(ctx, changed, items)
+			if !errors.Is(err, ErrIngestConflict) || result != (ImportResult{}) || journalSnapshot(t, s, false) != before {
+				t.Fatalf("expected conflict with no writes: %+v, %v", result, err)
+			}
+		})
+	}
+	if result, err := s.ImportSecurityFindings(ctx, run, items); err != nil || !result.Replay || journalSnapshot(t, s, false) != before {
+		t.Fatalf("unchanged replay: %+v, %v", result, err)
+	}
+	// A matching cursor alone cannot attest to provenance missing from the ledger.
+	if _, err := s.db.ExecContext(ctx, `UPDATE ingest_runs SET body_json=json_remove(body_json,'$.trivy_ci') WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportSecurityFindings(ctx, run, items); !errors.Is(err, ErrIngestConflict) {
+		t.Fatalf("missing stored provenance: %v", err)
 	}
 }
 

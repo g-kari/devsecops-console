@@ -64,3 +64,29 @@ func TestTUIAuthReferenceChangeRequiresRestart(t *testing.T) {
 		t.Fatal("auth selection change not recognized")
 	}
 }
+
+type connectivityAppFixture struct {
+	connectivityIdentityRunner
+	bound connectivityIdentityRunner
+}
+
+func (r *connectivityAppFixture) AppRepository(owner, repo string) (ghcommand.Runner, error) {
+	if owner != "example" || repo != "portal" {
+		return nil, ghcommand.ErrAppReadOnly
+	}
+	return &r.bound, nil
+}
+
+func TestConnectivityAppProbeBindsRepository(t *testing.T) {
+	app := &connectivityAppFixture{}
+	gh := connectivityGitHub{runner: app, app: true}
+	if result := testGH(t.Context(), gh); !result.OK || !strings.Contains(result.Message, "GitHub App") {
+		t.Fatal("missing App installation status")
+	}
+	if result := testRepoTarget(t.Context(), gh, "example", "portal"); !result.OK || result.Count != 2 {
+		t.Fatal("missing repository-specific result")
+	}
+	if testUserRepoTarget(t.Context(), gh, "example").OK || app.calls != 0 || app.bound.calls != 1 {
+		t.Fatal("App connectivity used unbound commands")
+	}
+}

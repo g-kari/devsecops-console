@@ -185,6 +185,9 @@ func (c *Config) Validate() error {
 		if t.Owner == "" {
 			return errors.New("target owner is required")
 		}
+		if c.GitHubAuth.Mode == "github_app" && strings.TrimSpace(t.Repo) == "" {
+			return errors.New("github_app requires an explicit repository for each target")
+		}
 		if seenTargets[key] {
 			return fmt.Errorf("duplicate target: %s", key)
 		}

@@ -1,8 +1,32 @@
 # DevSecOps Console: 全体仕様と実装ロードマップ
 
-基準日: 2026-11-12。対象リポジトリ: [g-kari/devsecops-console](https://github.com/g-kari/devsecops-console)。コードの到達点は Overview/Assets の PR #53、更新保存層の PR #70–76、同一 controller 内の限定復旧の PR #77、品質 gate の PR #81、GoReleaser 契約修復の PR #83 を含む main `a6d5e18710bca70a842dc23aaf6904c512c06448` のスナップショット。マージ済みコード、個別の検証結果、正式リリースへの収録は別に確認する。
+実装履歴の基準日: 2026-11-12。最新の追加要件は下の「追加依頼と現行の到達点」を参照。対象リポジトリ: [g-kari/devsecops-console](https://github.com/g-kari/devsecops-console)。コードの到達点は Overview/Assets の PR #53、更新保存層の PR #70–76、同一 controller 内の限定復旧の PR #77、品質 gate の PR #81、GoReleaser 契約修復の PR #83 を含む main `a6d5e18710bca70a842dc23aaf6904c512c06448` のスナップショット。マージ済みコード、個別の検証結果、正式リリースへの収録は別に確認する。
 
 本書は [アーキテクチャ設計 v1.0 のロードマップ](https://devsecops-architecture-ggg.mail590137.chatgpt.site/#roadmap) を、実装済みの範囲と残る製品要件に分けた仕様である。画面統合と GitHub 接続認証は全体の一部であり、それだけで DevSecOps 対応の完了とはしない。以降の「必要」「合格条件」は未実装部分の要求を含む。予定の API 名や状態は、既存契約と区別して記す。
+
+## 追加依頼と現行の到達点
+
+2026-12-17（日本時間）時点。現状の正本は [公開ロードマップ](site-roadmap.json) と [公開画面](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/) を参照。以下の基準日スナップショットは当時の履歴として保持する。[正式版 v0.6.1](https://github.com/g-kari/devsecops-console/releases/tag/v0.6.1)、main への統合、試作、実環境で使える状態を区別する。
+
+初版の[画面仕様18項目と受入例](findings-ui-spec.md)を確定した。対象と次の行動を最初に示し、根拠・担当・期限・完了条件を同じ作業から確認できるようにする。表示方法は一覧の見出し横で選ぶ。画面を往復しても共通メニューを動かさず、表示方法・検索・絞り込みを保持する。配色とレイアウトの候補は引き続き選定する。
+
+| 追加・変更した要件 | 現状 | 次の受入条件 |
+| --- | --- | --- |
+| 監視範囲 | 現在の設定で Dependabot の既存検出も集計・ページ分割前に除外。手入力と元記録は保存し、再登録時に再表示 | [合成データ4,001件で除外と復帰を確認](console-acceptance.md)。運用環境で件数と待ち時間を確認 |
+| 接続と設定 | 設定項目と登録先の検索、[GitHub App での読み取り](github-auth-context.md)、[AI 接続先の選択](ai-summary.md) | GitHub の書き込み処理と配布更新は別経路。実接続と権限変更時の確認を分けて実施 |
+| 起動と導入 | [Windows の自動起動](windows-startup.md)を明示操作で登録・解除。[操作例](https://devsecops-console.0g0.workers.dev/)は合成データのみ | 正式配布物でサインインと解除を確認し、トレイと初回設定を別途検証 |
+| 対応判断画面（K400・K274） | 検出詳細（PR #208）に続き、一覧・担当・期限・作業・資産・環境・CVE・1件ずつの8表示、検索条件の保持、次の確認内容と根拠を追加。対応一覧から判断、根拠、元の記録へ右に開き、表示幅に応じて直近の1〜3列を表示。選択行への復帰とページ内の前後移動に対応。配備情報がなければ入力に進み、登録後は検出元と手入力を区別する。[既存の Dependabot 評価と担当者の確認事項](console-acceptance.md)を表示。公開資料の要約・和訳は手動の端末操作のみ。「検出中のみ」の絞り込み、一覧内の指標表示、設定項目の検索に対応。[Storybook](../design-system/README.md) で本体の配色・部品・複数の承認者の編集を確認できる。実環境の判定、正式配布は別工程。 | 本番への影響・緊急確認・環境を基に今すぐ／今日中／計画対応を分け、区分内では期限順（未設定は最後）とする。一覧は「対象資産・勧める対応・今やる理由・未確認事項」。詳細で元の検出・収集範囲・時刻・状態・関連 PR を確認できる。検出ツール同士を比較する専用画面は作らない。 |
+| CVEと実構成、監査結果の区別（K274・K310） | CVE・KEV・EPSSの参照経路はある。実際の構成や監査証拠を統合した判断は未実装。 | 深刻度・悪用観測・資産の版や設定・露出・到達性・検査結果を別欄にする。未検査、範囲外、失敗、正常ゼロ件を区別し、情報不足は点数で埋めない。構成不備、WAF、SBOMや監査指摘などCVEのない項目も扱える。 |
+| OWASP系の検証証拠（K310） | A〜Eの監査基盤は設計段階。[Xpsd](https://github.com/OWASP/Xpsd) の既存報告をコード上の到達性の判断材料に採用。DevSecOps への接続は未確認。 | 既存の SARIF 報告や合成結果を読み取り専用で受け入れ、対象資産・版またはコミット・検査範囲・実行時刻・根拠を出す。静的な到達性の推定や、検査で再現できなかった結果は、侵害の証明にも安全の保証にも使わない。 |
+| AI翻訳と要約・互換接続 | [Hermes Proxy](hermes-proxy-evaluator.md) 経由の OpenAI 互換 Chat Completions は既存の Dependabot 評価向け。[手動の和訳・要約](ai-summary.md) は Hermes と汎用の互換接続から選択。Web への登録と自動生成は未実装。 | 原文と出典を残し、AI生成部分・生成日時・モデルを明示する。CVE番号、版、否定表現、未確認を変えない。要約は優先度、解消、承認を自動確定しない。手動翻訳と要約の入力は公開原文・識別番号・対象版に限定する。 |
+| 接続設定と API 仕様 | 手動翻訳用に接続先を選択可能。設定から参照 API 3 操作の OpenAPI 3.1 JSON を表示・保存できる。 | 汎用 OpenAI 互換接続はモデル一覧だけで接続を確認。自動評価は初期オフ、失敗時は既存設定を維持。別画面で参照用 GET 3件の OpenAPI 3.1 JSON を表示・保存し、外部仕様書は読み込まない。 |
+| ログの機微情報保護（embargo） | [embargo](https://github.com/nao1215/embargo) は初版のログ保護に使用する方針。製品への統合は未確認。 | 合成値で構造化ログや診断のマスクと判断に必要な情報の保持を検証。マスク後のログも AI 入力には含めない。 |
+| Windows初回起動（K390） | 初回設定・タスクトレイの実機検証は専用環境待ち。[#165](https://github.com/g-kari/devsecops-console/pull/165) の旧版データ引き継ぎとは別。 | ダブルクリック→初回設定（取消なら保存・起動なし）→単一起動→トレイから管理画面→終了・再起動を隔離環境で確認。 |
+| デモ動画とREADME | [README に30秒の操作例](../README.md#30秒デモ)と[開発版の画面例](console-acceptance.md)を掲載。 | 合成データによる「検出を見る→対応理由を読む→証拠を開く」を見せ、READMEから辿れるようにする。実データ、鍵、内部URLは使わない。 |
+
+### 対応理由の見せ方
+
+例えば同じ CVE が2資産に出ても、公開サイトでは「対象版・外部公開が確認済み。修正版を適用」、検証環境では「対象版だが露出は未確認。構成を確認」と出し分ける。表示するのは判断の根拠で、CVE が付いたことや AI のコメントだけで侵害されたとは判断しない。開発版の更新と Hermes による正式配布・実端末更新は別工程とする。
 
 ## 1. 目的、利用者、完了の定義
 
@@ -183,13 +207,15 @@ Phase 1 の終了条件: 上記の共通 read/coverage、継続収集の失敗�
 
 #### Findings の保存検索
 
-頻繁に使う検出元・重要度・Asset・CVE・source status 等の条件を名前付きで保存・再実行する。保存するのは条件であり、結果 snapshot ではない。KEV/EPSS の条件を追加する場合は、陽性・陰性・欠落・古い証拠・対象外を区別する。既存 filter/parser を再利用する。
+検索語・作業の種類・環境などをページ内で名前を付けて複数保存できる。名前の送信や端末への永続化は行わない。優先度・担当の条件は未連携。呼び出すと現在のデータで再検索する。再読み込みで破棄し、試算の仮定・結果・秘密値を保存しない。
 
-合格条件: 条件 schema/version、空・不正・廃止 filter、更新・削除・競合、Back/Forward/reload を検証する。実行時刻・証拠の鮮度・件数範囲を示し、KEV 欠落を陰性や安全と扱わない。保存場所・所有者 scope を実装前に定め、利用者をまたぐ共有を既定にしない。server-side 保存を選ぶ場合は Web 認可契約を前提とする。秘密値や raw payload を保存条件・名前・URL に含めない。自動通知・定期実行・公開リンクは別工程とする。
+後続の永続保存では、頻繁に使う検出元・重要度・Asset・CVE・source status 等の条件を名前付きで保存・再実行する。保存するのは条件であり、結果 snapshot ではない。KEV/EPSS の条件を追加する場合は、陽性・陰性・欠落・古い証拠・対象外を区別する。既存 filter/parser を再利用する。
 
-#### Dependabot と Trivy の比較
+永続保存の合格条件: 条件 schema/version、空・不正・廃止 filter、更新・削除・競合、Back/Forward/reload を検証する。実行時刻・証拠の鮮度・件数範囲を示し、KEV 欠落を陰性や安全と扱わない。保存場所・所有者 scope を実装前に定め、利用者をまたぐ共有を既定にしない。server-side 保存を選ぶ場合は Web 認可契約を前提とする。秘密値や raw payload を保存条件・名前・URL に含めない。自動通知・定期実行・公開リンクは別工程とする。
 
-元 Finding/Asset、source-native ID、repository/commit または image digest/対象 path、package identity/version、CVE、観測時刻、収集 scope/完全性を並べ、共通点・差分・比較不能な理由を示す。既存の same-CVE 関連 API は参考関連として再利用し、厳密な対象一致と区別する。
+#### 同一 CVE の影響対象と出典の確認（K299）
+
+検出ツールを選んで比べる専用画面は作らず、資産・Finding 詳細に検出の根拠をまとめる。元 Finding/Asset、source-native ID、repository/commit または image digest/対象 path、package identity/version、CVE、観測時刻、収集 scope/完全性を並べ、共通点・差分・比較不能な理由を示す。既存の same-CVE 関連 API は参考関連として再利用し、厳密な対象一致と区別する。
 
 合格条件: 同じ CVE でも別 Asset・環境・版・時刻の観測を同一状態と扱わない。片方に無いだけで解消・未検出・製品の優劣を断定しない。部分取得、未 scan、古い観測、identity 不一致を合成 fixture で区別し、根拠が不足する組合せは比較不能とする。元 Finding/履歴を統合・削除せず、読取専用・件数/入力上限を検証する。collector/scanner 実行や一括 triage は含めない。
 
@@ -199,7 +225,7 @@ Phase 1 の終了条件: 上記の共通 read/coverage、継続収集の失敗�
 
 合格条件: baseline、変更した条件、model/profile/assessment version、as_of、理由・不足情報・差分を表示し、同じ snapshot から CLI/API で再現できる。公開範囲や資産重要度等の仮定と保存済み観測/判断を区別し、モデルに存在しない入力効果を推測しない。別 Asset の assessment、期限切れ・矛盾・欠落入力を検証する。試算だけで永続 risk、実期限、通知抑止、triage/解消を変更しない。
 
-着手順は、既存の読取契約を使える範囲から小さく切り出す。保存検索の所有者 scope、比較の対象一致、候補集約の根拠、試算の入力契約を先に確定し、各案の合成受入と実画面検証を別に記録する。
+着手順は、既存の読取契約を使える範囲から小さく切り出す。保存検索の所有者 scope、出典間の対象一致、候補集約の根拠、試算の入力契約を先に確定し、各案の合成受入と実画面検証を別に記録する。
 
 ## 6. Phase 2: AWS の形式別取り込みと同期
 
@@ -216,6 +242,8 @@ AWS の形式を一つの曖昧な JSON として扱わない。最初に外部�
 合格条件: format ごとの versioned synthetic fixtures、別 account/region/partition、複数 resource、global ARN、同番号 native ID、unknown severity、malformed/conflicting input、replay/rollback/古い観測を検証する。ASFF と OCSF と直接 GuardDuty の source identity を保ち、個別の CVE がないものを CVE 検索へ混入させない。
 
 ### 6.2 API / EventBridge と reconciliation
+
+初版ではイベントを随時受け付け、15分ごとに環境別の取得記録と照合する。未着の区間、最終照合、次の確認を表示する。欠落を正常な0件に含めない。
 
 adapter の後に collector を分けて実装する。採用対象の account/region、API、想定量、read/event 権限と費用を確認してから接続する。サービスの有効化、権限作成、全 account の自動探索、課金機能の起動を adapter の副作用にしない。
 
@@ -236,6 +264,7 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 - bulk 操作は対象一覧と部分成功/失敗を明示し、scope 外や途中に変更された対象を黙って処理しない。同じ idempotency key の異なる要求は conflict とする。
 - Investigation は複数 Finding/Asset を紐付ける一つの調査案件であり、Finding を統合しない。owner、status、timeline、仮説、証拠参照、判断、次の行動、関連案件を記録する。case を閉じても所属 Finding を一律に解消しない。
 - Remediation Action は計画、承認待ち、実行中、成功、失敗、結果不明、取消などを区別する。Issue/PR URL、対象 commit/resource、提案差分、実行 receipt と再検査を関連付ける。
+- [Linear 連携](linear.md) の初段は、端末での送信内容の確認と個別起票、既存 Issue の関連付け、UUID による手動照合、読み取り専用の判断欄。Finding とチームごとの予約と履歴を保存し、外部の完了から解消を推定しない。Web からの起票、継続同期、複数人の承認、再検査は別工程。
 - Issue 作成、PR 作成・マージ、設定変更などは対象・操作・差分・影響・承認者を明確にし、実行直前に権限と最新状態を再検査する。AI は提案と根拠を返し、外部変更を独断で行わない。
 - 再検査は同じ対象 scope と新しい検査証拠を結ぶ。新 artifact/version への置換も明示する。Action 成功、PR merge、スキャン失敗だけで解消しない。明示 source 解消または完全性を満たす検査で確認する。
 
@@ -262,9 +291,9 @@ Phase 2 の終了条件: fake AWS API と順序を変えた event fixture で、
 
 合格条件: fake sender で restart、宛先分離、対象除外、重複 event、送信中の更新、429、成功後の DB 保存失敗を再現する。未知の送信結果を「重複なし」と保証せず、既存の通知 ID・バッチ期限を壊さない。
 
-### 7.4 WAF: provider と集約方法を選んでから実装
+### 7.4 Cloudflare WAF のルール別集計
 
-AWS WAF / Cloudflare WAF は候補であり、利用中・採用済みとはみなさない。最初の成果物は選定記録と共通 aggregate 契約とする。対象 provider、取得 API または集計ログ、plan/費用、retention、粒度、個人情報、rate limit、必要権限、検知の目的を比較する。
+初版は Cloudflare WAF の集計をルール別・15分単位で取り込む。欠落区間を示し、期間全体の合計と前日比を保留する。初期検証は合成データを使う。実際の契約・利用を前提にせず、接続前に取得方法、費用、保持期間、個人情報、レート制限、必要権限を確認する。
 
 - 生 request ごとに Finding を作らない。web ACL/zone、rule、時間窓、action、集計 count 等の bounded event と、要調査の aggregate を分ける。
 - provider/account/region または zone と window を identity に含め、重複 window、遅延到着、補正値、部分集計を扱う。block 件数の増加だけで侵害を断定しない。
@@ -272,9 +301,9 @@ AWS WAF / Cloudflare WAF は候補であり、利用中・採用済みとはみ�
 
 合格条件: 選んだ provider の synthetic aggregate を再送・重複・遅延・欠損させても正しい window に反映し、partial とゼロ件を分ける。実ログ接続と費用確認は別 gate にする。
 
-### 7.5 SBOM: 監視方式と format の選定
+### 7.5 配布物と CycloneDX JSON の照合
 
-Dependency-Track 等への API 接続と、ローカル SBOM の継続照合は別案として比較する。サービス導入を前提にしない。採用記録に必要 format/version（CycloneDX/SPDX 等）、component identity、脆弱性照合元、更新周期、false positive の扱い、費用と情報送信範囲を残す。
+初版は配布ごとの CycloneDX JSON を受け取り、資産名・ビルド番号・配布物の識別子がすべて一致した場合に採用する。旧版の構成表を現行版の判断に流用しない。対応する仕様の版、照合元、更新周期、誤検出の扱いを記録する。SPDX や外部サービスへの接続は別工程とする。
 
 - SBOM は対象 artifact digest/release/commit と結び、component の purl/CPE/name/version、document identity、生成元と時刻を保持する。component 一致を都合よく補完しない。
 - SBOM 更新と脆弱性 feed 更新の双方で再評価する。component 除去、version 更新、再発を履歴として残す。脆弱性のない SBOM と不完全な component 解析を区別する。
@@ -332,7 +361,7 @@ GitHub credential context は collector/updater/action がどの GitHub principa
 1. **基盤の可視化**: 統合済みの Overview/Assets・native theme と収集状態 read API を土台に、設定 inventory/attempt/liveness の別契約と第 5.6 節の読取機能へ進む。記録 pair の件数を資産の母数へ転用せず、既存 offline slice と ID/時計の規約を固定する。
 2. **継続収集と説明**: GitHub context/collector、Trivy CI 契約、common enrichment/永続評価を独立実装し、共通キュー・根拠 UI につなぐ。外部接続は adapter 後に個別確認する。
 3. **安全な共通変更**: Web 認証/RBAC、監査、revision/idempotency を整備してから triage、調査、Action、SLA/例外、通知を接続する。read-only 開発はこの完了を待たなくてよい。
-4. **対象拡張**: AWS の形式別 offline adapter → fake API/event reconciliation → 許可された account/region の導入。WAF/SBOM は方式選定 → 共通契約 → adapter → 必要なライブ接続の順に進める。
+4. **対象拡張**: AWS の形式別 offline adapter → fake API/event reconciliation → 許可された account/region の導入。WAF/SBOM は初版の入力・照合条件に基づく共通契約 → adapter → 必要なライブ接続の順に進める。
 5. **運用受入**: 合成の横断シナリオ、trend/performance、backup/restore を各段階で継続し、実環境へ反映する前に環境固有の gate を追加する。
 
 ### 各変更で残す検証記録
@@ -352,3 +381,12 @@ GitHub credential context は collector/updater/action がどの GitHub principa
 - [ASFF](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-findings-format.html)、[Security Hub OCSF](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-ocsf.html)、[GuardDuty EventBridge](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html)、[OCSF](https://ocsf.io/) は Phase 2 の形式別設計の根拠であり、サービス契約・権限・採用の証明ではない。
 
 本仕様の追加はドキュメント変更のみであり、既存環境の接続、実データ取得、scanner 実行、認証・権限変更、外部通知、料金発生、migration、deploy を実施するものではない。
+
+### 追加した操作と残る範囲
+
+- K276・K277・K280 は [ローカル案件](cases.md) の担当、期限、複数対象、判断履歴と期限付き例外の記録まで。承認者を認証する仕組み、外部通知、自動承認は含まない。
+- K287 は [設定対象と収集の照合](configured-coverage.md) まで。組織全体の母数と直近未取得の理由は推定しない。
+- K297・K299 は修正候補の照合と出典の表示まで。PR の送信や再検査は別工程。K298 は [画面内の一時保存](saved-findings.md) まで。
+- 設定から OpenAPI 記述を表示・保存できる。参照 API のうち対応一覧・検出の詳細・資産一覧の 3 操作に限定する。AI 接続先の設定とは独立している。
+- K400・K274 は未入力の環境・配備版・公開範囲から [手入力画面](findings-ui-spec.md) を開き、同じ資産の環境候補と検出ごとの情報を区別する。実環境への反映確認や優先度への自動加点は行わない。
+- K274 は未終了の調査案件の担当別・期限順を追加。利用者が評価日時を指定したときだけ現行の参照 API と同じ入力で試算する。検出・資産・CVE・基準入力を照合し、[仮定による差分と再現用入力](findings-ui-spec.md#優先度の試算を比較する)を表示する。手入力の配備情報や担当、他の資産の評価で不足値を補完しない。

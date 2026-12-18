@@ -1,12 +1,43 @@
 # DevSecOps Console
 
+[製品紹介・操作例](https://devsecops-console.0g0.workers.dev/) · [GitHub App で監視](docs/github-auth-context.md) · [AI の一次整理と接続先](docs/ai-summary.md) · [Linear 連携](docs/linear.md) · [Windows 自動起動](docs/windows-startup.md)
+
 GitHub Dependabotアラートと脆弱性RSSを収集し、対応緊急度評価、Claude/Codex CLIまたはHermes ProxyによるAI評価、Slack/Discord通知、承認後のPRマージを提供するGoアプリケーション。
 
 普段の確認にはWeb UI/TUIを使います。Slack/Discordは既定で1時間ごとのリポジトリ別サマリーとし、件数とAI評価状況だけを知らせます。アラートの詳細やAI評価の全文は画面で確認してください。
 
-`/findings` に読み取り専用の [ネイティブ Findings Console](docs/native-findings-console.md) を追加しています。検出元の ID、状態、Asset、証拠・履歴、独立した EPSS/KEV と同一 CVE の関連 Finding を確認できます。既存の Alerts 承認フローとは分離し、Go module・配布バイナリ・データ保存先の互換性は維持します。
+監視対象から外したリポジトリの Dependabot 検出は、対応一覧・概要・資産別の検出件数・一覧 API から外れます。元記録は保持し、再登録で表示を戻します。別の検出元はそのまま表示します。
+
+`/findings` に [ネイティブ Findings Console](docs/native-findings-console.md) を追加しています。検出元の ID、状態、Asset、証拠・履歴、独立した EPSS/KEV と同一 CVE の関連 Finding を確認できます。既存の Alerts 承認フローとは分離し、Go module・配布バイナリ・データ保存先の互換性は維持します。
 
 共通セキュリティ基盤は [Phase 0](docs/security-phase0.md)、Trivy JSONのoffline取込と読み取り専用Findings APIは [Phase 1の最初の実装](docs/security-phase1.md) を参照してください。GitHub Code Scanning JSONのoffline取込は [Phase 1の次の実装](docs/security-code-scanning.md) を参照してください。Secret Scanningの秘密値を含まないoffline metadata取込は [Phase 1の第三の実装](docs/security-secret-scanning.md) を参照してください。EPSS/KEVのoffline証拠付加は [Phase 1の第四の実装](docs/security-enrichment.md) を参照してください。出典ID・native ID検索・同一CVEの関連Finding APIは [Phase 1の第五の実装](docs/security-correlation.md) を参照してください。既存Dependabotの承認・評価・通知フローは維持します。
+
+## 最新の安定版の画面
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/g-kari/devsecops-console/releases/latest/download/console-preview-dark.png">
+  <img alt="対応一覧（固定デモデータ）" src="https://github.com/g-kari/devsecops-console/releases/latest/download/console-preview.png">
+</picture>
+
+[スクリーンショットをまとめてダウンロード](https://github.com/g-kari/devsecops-console/releases/latest/download/screenshots.zip)。概要・対応一覧・資産台帳・設定の表示範囲を、PC（1440×1000）とスマホ（390×844）の明暗両方で撮影します。`current/` に公開版、`compare/` に左が前の安定版、右が公開版の比較画像、`revisions.json` に比較したコミットを収録します。画像とリンクはこの機能を含む最初の安定版の公開後から利用できます。
+
+PRでは Actions の **UI screenshots → ui-gallery** から同じ形式の比較を取得できます（14日間）。左がベース、右がPRの先端です。実データや本番URLは使わず、各版のブラウザーテスト用データを使います。テストデータ自体の変更も差分に含まれます。
+
+## 30秒デモ
+
+[画面例と確認手順](docs/console-acceptance.md)では、対応一覧で案件を選び、右側で保存済みの AI 評価を読み、実際の配備状況を照合する流れを紹介します。
+
+[![デモ：同じCVEのDependabotとTrivyの検出を並べて確認](docs/media/devsecops-console-demo.png)](docs/media/devsecops-console-demo.mp4)
+
+[デモ動画（MP4・30秒・無音）を開く](docs/media/devsecops-console-demo.mp4)。合成データを使った画面イメージです。配布版の実機収録ではありません。
+
+動画では、重大な検出を絞り込み、同じCVEの記録でも検出元・対象・証拠は別々に確認します。最後に、レビュー済みでも解消済みとは限らず、修正後の再確認が残ることを示します。
+
+## 開発ロードマップ
+
+[対応判断画面の仕様と受入例](docs/findings-ui-spec.md) · [追加要件と現在の対応範囲](docs/devsecops-roadmap.md#追加依頼と現行の到達点) · [進捗・待ち理由・検証記録](https://devsecops-implementation-roadmap.mail590137.chatgpt.site/)
+
+次の Findings 画面は検出ツールの比較ではなく、**資産ごとに何をなぜ対応するか**を先に表示する方針です。既存機能、試作、今後の対応は上のロードマップで分けています。
 
 ## Macでセットアップ・常駐運用（ビルド済み配布）
 
@@ -343,6 +374,16 @@ graph TD
     B -->|"▶️ 評価開始 / 🔁 再評価"| H["POST /api/evaluate/{id}\nEvaluateAlert Job投入"]
 ```
 
+### 対応一覧（`/findings`）
+
+検索欄の上で、最終検出順、担当別、期限順、作業別、資産別、環境別、CVE別、1件ずつの表示を選べます。グループの件数は表示中のページ内で集計します。各行の「次に確認すること」から、資産名・環境・修正版・記録の状態を照合してください。「検出中のみ」で未解決の検出記録に絞れます。「全状態を表示」で検索語や観点を保ったまま状態の指定を解除できます。「指標と記録」を開くと EPSS・KEV、検出ID、最終検出時刻がわかります。
+
+「担当別」「期限順」は、該当する[調査案件](docs/cases.md)のうち未終了で最も早い期限とその担当を使って、検索結果全体を並べます。担当別では同じ担当の中で期限順に並びます。未設定は最後です。担当名は画面には出さず、検索結果ごとのグループ番号で区別します。担当名を確認するには「指標と記録」の案件IDで端末から `case show --id 案件ID` を実行します。
+
+一覧の作業名を選ぶと、右に対応判断が開きます。「配備記録」（パッケージがない場合は「対象の記録」）から「元の記録」を開くと、古い列が左に隠れます。画面に合わせて最大3列、スマホでは1列です。「対応一覧へ戻る」で観点・検索条件・ページを引き継ぎ、選んだ行がページ内にあればそこへ移動します。「詳細を単独で開く」では従来の詳細ページを使えます。
+
+配備記録では、検出元が記録した版と実際の配備版を区別します。実環境の確認や再取得は実行しません。画面での自動要約・和訳は未提供、監査結果は未確認と表示し、保存された観測記録と履歴を確認できます。
+
 ### ダッシュボード (`/`)
 
 **CVE別ビュー** (`/?view=cve`) — デフォルト
@@ -379,7 +420,32 @@ GitHub Dependabot REST API + GraphQL API の全情報を表示:
 
 ### 設定ページ (`/settings`)
 
+- 「設定を探す」に「承認者」「配色」などを入力します。候補が1件なら Enter で移動します。目次からも各設定を開けます。
+- スマホでは「項目一覧」で目次を開きます。項目を選ぶと目次が閉じて設定に移動します。「閉じる」または Esc で検索を取り消せます。
+- 「表示」で端末の設定に追従するか、ライト・ダークを選べます。設定はブラウザごとに保存します。個人の配色を変えても、共有の監視設定は変わりません。
+- 監視対象ごとに除外するリポジトリを登録できます。RSS・Atom の配信元は個別に追加・編集・停止・再開・削除できます。停止した配信元の名前や URL を変更しても停止を維持します。
+- Slack の承認者は1人ずつ入力できます。カンマ区切りの入力にも対応し、重複を除いて保存します。承認者の制限を解除するには、全行を空にして全員の許可を明示します。Slack と Discord は併用でき、通知先は各サービス1件です。
 - ポーリング間隔・直近活動フィルタ、監視ターゲット・除外リポジトリ、Slack/Discord設定、通知最低重要度、AI自動評価・評価最低重要度、サンドボックス設定をWebUIから変更可能
+
+### 環境が分からないとき
+
+対応一覧で資産名の下にある「環境を入力」を開き、環境名を保存します。配備版・公開範囲は後から「配備記録」で追記できます。本番と検証など複数の環境は「編集・追加」で分けてください。手入力は検出元の記録と別に保存します。設定画面にアクセスできる利用者が編集できるため、信頼できる利用者だけにアクセスを限定してください。
+
+### 対応の整理・引き継ぎ
+
+対応判断で「優先度を試算」を選び、評価日時を指定すると、根拠・不足情報・参照時点を確認できます。「仮定を変えて比較」で公開範囲や業務重要度を選ぶと、基準に対する区分と試算範囲の差が分かります。適用性や到達性も仮定する場合は、根拠の観測日時と失効日時を指定します。試算は担当、期限、通知、保存済みのリスク、承認や解消を変更しません。
+
+基準と仮定のそれぞれの「CLI で再現する」を開き、表示された入力とコマンドを使います。再取得で入力が変わった場合は、基準の試算からやり直してください。[比較の条件と再現手順](docs/findings-ui-spec.md#優先度の試算を比較する)も参照してください。
+
+- 対応一覧の「修正候補」から、現在の検索条件に該当する記録を照合できます。詳しい条件は [画面仕様](docs/findings-ui-spec.md) に記載しています。
+- [保存検索](docs/saved-findings.md) は名前を付けて複数の条件を切り替えられます。再読み込みやページ移動で全件消えます。[対象と収集記録](docs/configured-coverage.md) では監視範囲と記録の有無を確認できます。
+- 端末から[調査案件の担当・期限・例外](docs/cases.md)を記録できます。詳細画面に案件と期限を表示します。案件の終了は検出の解消を意味しません。
+- [公開資料の翻訳・要約](docs/ai-summary.md) は手動の端末操作です。Web からの自動送信はありません。
+- 設定の「参照 API の仕様」から [OpenAPI 3.1 形式の JSON](internal/web/openapi.json) を表示・保存できます。対象は対応一覧・検出の詳細・資産一覧の 3 操作です。
+
+### Linear の課題
+
+対応一覧から「対応判断」→「Linear の課題」を開くと、チームごとの Issue、保存した状態、確認日時が見られます。既存 Issue との関連付け、送信内容の確認、新規作成、手動照合には [Linear 連携の手順](docs/linear.md) を参照してください。既定では Linear への通信はありません。
 
 ## セットアップ
 
@@ -595,7 +661,7 @@ Slack アプリに以下の設定が必要:
 | `data_path` | `store.db` | SQLiteデータベースファイルパス |
 | `web.port` | `8999` | WebUIポート |
 | `evaluator.auto_eval` | `false` | ポーリング毎に自動AI評価するか |
-| `evaluator.provider` | `claude` | AI評価エンジン（`claude` / `codex`） |
+| `evaluator.provider` | `claude` | AI評価エンジン（`claude` / `codex` / `hermes`。Hermesは[ローカルの互換プロキシ](docs/hermes-proxy-evaluator.md)） |
 | `evaluator.claude_model` | 空欄 | Claude評価で指定するモデルID。空欄ならCLIの既定値 |
 | `evaluator.codex_model` | 空欄 | Codex評価で指定するモデルID。空欄ならCLIの既定値 |
 | `evaluator.min_severity` | `high` | AI評価する最低重要度（`low`/`medium`/`high`/`critical`） |
@@ -613,6 +679,10 @@ Slack アプリに以下の設定が必要:
 | `evaluator.max_eval_per_poll` | `10` | 1ポーリングあたり最大評価数 |
 
 ## 開発
+
+### デザインシステム
+
+[Storybook の起動と検証](design-system/README.md)では、本体の CSS と承認者入力処理を使い、端末幅・キーボード操作・配色を確認できます。Node.js はデザインシステムの開発用です。Go アプリの起動・配布には不要です。
 
 ### Windows / Codex
 

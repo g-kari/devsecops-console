@@ -67,6 +67,12 @@ jobs:
           observed_sha=$(gh api "$tag_endpoint" --jq "$tag_query")
           test "$observed_sha" = "$source_sha"
 
+  screenshots:
+    needs: prepare-tag
+    uses: ./.github/workflows/ui-gallery.yml
+    with:
+      release_tag: ${{ github.event.inputs.tag || github.ref_name }}
+
   mac-build:
     needs: prepare-tag
     runs-on: ubuntu-latest
@@ -145,7 +151,7 @@ jobs:
           test "$("$folder/dependabot-alert-notice" --config "$folder/config.yaml.example" --web-url)" = "http://127.0.0.1:8999"
 
   release:
-    needs: [mac-build, mac-test]
+    needs: [mac-build, mac-test, screenshots]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -181,16 +187,20 @@ jobs:
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: v2.20.5
+          version: v2.20.6
           args: release --clean --draft --skip=announce
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Add convenient Mac distributions to draft Release
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-gallery
+          path: gallery
+      - name: Add Mac distributions and UI gallery to draft Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: gh release upload "$RELEASE_TAG" mac-artifacts/*.zip mac-artifacts/macos-checksums.txt --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$RELEASE_TAG" mac-artifacts/*.zip mac-artifacts/macos-checksums.txt gallery/screenshots.zip gallery/console-preview.png gallery/console-preview-dark.png --repo "$GITHUB_REPOSITORY"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -290,6 +300,10 @@ jobs:
         with:
           name: mac-distributions
           path: native-mac-artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-gallery
+          path: gallery
       - name: Compare draft assets with tested release artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -300,7 +314,7 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           version="${RELEASE_TAG#v}"
-          names=(checksums.txt macos-checksums.txt)
+          names=(checksums.txt macos-checksums.txt screenshots.zip console-preview.png console-preview-dark.png)
           for platform in linux windows darwin; do
             for arch in amd64 arm64; do
               names+=("dependabot-alert-notice_${version}_${platform}_${arch}.tar.gz")
@@ -319,6 +333,7 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$out" "${args[@]}"
           for name in "${names[@]}"; do
             case "$name" in
+              screenshots.zip|console-preview*.png) cmp "gallery/$name" "$out/$name" ;;
               macos-checksums.txt|*.zip) cmp "native-mac-artifacts/$name" "$out/$name" ;;
               *) cmp "native-artifacts/$name" "$out/$name" ;;
             esac
@@ -334,8 +349,14 @@ jobs:
           fi
           args=(--repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest --title "DevSecOps Console ${RELEASE_TAG}")
           notes_file="packaging/releases/${RELEASE_TAG}.md"
+          notes=$(mktemp)
           if [ -f "$notes_file" ]; then
-            args+=(--notes-file "$notes_file")
+            cat "$notes_file" > "$notes"
+          else
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$notes"
           fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          printf '\n\n## デモ画面\n\n![対応一覧](%s/console-preview.png)\n\n[ダーク表示](%s/console-preview-dark.png) · [全画面と前の安定版との比較（ZIP）](%s/screenshots.zip)\n' "$url" "$url" "$url" >> "$notes"
+          args+=(--notes-file "$notes")
           gh release edit "$RELEASE_TAG" "${args[@]}"
 

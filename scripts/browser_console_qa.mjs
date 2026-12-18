@@ -833,6 +833,17 @@ function skipFocusState(doc=document,win=window) {
     scroll_x:win.scrollX,scroll_y:win.scrollY,client_height:doc.documentElement.clientHeight,
     visual_viewport:v?{offset_top:v.offsetTop,page_top:v.pageTop,height:v.height,scale:v.scale}:null};
 }
+// CDP reports fonts for direct text runs. A heading can put the package,
+// versions and identifier in separate descendants with no direct text.
+async function headingFonts(client, session, nodeId) {
+  const {nodeIds}=await client.call('DOM.querySelectorAll', {nodeId, selector:'*'}, session);
+  const fonts=[];
+  for(const id of [nodeId, ...nodeIds]) {
+    const result=await client.call('CSS.getPlatformFontsForNode', {nodeId:id}, session);
+    fonts.push(...result.fonts);
+  }
+  return fonts;
+}
 // Real-page checks for sibling content that may overlap without main overflow.
 function responsiveLayoutIssues(doc=document) {
   const issues=[];
@@ -1106,6 +1117,17 @@ async function selfTest() {
   const layoutDoc=(a,b)=>({querySelectorAll:selector=>selector==='.finding-source-mix li'?[{querySelector:s=>s==='span'?a:b}]:[]});
   assert.deepEqual(responsiveLayoutIssues(layoutDoc(rect(0,0,100,20),rect(50,0,150,20))),['source-label-meter-overlap']);
   assert.deepEqual(responsiveLayoutIssues(layoutDoc(rect(0,0,100,20),rect(0,30,100,40))),[]);
+
+  const headingClient={async call(method,{nodeId,selector}) {
+    if(method==='DOM.querySelectorAll') {
+      assert.equal(nodeId,1);
+      assert.equal(selector,'*');
+      return {nodeIds:[2,3,4]};
+    }
+    assert.equal(method,'CSS.getPlatformFontsForNode');
+    return {fonts:nodeId===4?[{familyName:'Noto Sans CJK JP'}]:[]};
+  }};
+  assert.deepEqual(await headingFonts(headingClient,'test',1),[{familyName:'Noto Sans CJK JP'}]);
 
   const captureCases=Array.from({length:14},(_,i)=>({name:`original-${i}`,screenshot:true}));
   captureCases.push({name:'legacy-reports',screenshot:false},{name:'empty-findings',screenshot:false});
@@ -1456,11 +1478,8 @@ async function main() {
       nodeId:doc.root.nodeId, selector:'h1'
     }, session);
     if(!found.nodeId)return[];
-    const value=await client.call('CSS.getPlatformFontsForNode', {
-      nodeId:found.nodeId
-    }, session);
+    const fonts=await headingFonts(client, session, found.nodeId);
     const text=await ev(session, "document.querySelector('h1')?.textContent??''");
-    const fonts=value.fonts??[];
     checks.fonts.push( {
       case:caseInfo.name, heading:text.slice(0, 128), fonts
     });
@@ -1468,7 +1487,40 @@ async function main() {
     return fonts;
   }
   async function inspect(session, info, viewport, start) {
-    if(info.name==='legacy-settings')await until(session, CODEX_READY, 'synthetic Codex status');
+    if(info.name==='legacy-settings'){
+      await until(session, CODEX_READY, 'synthetic Codex status');
+      if(viewport.mobile) {
+        const layout=await ev(session, `(()=>{
+          const nav=document.querySelector('.settings-directory');
+          const toggle=nav.querySelector('button');
+          const links=document.querySelector('#settings-links');
+          const panel=document.querySelector('#monitor-targets');
+          const top=panel.getBoundingClientRect().top;
+          if(links.hidden)toggle.click();
+          const pushed=panel.getBoundingClientRect().top>top;
+          const exclude=document.querySelector('#exclude-0');
+          exclude.scrollIntoView({block:'center'});
+          const overlap=nav.getBoundingClientRect().bottom>panel.getBoundingClientRect().top;
+          const before=exclude.getBoundingClientRect().top;
+          exclude.focus({preventScroll:true});
+          return {pushed, overlap, stable:exclude.getBoundingClientRect().top===before,
+            expanded:!links.hidden && toggle.getAttribute('aria-expanded')==='true'};
+        })()`);
+        assert.equal(layout.overlap, false, 'settings directory covers the form after scrolling to exclusions');
+        assert(layout.pushed, 'opening settings must move the panel down');
+        assert(layout.expanded && layout.stable, 'focusing exclusions should not collapse the directory or move the field');
+      }
+      await ev(session, `document.querySelector('#settings-links a[href="#codex-auth"]').focus()`);
+      await key(session, 'Enter', 'Enter', 13);
+      await until(session, "document.querySelector('#codex-auth-status').getClientRects().length>0", 'keyboard settings panel');
+      if(viewport.mobile) {
+        assert(await ev(session, `(()=>{
+          const title=document.querySelector('#codex-auth h2').getBoundingClientRect();
+          return document.querySelector('#settings-links').hidden && document.activeElement.id==='codex-auth'
+            && title.top>=0 && title.bottom<=innerHeight;
+        })()`), 'keyboard selection should close the directory and reveal the focused panel');
+      }
+    }
     if(info.name==='legacy-logs')await until(session, "document.querySelector('#stream-status')?.textContent.includes('ライブ')", 'actual log SSE');
     const data=await ev(session, `(()=>{const main=document.querySelector('main'),ids=[...document.querySelectorAll('[id]')].map(n=>n.id),labels=[...document.querySelectorAll('label')],refs=[...document.querySelectorAll('[aria-labelledby],[aria-describedby]')].flatMap(n=>((n.getAttribute('aria-labelledby')||'')+' '+(n.getAttribute('aria-describedby')||'')).trim().split(/\\s+/).filter(Boolean));return {text:document.body.innerText.slice(0,40000),duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),unboundLabels:labels.filter(n=>!n.control).map(n=>n.textContent.slice(0,80)),missingRefs:refs.filter(id=>!document.getElementById(id)),current:[...document.querySelectorAll('.finding-nav [aria-current="page"]')].map(n=>n.getAttribute('href')),overflow:main?main.scrollWidth>main.clientWidth+1:true,unsafeLinks:[...document.querySelectorAll('a[href]')].filter(n=>!n.href.startsWith(location.origin+'/')&&!n.href.startsWith(location.origin+'#')).map(n=>n.getAttribute('href')).slice(0,8),injected:window.__qa_injected===true,rich:!![...document.querySelectorAll('.markdown-body strong')].find(n=>n.textContent.includes('Synthetic browser Markdown')),reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}})()`);
     const observed=(requests.get(session)??[]).slice(start), sse=observed.some(r=>new URL(r.url).pathname==='/api/logs-stream');
@@ -1592,6 +1644,90 @@ async function main() {
     await navigate(session, base+fixture.cleared_source_url);
     const cleared=await ev(session, `(()=>{const link=[...document.querySelectorAll('a')].find(a=>a.getAttribute('href')?.startsWith('/findings?asset_id='));return{all:link?!new URL(link.href).searchParams.has('source'):false,anchor:!!document.querySelector('a[href="/findings/${fixture.anchor_id}"]')}})()`);
     assert(cleared.all&&cleared.anchor, 'cleared source inherited return-list source');
+    await navigate(session, base+'/findings?source=dependabot&limit=1');
+    await follow(session, '.fc-queue a[href^="/findings/actions?"]');
+    assert(await ev(session, `document.querySelectorAll('article[id^="action-"]').length===1 &&
+      document.body.innerText.includes('条件全体の更新候補') &&
+      document.body.innerText.includes('部分取得') &&
+      document.documentElement.scrollWidth<=window.innerWidth+1`), 'action board lost evidence or overflowed');
+    const nextAction=new URL(await follow(session, '.pagination a[rel="next"]'));
+    assert.equal(nextAction.searchParams.get('source'), 'dependabot');
+    assert.equal(nextAction.searchParams.get('offset'), '1');
+    await follow(session, 'article a[href$="#audit"]');
+    assert(await ev(session, "!!document.querySelector('#audit:target #observations-heading')"), 'action link missed observation evidence');
+    checks.flows.push({check:'filtered action board, paging and evidence',viewport:viewport.name,passed:true});
+    // Walk the contextual finding from the grouped queue using keyboard links.
+    // Only the newest panes should remain visible as the viewport fills up.
+    await navigate(session, base+'/findings?limit=5&view=asset');
+    const row=await ev(session, "document.querySelector('.fc-queue .finding-item-main h3 a')?.id");
+    assert(row, 'grouped finding lacks a return anchor');
+    const visiblePanes=()=>ev(session, `Array.from(document.querySelectorAll('.fc-board > .fc-pane'))
+      .filter(p=>p.getClientRects().length).map(p=>p.classList[1])`);
+    const expectPanes=async (...names)=>assert.deepEqual(await visiblePanes(), viewport.mobile?names.slice(-1):names);
+    assert(await ev(session, `Array.from(document.querySelectorAll('.fc-queue .finding-item')).every(item=>{
+      const task=item.querySelector('.finding-item-main').getBoundingClientRect();
+      const state=item.querySelector('.finding-status').getBoundingClientRect();
+      return task.bottom<=state.top||state.bottom<=task.top||task.right<=state.left||state.right<=task.left;
+    })`), 'finding action and status overlap');
+    // Open the real editor by keyboard. No write or external request here.
+    const editURL=new URL(await follow(session, '.fc-queue .finding-env .deployment-edit'));
+    assert(editURL.pathname.startsWith('/settings/finding-context/'));
+    assert.equal(editURL.searchParams.get('panel'), 'queue');
+    assert(await ev(session, `(()=>{
+      const fields=['environment','version','exposure'].map(id=>document.getElementById(id));
+      return fields.every(input=>input?.labels?.length&&input.getBoundingClientRect().width>0)&&
+        fields[0].required&&!fields[1].required&&!fields[2].required&&
+        document.documentElement.scrollWidth<=window.innerWidth+1;
+    })()`), 'deployment editor lacks labeled fields or overflows the viewport');
+    const editBack=new URL(await follow(session, '.deployment-editor .finding-topline a'));
+    assert.equal(editBack.hash, '#'+row);
+    assert.equal(editBack.searchParams.get('view'), 'asset');
+    assert.equal(editBack.searchParams.get('limit'), '5');
+    await follow(session, '.fc-queue .finding-item-main h3 a');
+    await expectPanes('fc-queue', 'fc-decision');
+    assert.equal(await ev(session, "document.querySelector('.fc-queue h3 a[aria-current]')?.id"), row);
+    if(!viewport.mobile)await follow(session, '.fc-queue h3 a[aria-current]');
+    await follow(session, '#open-versions');
+    await expectPanes('fc-queue', 'fc-decision', 'fc-fact');
+    await follow(session, '#open-original');
+    await expectPanes('fc-decision', 'fc-fact', 'fc-origin');
+    await follow(session, '#original a[href="#versions"]');
+    await expectPanes('fc-queue', 'fc-decision', 'fc-fact');
+    await follow(session, '#versions a[href="#open-versions"]');
+    await expectPanes('fc-queue', 'fc-decision');
+    const queueReturn=new URL(await follow(session, '#decision .fc-tools a'));
+    assert.equal(queueReturn.searchParams.get('view'), 'asset');
+    assert.equal(queueReturn.searchParams.get('limit'), '5');
+    assert.equal(queueReturn.hash, '#'+row);
+    assert(await ev(session, "!!document.querySelector('.fc-queue h3 a:target')"), 'return missed selected row');
+    checks.flows.push({check:'finding columns, keyboard and grouped queue return',viewport:viewport.name,passed:true});
+    for(const view of ['owner','due']) {
+      await navigate(session, base+'/findings?view='+view);
+      assert.equal(await ev(session, "document.querySelector('.finding-item-main h3 a')?.id"), 'row-'+fixture.anchor_id);
+      assert(await ev(session, `document.body.innerText.includes('担当グループ 1') &&
+        !document.body.textContent.includes('synthetic-private-owner') &&
+        document.documentElement.scrollWidth<=window.innerWidth+1`), 'case order lost privacy or overflowed');
+    }
+    await navigate(session, base+'/findings/'+fixture.anchor_id+'/priority-preview?as_of='+encodeURIComponent(fixture.as_of));
+    const baseline=await ev(session, "document.querySelector('#preview-snapshot').value");
+    await ev(session, `(()=>{
+      document.querySelector('#assume-exposure').value='internet';
+      document.querySelector('#assume-applicability').value='affected';
+      document.querySelector('#observed-at').value='2026-11-08T00:00:00Z';
+      document.querySelector('#expires-at').value='2026-11-10T00:00:00Z';
+      document.querySelector('#comparison-form button').focus();
+    })()`);
+    await key(session, 'Enter', 'Enter', 13);
+    await until(session, "document.readyState==='complete'&&!!document.querySelector('#comparison-snapshot')", 'comparison by keyboard');
+    assert.equal(await ev(session, "document.querySelector('#preview-snapshot').value"), baseline);
+    const assumed=JSON.parse(await ev(session, "document.querySelector('#comparison-snapshot').value"));
+    assert.equal(assumed.binding.asset_id, fixture.asset_id);
+    assert.equal(assumed.binding.finding_id, fixture.anchor_id);
+    assert.equal(assumed.as_of, fixture.as_of);
+    assert.equal(assumed.assessment.applicability, 'affected');
+    assert(await ev(session, `document.body.innerText.includes('仮定による差分') &&
+      document.documentElement.scrollWidth<=window.innerWidth+1`), 'comparison missing or overflowing');
+    checks.flows.push({check:'private case order and bound comparison',viewport:viewport.name,passed:true});
     // Leave both legacy log streams, then restore the page through real browser
     // history. This covers history-cached documents as well as fresh reloads.
     await navigate(session, base+'/logs');

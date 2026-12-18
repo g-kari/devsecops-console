@@ -29,6 +29,9 @@ func ValidateSecurityEnrichmentImport(run model.IngestRun, feed model.SecurityEn
 }
 
 func normalizeSecurityEnrichmentImport(run model.IngestRun, feed model.SecurityEnrichmentFeed) (model.IngestRun, model.SecurityEnrichmentFeed, string, error) {
+	if run.TrivyCI != (model.TrivyCIProvenance{}) {
+		return run, feed, "", errors.New("unexpected Trivy CI provenance on enrichment import")
+	}
 	if err := threat.ValidateOfflineFeed(feed); err != nil {
 		return run, feed, "", fmt.Errorf("validate enrichment feed: %w", err)
 	}

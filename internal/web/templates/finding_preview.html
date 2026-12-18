@@ -1,0 +1,152 @@
+{{define "content"}}
+<header class="finding-page-heading finding-work-heading">
+  <h1>優先度の試算</h1>
+  <a href="/findings/{{.ID}}">検出記録へ戻る</a>
+</header>
+<section class="card finding-preview" aria-label="試算条件">
+  <form method="get" action="/findings/{{.ID}}/priority-preview">
+    <div class="field">
+      <label for="preview-time">評価日時（as_of）</label>
+      <input id="preview-time" type="text" name="as_of" value="{{.AsOf}}" required maxlength="35" placeholder="2026-11-09T09:00:00+09:00" aria-describedby="preview-hint">
+      <p id="preview-hint" class="field-hint">秒とタイムゾーンを含む RFC3339 形式で入力してください。現在の記録を指定日時で評価します。過去の状態は復元しません。</p>
+    </div>
+    <button class="btn btn-primary interactive-scale" type="submit">試算を表示</button>
+    <button class="btn btn-ghost interactive-scale" type="submit" formaction="/api/v1/findings/{{.ID}}/priority-preview">基準の JSON を開く</button>
+  </form>
+  {{with .Message}}<p class="msg msg-error" role="alert">{{.}}</p>{{end}}
+  {{if not .Result}}<p class="finding-target">対象の記録 {{.ID}}</p>{{end}}
+</section>
+{{with .Result}}
+<section class="card preview-results" aria-labelledby="preview-result">
+  <h2 id="preview-result">{{if $.Comparison}}仮定による差分{{else if .ScoreResult}}基準の試算{{else}}試算対象外{{end}}</h2>
+  <p class="finding-target">{{with .CVE}}{{.}} · {{end}}<a href="/assets/{{.AssetID}}">資産 {{.AssetID}}</a> · {{findingTime .AsOf}} · {{.ModelVersion}}</p>
+  {{if .ScoreResult}}
+  {{with $.Comparison}}
+  <p class="finding-next">
+    <strong>{{riskPriorityLabel $.Result.ScoreResult.Priority}}{{if eq $.Result.ScoreResult.Priority .Result.ScoreResult.Priority}}（区分の変更なし）{{else}} → {{riskPriorityLabel .Result.ScoreResult.Priority}}{{end}}</strong>
+    <span>下限 {{if .LowerDelta}}{{printf "%+d" .LowerDelta}}{{else}}変更なし{{end}} ／ 上限 {{if .UpperDelta}}{{printf "%+d" .UpperDelta}}{{else}}変更なし{{end}}</span>
+  </p>
+  <p class="finding-target">不明な項目に加えた仮定</p>
+  <ul class="finding-target preview-assumptions">{{range $.Axes}}{{if .Selected.Value}}<li>{{.Label}}　<strong>{{.Selected.Label}}</strong></li>{{end}}{{end}}</ul>
+  {{if .Observed}}
+  <p class="finding-target">個別評価の仮定はこの検出・資産・CVE の組み合わせに限ります。観測 {{.Observed}} ／ 失効 {{.Expires}}。{{if .Expired}}<strong>評価時点で失効しています。根拠を再確認してください。</strong>{{else}}仮定上の有効期間内です。{{end}}</p>
+  {{if eq .Result.InputSnapshot.Assessment.Applicability "not_affected"}}<p class="finding-target"><strong>影響なしという仮定は実証されていません。</strong>{{if eq .Result.InputSnapshot.Assessment.Reachability "reachable"}}到達可能との仮定もあります。{{end}}適用外と判断する前に対象の版と根拠を確認してください。</p>{{end}}
+  {{end}}
+  <div class="finding-detail-grid">
+    <div><h3>基準の試算</h3>{{template "previewScore" $.Result.ScoreResult}}</div>
+    <div><h3>仮定を加えた試算</h3>{{template "previewScore" .Result.ScoreResult}}</div>
+  </div>
+  {{else}}
+  {{template "previewScore" .ScoreResult}}
+  {{end}}
+  <p class="finding-target">実際の対応期限、保存済みのリスク、通知や対応状態は変わりません。終了判断・リスク受容・通知抑制には使わないでください。</p>
+  {{else}}
+  <p>正規の CVE が明示された脆弱性の記録だけを試算できます。他の識別子や名称から CVE を補いません。</p>
+  {{end}}
+</section>
+{{if .ScoreResult}}
+<section class="card finding-preview" aria-labelledby="preview-compare">
+  <h2 id="preview-compare">仮定を変えて比較</h2>
+  <p>基準と同じ記録・評価日時で比較します。変更する項目を選んでください。実績として保存されません。</p>
+  <form method="get" id="comparison-form" autocomplete="off" action="/findings/{{.FindingID}}/priority-preview">
+    <input type="hidden" name="as_of" value="{{$.AsOf}}">
+    <input type="hidden" name="compare" value="{{$.Digest}}">
+    <input type="hidden" name="finding_id" value="{{.FindingID}}">
+    <input type="hidden" name="asset_id" value="{{.AssetID}}">
+    <input type="hidden" name="cve" value="{{.CVE}}">
+    <div class="finding-filter-grid">
+      {{range $axis := $.Axes}}
+      <div class="field">
+        <label for="assume-{{.Key}}">{{.Label}}</label>
+        <select name="{{.Key}}" id="assume-{{.Key}}">
+          <option value="unknown">不明</option>
+          {{range .Choices}}<option value="{{.Value}}" {{if eq $axis.Selected.Value .Value}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+      </div>
+      {{end}}
+    </div>
+    <fieldset>
+      <legend>個別評価の仮定</legend>
+      <p id="assessment-hint">適用性か到達性を変更した場合だけ、根拠の観測日時と失効日時を両方入力してください。観測日時は評価日時以前、失効日時は観測日時より後にします。</p>
+      <div class="finding-detail-grid">
+        <div class="field"><label for="observed-at">観測日時の仮定</label><input type="text" id="observed-at" name="observed_at" maxlength="35" placeholder="2026-11-08T00:00:00Z" aria-describedby="assessment-hint" value="{{with $.Comparison}}{{.Observed}}{{end}}"></div>
+        <div class="field"><label for="expires-at">失効日時の仮定</label><input type="text" id="expires-at" name="expires_at" maxlength="35" placeholder="2026-11-10T00:00:00Z" aria-describedby="assessment-hint" value="{{with $.Comparison}}{{.Expires}}{{end}}"></div>
+      </div>
+    </fieldset>
+    <div class="finding-filter-actions">
+      <button type="submit" class="btn btn-primary interactive-scale">差分を表示</button>
+      {{if $.Comparison}}<a href="/findings/{{.FindingID}}/priority-preview?as_of={{$.AsOf}}">仮定を解除</a>{{end}}
+    </div>
+  </form>
+</section>
+<section class="card" aria-labelledby="preview-evidence">
+  <h2 id="preview-evidence">この資産の記録と参照情報</h2>
+  <p class="finding-target">申告内容は独立に検証していません。別の資産の評価は使わず、実際の配備構成や侵害の有無も実証済みとは扱いません。</p>
+  <dl class="finding-facts">
+    <div><dt>検出記録</dt><dd><a href="/findings/{{.FindingID}}">{{.FindingID}}</a> · {{template "nativeSourceStatus" .SourceStatus}}</dd></div>
+    <div><dt>検出元と元の ID</dt><dd>{{findingOrUnknown .Source}} · {{findingOrUnknown .SourceNativeID}}</dd></div>
+    <div><dt>検出元の環境・重要度</dt><dd>{{findingOrUnknown .AssetEnvironment}} · {{findingOrUnknown .AssetCriticality}}</dd></div>
+    <div><dt>手入力の配備情報</dt><dd><a href="/settings/finding-context/{{.FindingID}}">環境・配備版・公開範囲を確認、入力</a>（この試算には含めません）</dd></div>
+    <div><dt>EPSS</dt><dd>{{if .EPSS}}確率 {{.InputSnapshot.Threat.EPSS}} · {{template "previewEvidenceClock" .EPSS}}{{else}}不明（記録なし）{{end}}</dd></div>
+    <div><dt>KEV</dt><dd>{{with .KEV}}{{if .HistoricalPositive}}過去の掲載記録。古い掲載も試算に含まれます。{{else}}掲載記録あり。{{end}}{{template "previewEvidenceClock" .}}{{else}}不明（記録なし）{{end}}</dd></div>
+  </dl>
+  <p class="finding-section-note">未入力の値をゼロや安全として扱いません。基準の試算には CVSS・サービス設定・個別評価を含めません。</p>
+  <details class="finding-target">
+    <summary>モデルの入力と注意事項</summary>
+    <dl class="finding-facts">
+      <div><dt>モデル</dt><dd>{{.ModelVersion}} · {{.ContractVersion}}</dd></div>
+      {{with .ScoreResult.ConfirmedRules}}<div><dt>入力上で成立した条件</dt><dd>{{joinStrings . ", "}}</dd></div>{{end}}
+      {{with .ScoreResult.PossibleRules}}<div><dt>未確認の条件</dt><dd>{{joinStrings . ", "}}</dd></div>{{end}}
+      <div><dt>不足入力</dt><dd>{{range $i, $key := .MissingInputs}}{{if $i}}, {{end}}{{$key}}{{else}}なし{{end}}</dd></div>
+      <div><dt>変換時の注意事項</dt><dd>{{range .MappingWarnings}}<p>{{.}}</p>{{else}}なし{{end}}</dd></div>
+      {{range $key, $origin := .InputOrigins}}<div><dt>{{$key}}</dt><dd>{{$origin.Source}}{{with $origin.MissingReason}} · {{.}}{{end}}</dd></div>{{end}}
+    </dl>
+  </details>
+</section>
+{{end}}
+<details class="card finding-preview">
+  <summary>基準の試算を CLI で再現する</summary>
+  <p>下の入力だけを UTF-8 の snapshot.json に保存し、同じバージョンの CLI で実行します。記録には資産識別子が含まれます。</p>
+  <div class="field">
+    <label for="preview-snapshot">今回の入力（input_snapshot）</label>
+    <textarea id="preview-snapshot" rows="5" readonly spellcheck="false">{{$.Snapshot}}</textarea>
+  </div>
+  <p class="finding-target"><code>preview-finding --schema base &lt; snapshot.json</code></p>
+  <p><a href="{{$.APIURL}}">同じ評価日時で JSON を再取得</a>。保存データが更新されると結果が変わることがあります。</p>
+</details>
+{{with $.Comparison}}
+<details class="card finding-preview">
+  <summary>仮定を加えた試算を CLI で再現する</summary>
+  <p>入力形式 {{.Version}}。profile の ID と repo は検出記録と資産を照合する試算専用の識別子です。実在する設定や証拠を示しません。</p>
+  <p class="finding-target">不足入力 {{joinStrings .Result.MissingInputs ", "}}</p>
+  <div class="field">
+    <label for="comparison-snapshot">仮定を含む入力（input_snapshot）</label>
+    <textarea id="comparison-snapshot" rows="5" readonly spellcheck="false">{{.Snapshot}}</textarea>
+  </div>
+  <p>入力を UTF-8 の comparison.json に保存し、同じバージョンの CLI で実行します。</p>
+  <p class="finding-target"><code>preview-finding --schema {{.Schema}} &lt; comparison.json</code></p>
+</details>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "previewScore"}}
+<p class="finding-next">
+  <strong>{{riskPriorityLabel .Priority}} · {{riskStatusLabel .Status}}</strong>
+  <span>試算範囲 {{.Lower}}〜{{.Upper}} ／ 確度 {{if eq .Confidence "insufficient"}}情報不足{{else if eq .Confidence "verified"}}モデル上の確認済み{{else}}不明{{end}}</span>
+</p>
+<strong>判断に不足している情報</strong>
+<p class="finding-target">{{range $i, $fact := .MissingFacts}}{{if $i}}、{{end}}{{$fact}}{{else}}モデルが挙げた不足事項はありません。{{end}}</p>
+<strong>試算の根拠</strong>
+<ul class="finding-target">{{range .Reasons}}<li>{{.Text}}</li>{{end}}</ul>
+{{with .PossibleRules}}<p class="finding-section-note">上限には未確認の条件も含まれます。実際の影響は確認できていません。</p>{{end}}
+{{end}}
+
+{{define "previewEvidenceClock"}}
+{{if .Fresh}}評価時点で有効期間内{{else}}古い記録{{end}}
+<details><summary>出典と時刻</summary>
+  <p>{{.Source}} · {{.Version}} · 収集 ID {{.RunID}}</p>
+  <p>公開 {{findingTime .PublishedAt}} ／ 観測 {{findingTime .ObservedAt}}</p>
+  <p>入力側の鮮度申告 {{if .ReportedFresh}}期間内{{else}}期間外{{end}}</p>
+</details>
+{{end}}

@@ -2,24 +2,69 @@
 {{define "bodyClass"}}findings-console{{end}}
 {{define "fontResources"}}<!-- Native console uses locally available fonts. -->{{end}}
 {{define "liveUpdates"}}<!-- Read-only native pages do not open a live stream. -->{{end}}
+{{define "findingSubject"}}
+<span class="finding-subject">
+  <strong>{{if .PackageName}}{{.PackageName}}{{else if .RuleID}}{{.RuleID}}{{else if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else}}{{.ID}}{{end}}</strong>
+  {{if .PackageName}}<span>検出時の版 {{findingOrUnknown .InstalledVersion}}</span>{{if .FixedVersion}}<span class="finding-fixed">修正版 {{.FixedVersion}}</span>{{end}}{{end}}
+  {{if and .VulnerabilityID (or .PackageName .RuleID (and .Title (ne .Title .VulnerabilityID)))}}<span class="finding-reference">{{.VulnerabilityID}}</span>{{end}}
+</span>
+{{end}}
+{{define "monitoringSetup"}}
+<p>初めて使う場合は監視対象を登録してください。登録済みの場合は除外設定と取得状況を確認できます。</p>
+<div class="finding-jumps"><a href="/settings#monitor-targets">監視対象を設定</a><a href="/settings#github-app">GitHub 接続の設定</a><a href="/integrations">連携の記録</a></div>
+{{end}}
+{{define "caseOrderNote"}}
+<p class="finding-section-note">未終了の調査案件のうち、期限が最も早い案件を使います。{{if eq .Query.View "owner"}}担当ごとに{{end}}期限の早い順で、未設定は最後です。担当番号は検索結果ごとに変わります。担当名は端末の <code>case show --id 案件ID</code> で確認できます。</p>
+{{end}}
 {{define "nativeFindingRows"}}
 <ul class="finding-list">
 {{range .}}
 <li><article class="finding-item">
-  <div class="finding-item-main">
-    <div class="finding-inline"><span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</span><span class="finding-caption">{{.Category}}</span></div>
-    <h3><a href="/findings/{{.ID}}">{{if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}Finding {{.ID}}{{end}}</a></h3>
-    <p class="finding-source"><span class="finding-source-label">{{findingOrUnknown .Source}}</span><span>{{findingOrUnknown .SourceFindingID}}</span></p>
-    {{if .PackageName}}<p class="finding-caption">{{.PackageName}}{{if .InstalledVersion}} @ {{.InstalledVersion}}{{end}}{{if .FixedVersion}} → {{.FixedVersion}}{{end}}</p>{{end}}
-    <p class="finding-caption">Asset ID: <a href="/assets/{{.AssetID}}">{{.AssetID}}</a></p>
-    <p class="finding-caption">Finding ID: {{.ID}}{{if .VulnerabilityID}} / {{.VulnerabilityID}}{{end}}</p>
+  <div class="finding-identity">
+    <a class="finding-asset-link" {{if .DigestAsset}}data-digest{{end}} href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>
+    <div class="finding-env">
+      {{if .AssetEnvironment}}<span>{{.AssetEnvironment}}</span>{{end}}
+      {{if .Context.Entries}}
+        {{range .Context.Entries}}<span class="deployment-manual">{{.Environment}}{{with .DeployedVersion}} · {{.}}{{end}}（手入力）</span>{{end}}
+      {{end}}
+      {{if .Context.EditURL}}
+        <a class="deployment-edit"{{if not .InQueue}} id="deployment-{{.ID}}"{{end}} href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}</span></a>
+      {{else if not .AssetEnvironment}}環境不明{{end}}
+    </div>
   </div>
-  <dl class="finding-row-states">
-    <div><dt>検出元の状態</dt><dd>{{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
-    <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
-    <div><dt>EPSS</dt><dd>{{.EPSS.Value}}<span class="finding-caption">{{.EPSS.Freshness}}</span></dd></div>
-    <div><dt>KEV</dt><dd>{{.KEV.Value}}<span class="finding-caption">{{.KEV.Freshness}}</span></dd></div>
-  </dl>
+  <div class="finding-item-main">
+    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
+      <span class="finding-labels">
+        {{template "findingSubject" .}}
+        {{with .Assignment}}
+        <span class="finding-guidance">{{if .CaseID}}<strong>期限 {{findingTime .Due}}</strong><span>担当グループ {{.OwnerGroup}}</span>{{else}}担当・期限未設定{{end}}</span>
+        {{end}}
+        <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
+      </span>
+    </a></h3>
+  </div>
+  <div class="finding-status">
+    <span class="badge {{findingSeverityClass .Severity}}"><span class="assistive">深刻度 </span>{{if eq .Severity "critical"}}重大{{else if eq .Severity "high"}}高{{else if eq .Severity "medium"}}中{{else if eq .Severity "low"}}低{{else if .Severity}}{{.Severity}}{{else}}不明{{end}}</span>
+    <span>{{template "nativeSourceStatus" .SourceStatus}}</span>
+    {{if .KEV.Evidence}}{{if .KEV.Evidence.KEV}}<span class="finding-kev">KEV 掲載あり（{{.KEV.Freshness}}）</span>{{end}}{{end}}
+  </div>
+  <details class="finding-origin">
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span></summary>
+    <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
+    <dl class="finding-row-states">
+      {{with .Assignment}}{{if .CaseID}}<div><dt>並べ替えに使った案件ID</dt><dd>{{.CaseID}}</dd></div>{{end}}{{end}}
+      <div><dt>検出元の状態</dt><dd>{{findingOrUnknown .Source}} · {{if .SourceStatus}}{{.SourceStatus}}{{else}}unknown{{end}}</dd></div>
+      <div><dt>ローカルトリアージ</dt><dd>{{if .TriageStatus}}{{.TriageStatus}}{{else}}不明{{end}}</dd></div>
+      <div><dt>EPSS</dt><dd>{{.EPSS.Value}}（{{.EPSS.Freshness}}）</dd></div>
+      <div><dt>KEV</dt><dd>{{.KEV.Value}}（{{.KEV.Freshness}}）</dd></div>
+      <div><dt>分類・深刻度</dt><dd>{{.Category}} · {{if .Severity}}{{.Severity}}{{else}}unknown{{end}}</dd></div>
+      <div><dt>最終検出 (UTC)</dt><dd>{{findingTime .LastSeen}}</dd></div>
+      <div><dt>検出元の ID</dt><dd>{{.SourceFindingID}}</dd></div>
+      {{if .DigestAsset}}<div><dt>資産の識別子</dt><dd>{{.AssetNativeID}}</dd></div>{{end}}
+      <div><dt>Asset ID</dt><dd>{{.AssetID}}</dd></div>
+      <div><dt>Finding ID</dt><dd>{{.ID}}</dd></div>
+    </dl>
+  </details>
 </article></li>
 {{end}}
 </ul>
@@ -50,3 +95,5 @@
 <p class="console-record-kind">{{if eq .Source "dependabot"}}Dependabot の試行記録も、全試行の完全性を保証しません。{{else}}オフライン receipt 経路。失敗・入力検証エラーが記録されないため、成功後に失敗がなかったとは判断できません。{{end}}経過時間は収集元や feed の鮮度、SLA を示しません。</p>
 </article></li>{{end}}</ul>{{else}}<div class="finding-empty"><h3>このページに収集記録はありません</h3><p>未設定、未スキャン、対象外、未記録の失敗を区別する根拠はありません。正常なゼロ対象とは判定できません。</p></div>{{end}}
 {{end}}
+
+{{define "nativeSourceStatus"}}{{if eq . "active"}}検出中{{else if eq . "resolved"}}検出元で解決{{else if eq . "suppressed"}}抑制中{{else}}状態不明{{end}}{{end}}

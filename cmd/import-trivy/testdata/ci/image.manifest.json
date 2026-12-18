@@ -1,0 +1,18 @@
+{
+  "version": "trivy-ci-report-v1",
+  "source": "github-actions-trivy",
+  "repository": "fixture/console",
+  "commit": "abababababababababababababababababababab",
+  "workflow_id": 51,
+  "run_id": 62,
+  "run_attempt": 2,
+  "artifact_id": 74,
+  "target": "fixture-image",
+  "scanner_version": "v0.68.1",
+  "report_schema": 2,
+  "scan_status": "success",
+  "export_status": "success",
+  "report_sha256": "3782bdf2e0c207aaac1c3793978196e0b54e808d589110cc36ac0b8c9c19b0d7",
+  "observed_at": "2026-12-08T18:11:00Z",
+  "exported_at": "2026-12-08T18:12:00Z"
+}

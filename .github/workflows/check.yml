@@ -22,7 +22,12 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Check formatting
-        run: test -z "$(gofmt -l .)"
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            gofmt -d .
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Race regression tests
@@ -35,6 +40,8 @@ jobs:
           node scripts/browser_console_qa.mjs --self-test
       - name: Verify log stream lifecycle
         run: node scripts/test_log_stream_lifecycle.mjs
+      - name: Saved search lifecycle
+        run: node --test scripts/test_saved_findings.mjs
       - name: Verify Mac packaging helpers
         run: python3 scripts/test_macos_tools.py
       - name: Verify CJK font preparation contract
@@ -74,6 +81,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Windows startup registration tests
+        run: go test . -run '^TestStartup' -count=1
       - name: Vet
         run: go vet ./...
       - name: Build
@@ -92,7 +101,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
 
   vulncheck:
     runs-on: ubuntu-latest

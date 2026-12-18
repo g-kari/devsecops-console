@@ -112,6 +112,12 @@ func TestNativeConsoleBrowserQA(t *testing.T) {
 	primary, db := newFindingsAPITestServer(t)
 	primaryBoundary := browserQAConfigure(primary, at)
 	anchor := seedConsoleDependabot(t, db, "browser-synthetic", 1, "CVE-2099-0001")
+	if _, err := db.RecordInvestigation(t.Context(), store.InvestigationChange{
+		Action: "create", Name: "synthetic-case", Actor: "synthetic-actor", Owner: "synthetic-private-owner",
+		Reason: "synthetic-reason", Findings: []string{anchor}, Due: at.Add(time.Hour),
+	}, at); err != nil {
+		t.Fatal(err)
+	}
 	seedConsoleTrivy(t, db)
 	browserQASeedSources(t, db, at)
 	record := &model.AlertRecord{Alert: model.Alert{Owner: "example", Repo: "browser-rich", Number: 11, State: "open", Severity: model.SeverityCritical, CVEID: "CVE-2099-0011", PackageName: "synthetic <browser-package>", Summary: "Synthetic browser advisory", Description: "**Synthetic browser Markdown**\n\n- Real Goldmark fixture\n", CreatedAt: at.Add(-time.Hour), UpdatedAt: at.Add(-time.Hour)}, State: model.AlertStatePending, EvalStatus: model.EvalStatusDone, NotifiedAt: at, Evaluation: &model.Evaluation{Recommendation: "Review synthetic fixture", Reasoning: "**Synthetic reasoning**"}}
@@ -159,7 +165,7 @@ func TestNativeConsoleBrowserQA(t *testing.T) {
 		{"overview", "primary", "/security", "Active Findings", 200, true, true, "/security", false},
 		{"assets", "primary", "/assets", "Assets", 200, true, true, "/assets", false},
 		{"asset-detail", "primary", "/assets/" + detail.Asset.ID, detail.Asset.NativeID, 200, true, true, "/assets", false},
-		{"findings", "primary", "/findings", "Findings", 200, true, true, "/findings", false},
+		{"findings", "primary", "/findings", "対応一覧", 200, true, true, "/findings", false},
 		{"finding-detail", "primary", "/findings/" + anchor, "CVE-2099-0001", 200, true, true, "/findings", false},
 		{"integrations", "primary", "/integrations?as_of=" + url.QueryEscape(at.Format(time.RFC3339Nano)), "最後の成功 receipt", 200, true, true, "/integrations", false},
 		{"legacy-dashboard", "primary", "/", "Dependabot アラート一覧", 200, true, false, "/", false},
@@ -358,6 +364,7 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 	// Only exact synthetic object routes and fixed auxiliary reads are exposed;
 	// there is no general application-path forward or external fallback.
 	allowedPaths := map[string]bool{"/": true, "/security": true, "/assets": true, "/findings": true, "/integrations": true, "/assets/not-an-id": true, "/logs": true, "/settings": true, "/reports/vulnerabilities": true, "/favicon.ico": true, "/api/logs-stream": true, "/settings/codex/status": true}
+	allowedPaths["/findings/actions"] = true
 	assets, err := s.store.QueryAssetsPage(context.Background(), 200, 0)
 	if err != nil || assets.Total > 200 {
 		t.Fatalf("bounded synthetic asset route snapshot: %v", err)
@@ -371,6 +378,8 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 	}
 	for _, finding := range findings.Items {
 		allowedPaths["/findings/"+finding.ID] = true
+		allowedPaths["/findings/"+finding.ID+"/priority-preview"] = true
+		allowedPaths["/settings/finding-context/"+finding.ID] = true
 	}
 	for _, record := range s.store.List() {
 		allowedPaths[fmt.Sprintf("/alerts/%d", record.Alert.ID)] = true

@@ -1,0 +1,132 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/summary"
+)
+
+func aiRequest(method, body string) *http.Request {
+	r := httptest.NewRequest(method, "http://localhost:8999/settings/ai", strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:3000"
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.AddCookie(&http.Cookie{Name: "csrf_token", Value: "test-token"})
+	return r
+}
+
+func aiTestProfiles() []summary.Profile {
+	return []summary.Profile{
+		{ID: "hermes", Name: "Hermes Proxy", Configured: true},
+		{ID: "compatible", Name: "OpenAI 互換 1", BaseVariable: "DEVSECOPS_AI_BASE_URL"},
+		{ID: "compatible-2", Name: "OpenAI 互換 2", BaseVariable: "DEVSECOPS_AI_2_BASE_URL", Configured: true},
+	}
+}
+
+func TestAISettingsIsLocalAndRejectsAmbiguousInput(t *testing.T) {
+	handler := new(Server).aiSettingsHandler(aiTestProfiles, func(context.Context, string) ([]string, error) {
+		t.Fatal("unexpected request to a provider")
+		return nil, nil
+	})
+	const valid = "csrf_token=test-token&profile=compatible-2"
+	for _, tc := range []struct {
+		name string
+		body string
+		want int
+	}{
+		{"missing token", "profile=compatible-2", 403},
+		{"wrong token", "csrf_token=other&profile=compatible-2", 403},
+		{"unconfigured", "csrf_token=test-token&profile=compatible", 400},
+		{"foreign identifier", "csrf_token=test-token&profile=OTHER_KEY", 400},
+		{"duplicate", valid + "&profile=hermes", 400},
+		{"arbitrary endpoint", valid + "&url=https://another.example", 400},
+		{"arbitrary key", valid + "&api_key=other", 400},
+		{"cross origin", valid, 403},
+		{"query", valid, 400},
+	} {
+		r := aiRequest("POST", tc.body)
+		switch tc.name {
+		case "cross origin":
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+			r.Header.Set("Origin", "https://another.example")
+		case "query":
+			r.URL.RawQuery = "profile=hermes"
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s: expected %d, got %d", tc.name, tc.want, w.Code)
+		}
+	}
+
+	// Guard the direct route too. POST always uses a fake requester.
+	app := http.NewServeMux()
+	new(Server).registerAISettings(app)
+	for _, method := range []string{"GET", "POST"} {
+		for _, kind := range []string{"remote", "host", "forwarded"} {
+			r := aiRequest(method, valid)
+			switch kind {
+			case "remote":
+				r.RemoteAddr = "192.0.2.1:12345"
+			case "host":
+				r.Host = "other.example"
+			case "forwarded":
+				r.Header.Set("X-Forwarded-For", "192.0.2.1")
+			}
+			w := httptest.NewRecorder()
+			if method == "GET" {
+				app.ServeHTTP(w, r)
+			} else {
+				handler.ServeHTTP(w, r)
+			}
+			if w.Code != 403 {
+				t.Errorf("%s %s: expected local-only response 403, got %d", method, kind, w.Code)
+			}
+		}
+	}
+}
+
+func TestAISettingsChecksOnlyTheSelectedProfile(t *testing.T) {
+	calls := 0
+	handler := new(Server).aiSettingsHandler(aiTestProfiles, func(_ context.Context, id string) ([]string, error) {
+		calls++
+		if id == "hermes" {
+			return nil, errors.New("fixture-private-provider-message")
+		}
+		if id != "compatible-2" {
+			t.Fatalf("expected second profile, got %q", id)
+		}
+		return []string{"example-model"}, nil
+	})
+	get := httptest.NewRecorder()
+	handler.ServeHTTP(get, aiRequest("GET", ""))
+	body := get.Body.String()
+	if get.Code != 200 || calls != 0 || get.Header().Get("Cache-Control") != "no-store" ||
+		!strings.Contains(body, "DEVSECOPS_AI_2_BASE_URL") || !strings.Contains(body, `value="compatible-2"`) ||
+		strings.Contains(body, `value="compatible"`) || strings.Contains(body, "/api/logs-stream") {
+		t.Fatal("GET must render configured choices and local setup instructions without any requests")
+	}
+	post := httptest.NewRecorder()
+	handler.ServeHTTP(post, aiRequest("POST", "csrf_token=test-token&profile=compatible-2"))
+	if post.Code != 200 || calls != 1 || !strings.Contains(post.Body.String(), "example-model") ||
+		!strings.Contains(post.Header().Get("Set-Cookie"), lastAIProfile+"=compatible-2") {
+		t.Fatal("expected one check, a model list and only the successful profile ID remembered")
+	}
+	if strings.Count(post.Body.String(), "ai generate --provider compatible-2 --model example-model --public") != 2 ||
+		!strings.Contains(post.Body.String(), "Windows PowerShell") {
+		t.Fatal("missing model-specific commands for both platforms")
+	}
+	failed := httptest.NewRecorder()
+	r := aiRequest("POST", "csrf_token=test-token&profile=hermes")
+	r.AddCookie(&http.Cookie{Name: lastAIProfile, Value: "compatible-2"})
+	handler.ServeHTTP(failed, r)
+	body = failed.Body.String()
+	if calls != 2 || !strings.Contains(body, "一覧を取得できませんでした") || strings.Contains(body, "fixture-private") ||
+		!strings.Contains(body, "前回取得") || failed.Header().Get("Set-Cookie") != "" {
+		t.Fatal("a failed check must retain the previous choice without exposing the provider error or falling back")
+	}
+}
