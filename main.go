@@ -218,10 +218,10 @@ func runApplication() string {
 
 	// Slack Socket Mode起動（トークンが設定されている場合のみ）
 	var slackClient *slack.SlackClient
-	if cfg.Slack.BotToken != "" && cfg.Slack.AppToken != "" {
+	if cfg.Slack.BotToken != "" && cfg.Slack.AppToken != "" && cfg.Slack.ChannelID != "" {
 		slackClient = slack.New(cfg, s, m)
 	} else {
-		slog.Warn("Slackトークン未設定のためSocket Mode無効")
+		slog.Warn("Slackトークンまたは通知先未設定のためSocket Mode無効")
 	}
 
 	// Discord Webhookクライアント初期化（webhook_urlが設定されている場合のみ）

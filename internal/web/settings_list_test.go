@@ -80,7 +80,7 @@ func TestSettingsMultiValueControlsAndFeedEdit(t *testing.T) {
 		`action="/settings/targets/0/excludes/0/delete"`, `action="/settings/targets/0/excludes/1/delete"`,
 		`action="/settings/rss/0/edit"`, `action="/settings/rss/1/edit"`,
 		`name="slack_allowed_user_ids" value="U111"`, `name="slack_allowed_user_ids" value="U222"`,
-		`name="slack_allow_all"`, `data-add-member`,
+		`name="slack_command_user_ids"`, `https://api.slack.com/apps?new_app=1&amp;manifest_yaml=display_information`, `name="slack_allow_all"`, `data-add-member`,
 	} {
 		if !strings.Contains(body, fragment) {
 			t.Errorf("missing control %s", fragment)
@@ -143,5 +143,32 @@ func TestSettingsTargetAndExclusionListsPersist(t *testing.T) {
 	if len(targets) != 4 || targets[2].Repo != "api" || targets[3].Repo != "worker" ||
 		!slices.Equal(targets[0].Excludes, []string{"demo"}) || !slices.Equal(targets[1].Excludes, []string{"other"}) {
 		t.Fatalf("unexpected targets after adding and removing individual entries: %+v", targets)
+	}
+}
+
+func TestSlackCommandUsersIndependentOfApproval(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	srv.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	srv.cfg.Slack.AllowedUserIDs = []string{"U111"}
+	for _, value := range []string{" U222, U222, U333 ", ""} {
+		form := url.Values{"slack_channel_id": {""}, "slack_command_user_ids": {value}}
+		req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != 303 {
+			t.Fatal(w.Code)
+		}
+		saved, err := config.Load(srv.cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if value != "" {
+			want = []string{"U222", "U333"}
+		}
+		if saved.Slack.ChannelID != "" || !slices.Equal(saved.Slack.CommandUserIDs, want) || !slices.Equal(saved.Slack.AllowedUserIDs, []string{"U111"}) {
+			t.Fatal("unexpected Slack settings")
+		}
 	}
 }

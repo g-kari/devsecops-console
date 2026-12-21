@@ -1,0 +1,20 @@
+display_information:
+  name: DevSecOps Console
+features:
+  bot_user:
+    display_name: DevSecOps Console
+    always_online: false
+  slash_commands:
+    - command: /devsecops
+      description: 通知設定や保存済みの未解決件数を確認する
+      usage_hint: "status または summary owner/repo"
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - chat:write
+      - commands
+settings:
+  socket_mode_enabled: true
+  interactivity:
+    is_enabled: true

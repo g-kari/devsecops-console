@@ -94,10 +94,14 @@ func (s *Server) SetEvaluatorConfigChanged(fn func(config.Config)) {
 	s.onEvaluatorConfigChanged = fn
 }
 
+//go:embed slack-app.yaml
+var slackAppManifest string
+
 // templateFuncs はテンプレートで使用するカスタム関数
 var templateFuncs = template.FuncMap{
-	"mul100": func(v float64) float64 { return v * 100 },
-	"sub":    func(a, b int) int { return a - b },
+	"slackManifest": func() string { return slackAppManifest },
+	"mul100":        func(v float64) float64 { return v * 100 },
+	"sub":           func(a, b int) int { return a - b },
 	// joinStrings はスライスをセパレータで結合する
 	"joinStrings":       strings.Join,
 	"riskPriorityLabel": riskPriorityLabel,
