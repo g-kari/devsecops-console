@@ -75,6 +75,7 @@ func (t Target) IsExcluded(repo string) bool {
 }
 
 type SlackConfig struct {
+	CommandUserIDs []string `yaml:"command_user_ids,omitempty"`
 	ChannelID      string   `yaml:"channel_id"`
 	BotToken       string   `yaml:"bot_token"`
 	AppToken       string   `yaml:"app_token"`

@@ -825,11 +825,7 @@ func (s *Server) handleRepositoryInclude(w http.ResponseWriter, r *http.Request)
 
 // Each visible row posts the same name. Older clients send a comma-separated
 // list. A missing field leaves the stored scope unchanged.
-func slackApprovers(r *http.Request, current []string) ([]string, error) {
-	rows, present := r.PostForm["slack_allowed_user_ids"]
-	if !present {
-		return current, nil
-	}
+func slackUserIDs(rows []string) []string {
 	seen := make(map[string]bool)
 	var ids []string
 	for _, row := range rows {
@@ -841,6 +837,14 @@ func slackApprovers(r *http.Request, current []string) ([]string, error) {
 			}
 		}
 	}
+	return ids
+}
+func slackApprovers(r *http.Request, current []string) ([]string, error) {
+	rows, present := r.PostForm["slack_allowed_user_ids"]
+	if !present {
+		return current, nil
+	}
+	ids := slackUserIDs(rows)
 	allowAll := r.PostForm.Get("slack_allow_all") == "true"
 	if len(ids) == 0 && len(current) > 0 && !allowAll {
 		return nil, errors.New("全員に承認を許可する場合は確認欄にチェックしてください")
@@ -913,7 +917,10 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 
 	// slack（トークンは環境変数未設定時のみYAML保存）
 	if r.PostForm.Has("slack_channel_id") {
-		s.cfg.Slack.ChannelID = r.PostForm.Get("slack_channel_id")
+		s.cfg.Slack.ChannelID = strings.TrimSpace(r.PostForm.Get("slack_channel_id"))
+	}
+	if rows, ok := r.PostForm["slack_command_user_ids"]; ok {
+		s.cfg.Slack.CommandUserIDs = slackUserIDs(rows)
 	}
 	s.cfg.Slack.AllowedUserIDs = approvers
 	if os.Getenv("SLACK_BOT_TOKEN") == "" {

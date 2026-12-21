@@ -23,6 +23,14 @@ func (c *SlackClient) handleEvents(ctx context.Context) {
 			evt = next
 		}
 		switch evt.Type {
+		case socketmode.EventTypeSlashCommand:
+			cmd, ok := evt.Data.(slackgo.SlashCommand)
+			if !ok || evt.Request == nil {
+				continue
+			}
+			if err := c.socket.Ack(*evt.Request, c.commandResponse(cmd)); err != nil {
+				slog.Warn("Slackコマンドへの応答に失敗")
+			}
 		case socketmode.EventTypeInteractive:
 			callback, ok := evt.Data.(slackgo.InteractionCallback)
 			if !ok {

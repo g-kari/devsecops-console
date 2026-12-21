@@ -641,6 +641,16 @@ Slack アプリに以下の設定が必要:
 - **Bot Token Scopes**: `chat:write`, `chat:write.public`
 - **Interactivity**: 有効（Socket Mode使用のためRequest URLは不要）
 
+### Slack からの照会
+
+[Slack App マニフェスト](internal/web/slack-app.yaml) を [Slack Apps](https://api.slack.com/apps) でインポートし、ワークスペースにインストールします。既存アプリには `commands` と `/devsecops` を追加して再インストールします。Bot を通知先に招待すれば `chat:write.public` は不要です。
+
+1. Socket Mode 用に `connections:write` のアプリレベルトークンを発行し、起動環境の `SLACK_APP_TOKEN` に設定します。Bot User OAuth Token は `SLACK_BOT_TOKEN` に設定します。トークンを設定ファイルやチャットに貼らないでください。
+2. 既存の `config.yaml` の `slack.channel_id` に通知先の ID、`slack.command_user_ids` に照会を許可するメンバー ID の配列を指定します。閲覧専用では `disable_approval: true`、1時間の集約には `notification_interval: 1h` を指定して再起動します。
+3. 通知先で `/devsecops status`（通知設定）または `/devsecops summary owner/repo`（未解決 owner/repo）を実行します。引数なしで使い方を表示します。
+
+照会は許可リストが空なら拒否します。設定画面の Slack 欄から通知先とコマンド利用者を指定できます。承認者リストとは独立しています。通知先の変更は再起動後に反映されます。回答は実行者だけに表示されます。件数は監視範囲と通知の重要度設定を適用した保存済みの Dependabot アラートです。未取得でも0件になり得ます。再取得・マージ・通知の再送は行いません。
+
 ## 設定リファレンス
 
 | キー | デフォルト | 説明 |

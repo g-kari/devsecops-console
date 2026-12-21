@@ -369,13 +369,24 @@
 
 <div class="card" id="slack-settings" tabindex="-1">
   <h2>Slack</h2>
+  <p><a class="btn btn-secondary" href="https://api.slack.com/apps?new_app=1&amp;manifest_yaml={{slackManifest}}" target="_blank" rel="noopener noreferrer">Slack アプリを新規作成</a></p>
+  <p class="field-hint">Slack でワークスペースを選び、作成後にインストールします。Bot Token と connections:write を付けた App Token を設定してください。通知先が空の場合は起動時に Slack 連携を停止します。</p>
   <p class="field-hint">SlackとDiscordは併用できます。通知先はそれぞれ1件ずつ設定できます。</p>
   <div class="table-wrap">
     <table>
       <tbody>
         <tr>
           <th><label for="slack_channel_id">チャンネルID</label></th>
-          <td><input type="text" id="slack_channel_id" name="slack_channel_id" value="{{.Config.Slack.ChannelID}}" placeholder="C0123456789"></td>
+          <td><input type="text" id="slack_channel_id" name="slack_channel_id" value="{{.Config.Slack.ChannelID}}" placeholder="C0123456789">
+            <div class="field-hint-block">通知先は後から指定できます。Bot を招待したチャンネルの ID を入力し、保存後にアプリを再起動してください。</div>
+          </td>
+        </tr>
+        <tr>
+          <th><label for="slack_command_user_ids">コマンド利用者</label></th>
+          <td><input type="text" id="slack_command_user_ids" name="slack_command_user_ids" value="{{range $i, $id := .Config.Slack.CommandUserIDs}}{{if $i}}, {{end}}{{$id}}{{end}}" placeholder="U123456, U789012">
+            <div class="field-hint-block">Slack メンバー ID をカンマ区切りで指定します。空欄なら全員の照会を停止します。承認権限とは独立しています。</div>
+            <div class="field-hint-block">通知先で /devsecops status または /devsecops summary owner/repo を実行すると、本人だけに結果が表示されます。</div>
+          </td>
         </tr>
         <tr>
           <th>{{if .EnvBotToken}}Bot Token{{else}}<label for="slack_bot_token">Bot Token</label>{{end}}</th>
