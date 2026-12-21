@@ -1,70 +1,46 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-16T16:49:39Z",
+  "checkedAt": "2026-12-21T19:39:10Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-16T16:49:24Z",
-  "lastSubstantiveProgressLabel": "優先度の根拠と一時検索を統合。監視対象外と接続設定は個別に進行",
-  "lastCodeMergeAt": "2026-12-16T16:49:24Z",
-  "mainSha": "feeb6b042fc4c43390a57394a86f6f692b106855",
+  "lastSubstantiveProgressAt": "2026-12-21T03:42:56Z",
+  "lastSubstantiveProgressLabel": "Slack通知・件数照会 #261をmainに統合",
+  "lastCodeMergeAt": "2026-12-21T03:42:56Z",
+  "mainSha": "a661cb8fb593fd779b7a173b597de00a3fcb0137",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "PR #221〜#225 を main に統合。#226 の監視対象外の表示・設定・GitHub App 読み取り・AI 接続先・Windows 起動は統合前。製品紹介ページは公開済み。正式配布、実端末での確認、外部アカウントの接続は別工程。",
+  "currentFocus": "v0.6.6を公開。日別の傾向を収録。Slackの件数照会は後続のmainに統合済み（CI 16件成功）で、v0.6.6には未収録。端末配布・実Slack・Windows初回起動は未確認。",
   "openPullRequests": [
     {
       "number": 165,
       "title": "test(ci): Windows x64 の旧版から試験版への設定・DB引継ぎを検証",
-      "url": "https://github.com/g-kari/devsecops-console/pull/165",
       "headSha": "2281e999254ebc5489e9463efc8ffd33cb18f2c9",
       "state": "open",
-      "draft": false
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/165"
     },
     {
       "number": 173,
       "title": "feat: Code Scanningの固定範囲の読み取り契約を追加",
-      "url": "https://github.com/g-kari/devsecops-console/pull/173",
       "headSha": "c0a600c7133300b8671aa3ba30ba920c81828ae3",
       "state": "open",
-      "draft": false
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/173"
     },
     {
-      "number": 175,
-      "title": "feat: 検証済みTrivy CI報告を既存取り込みに渡す準備",
-      "url": "https://github.com/g-kari/devsecops-console/pull/175",
-      "headSha": "01f5bfe447fec56636d90eb0b82d1c1e2f3d7621",
+      "number": 233,
+      "title": "chore(deps): update dependency node to v26",
+      "headSha": "c455adb47a8cfcd8c5db512050a51dcbd1769eda",
       "state": "open",
-      "draft": false
-    },
-    {
-      "number": 176,
-      "title": "feat: AWS Security HubのOCSF検出をオフラインで変換",
-      "url": "https://github.com/g-kari/devsecops-console/pull/176",
-      "headSha": "e4f59b3b7d4c2dbfae607efadb6123d329def350",
-      "state": "open",
-      "draft": false
-    },
-    {
-      "number": 226,
-      "title": "監視対象外の検出を一覧と集計から除き、設定・GitHub App・AI 接続・Windows 起動を整備",
-      "url": "https://github.com/g-kari/devsecops-console/pull/226",
-      "headSha": "f528d23012a592daf8bf8084459f48545e9b001b",
-      "state": "open",
-      "draft": false
-    },
-    {
-      "number": 227,
-      "title": "除外前のブックマークを保存履歴として表示し、公開ロードマップを更新",
-      "url": "https://github.com/g-kari/devsecops-console/pull/227",
-      "headSha": "72f604fd030c32be37d6a0138a93496584cd35fd",
-      "state": "open",
-      "draft": false
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/233"
     }
   ],
   "ci": {
-    "status": "running",
-    "label": "main feeb6b04 の統合後の確認。Design system 確認中、Check 確認中、Trial artifacts 確認中。PR での確認とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/49851039892",
-    "checkedAt": "2026-12-16T16:49:39Z"
+    "status": "success",
+    "label": "main a661cb8f：Check 6、Design system 1、Trial 9の計16ジョブ成功。実運用・配布とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062073",
+    "checkedAt": "2026-12-21T07:41:26Z"
   },
   "rows": [
     {
@@ -986,14 +962,14 @@
       "id": "K279",
       "title": "共通Finding通知",
       "phase": "Phase 3",
-      "status": "waiting",
-      "owner": "未割当",
-      "lastCheckedAt": "2026-11-13T20:25:00Z",
-      "lastProgressAt": null,
+      "status": "partial",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-21T10:30:18Z",
+      "lastProgressAt": "2026-12-21T03:42:56Z",
       "activityAt": null,
-      "latestAchievement": "既存通知基盤は存在。共通Findingへの接続は未完。",
-      "waitReason": "収集状態と共通triageの契約に依存。",
-      "nextAction": "既存batchを再利用し、失敗・重複・部分取得をmock検証。",
+      "latestAchievement": "#261をmainに統合。許可した利用者が保存済みのDependabot通知対象件数と集約設定を本人にだけ見える返信で照会できる。",
+      "waitReason": "v0.6.6には未収録。実Slackは未確認。0件は収集完了や脆弱性なしを示さない。",
+      "nextAction": "許可済みの検証用Slackで、架空の対象を使って許可利用者と未許可利用者の応答を確認する。正式配布は別工程。",
       "dependencies": [
         "K269",
         "K276"
@@ -1002,6 +978,26 @@
         {
           "label": "全体仕様",
           "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/devsecops-roadmap.md"
+        },
+        {
+          "label": "Slack通知・照会 #261",
+          "url": "https://github.com/g-kari/devsecops-console/pull/261"
+        },
+        {
+          "label": "統合後 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062043"
+        },
+        {
+          "label": "統合後 Design system",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062040"
+        },
+        {
+          "label": "統合後 Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062073"
+        },
+        {
+          "label": "正式版 v0.6.6（#261未収録）",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
         }
       ],
       "plannedStart": null,
@@ -1168,12 +1164,12 @@
       "phase": "Phase 3",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-16T16:49:39Z",
-      "lastProgressAt": "2026-12-16T16:16:21Z",
+      "lastCheckedAt": "2026-12-21T10:30:18Z",
+      "lastProgressAt": "2026-12-18T06:49:49Z",
       "activityAt": "2026-12-10T03:01:12Z",
-      "latestAchievement": "PR #222 を main に統合。ログ保存のロックを分離し、概要の待機・集計に期限を設定。7,000 件と観測 14,000 件の合成テストを追加。",
-      "waitReason": "稼働中の環境での遅延原因と体感は未確認。",
-      "nextAction": "配布後に実環境の応答時間を確認し、集計と通信を切り分ける。",
+      "latestAchievement": "#250 の日別の傾向を v0.6.6 に収録。概要とは別に、検出元の変化・滞留と調査案件の推移を確認できる。",
+      "waitReason": "端末への反映、過去の503の原因と実利用時の応答は未確認。",
+      "nextAction": "対象ページ・稼働版・応答を確認し、概要と日別傾向を分けて計測する。日別傾向では集計読取エラーとWeb応答の時間切れを本文とServer-Timingで切り分ける。",
       "dependencies": [
         "K269",
         "K276",
@@ -1247,6 +1243,18 @@
         {
           "label": "#188 統合後 Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/49617680578"
+        },
+        {
+          "label": "日別の傾向 #250",
+          "url": "https://github.com/g-kari/devsecops-console/pull/250"
+        },
+        {
+          "label": "v0.6.6 日別の傾向",
+          "url": "https://github.com/g-kari/devsecops-console/blob/v0.6.6/docs/security-trends.md"
+        },
+        {
+          "label": "正式版 v0.6.6",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
         }
       ],
       "plannedStart": null,
@@ -1396,12 +1404,12 @@
       "phase": "運用",
       "status": "blocked",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-16T16:49:39Z",
-      "lastProgressAt": "2026-12-16T16:41:15Z",
+      "lastCheckedAt": "2026-12-21T19:39:10Z",
+      "lastProgressAt": "2026-12-16T17:00:35Z",
       "activityAt": null,
-      "latestAchievement": "PR #226 で実装し、統合前。正式配布版に限り、現在の Windows ユーザーが確認後にサインイン時起動を登録・解除できる。初期状態は未登録。",
-      "waitReason": "専用環境での初回設定・タスクトレイ・サインインの一連の操作は未検証。",
-      "nextAction": "正式配布版で登録・再サインイン・解除後の動作を確認する。旧版の引き継ぎは別試験。",
+      "latestAchievement": "#226のサインイン時起動の登録・解除はv0.6.6に収録。Windowsユーザーごとの任意登録で初期状態は未登録。初回設定・タスクトレイ常駐とは別。",
+      "waitReason": "v0.6.6のWindows x64／ARM64配布物は公開済み。対象端末の更新、サインイン後の起動、ダブルクリック時の初回設定、トレイからの管理画面起動は未確認。",
+      "nextAction": "専用Windows環境で、登録しない初期状態→登録／再サインイン→解除を確認する。初回設定とトレイ操作は別々に確認する。通常起動と保存先を照合し、旧版データの引き継ぎは #165 と区別する。",
       "dependencies": [],
       "evidence": [
         {
@@ -1415,6 +1423,18 @@
         {
           "label": "別工程：Windows引き継ぎ試験 #165",
           "url": "https://github.com/g-kari/devsecops-console/pull/165"
+        },
+        {
+          "label": "Windows配布試験（GUI操作なし）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062073"
+        },
+        {
+          "label": "正式版 v0.6.6（端末未確認）",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
+        },
+        {
+          "label": "v0.6.6収録：サインイン時起動の使い方と確認範囲",
+          "url": "https://github.com/g-kari/devsecops-console/blob/220a6bd09c7d19f5e35a0c8a93ff80ae54a3d8f2/docs/windows-startup.md"
         }
       ],
       "plannedStart": null,
@@ -2197,6 +2217,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-21T10:30:18Z",
+      "type": "履歴アーカイブ",
+      "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/a661cb8fb593fd779b7a173b597de00a3fcb0137/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-21T03:42:56Z",
+      "type": "Slack通知・件数照会",
+      "text": "#261をmainに統合。CIは成功。正式版・実Slack確認は別。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/261"
+    },
+    {
       "at": "2026-12-16T16:49:24Z",
       "type": "試算の根拠と未入力項目への導線を追加し、名前付き検索を切り替えられるようにする",
       "text": "PR #225 を main に統合。根拠表示と複数の一時保存検索を追加。",
@@ -2783,18 +2815,6 @@
       "type": "検証",
       "text": "main 3c74216bのTrialはattempt 1で全10job（4 native/build＋6 ready）成功。同一SHAの全6実ZIPでCRC/digest・内部checksum・manifestのsource/tree/run/attempt・内包archive bytesを照合。CI native smoke4対象、Linux/Windows arm64の2対象はcross-compileのみ。配布成果物のUI/runtime・実機・署名公証は未検証。正式v0.5.0不変で、本番配備やIntel timeout根因の解消とは別。",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43607878366/attempts/1"
-    },
-    {
-      "at": "2026-11-14T15:07:43Z",
-      "type": "検証",
-      "text": "main 3c74216bのCheck全6jobがattempt 1成功。32ケース/10フロー/29 PNGの機械検証。新TCP診断schema・保存階層込み564bytes、未完監査キー0・記録0・省略0、旧監査違反0。合成store不変・external action0・残PID0。目視レビュー未了。今回の非空record枝は実CIで再発せず合成試験の範囲。起動/TCP根因の解明や通信安全性の証明とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43607878245/attempts/1"
-    },
-    {
-      "at": "2026-12-16T16:49:39Z",
-      "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/feeb6b042fc4c43390a57394a86f6f692b106855/docs/site-roadmap.json"
     }
   ],
   "updateMode": "public-json",
