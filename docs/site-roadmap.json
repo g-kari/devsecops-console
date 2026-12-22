@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-21T19:39:10Z",
+  "checkedAt": "2026-12-22T02:39:56Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-21T03:42:56Z",
-  "lastSubstantiveProgressLabel": "Slack通知・件数照会 #261をmainに統合",
-  "lastCodeMergeAt": "2026-12-21T03:42:56Z",
-  "mainSha": "a661cb8fb593fd779b7a173b597de00a3fcb0137",
+  "lastSubstantiveProgressAt": "2026-12-22T01:26:17Z",
+  "lastSubstantiveProgressLabel": "UIギャラリーのNode 24維持ルール #263をmainに統合",
+  "lastCodeMergeAt": "2026-12-22T01:26:17Z",
+  "mainSha": "cff6e2ed63cc4ebad01c570e341f8f89fa6433de",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "v0.6.6を公開。日別の傾向を収録。Slackの件数照会は後続のmainに統合済み（CI 16件成功）で、v0.6.6には未収録。端末配布・実Slack・Windows初回起動は未確認。",
+  "currentFocus": "v0.6.6を公開。日別の傾向を収録。Slackの件数照会は後続のmainに統合済み（CI 16件成功）で、v0.6.6には未収録。端末配布・実Slack・Windows初回起動は未確認。 UIギャラリーの比較用Nodeを24に維持する設定を#263で修正。Renovateの実dry-runは未実施。",
   "openPullRequests": [
     {
       "number": 165,
@@ -26,21 +26,13 @@
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/173"
-    },
-    {
-      "number": 233,
-      "title": "chore(deps): update dependency node to v26",
-      "headSha": "c455adb47a8cfcd8c5db512050a51dcbd1769eda",
-      "state": "open",
-      "draft": false,
-      "url": "https://github.com/g-kari/devsecops-console/pull/233"
     }
   ],
   "ci": {
     "status": "success",
-    "label": "main a661cb8f：Check 6、Design system 1、Trial 9の計16ジョブ成功。実運用・配布とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/50723062073",
-    "checkedAt": "2026-12-21T07:41:26Z"
+    "label": "main cff6e2e：Check 6、Trial 9の計15ジョブ成功（Windows x64・macOS arm64 smokeを含む）。正式版・利用者端末の動作確認とは別。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/50944595612",
+    "checkedAt": "2026-12-22T02:39:56Z"
   },
   "rows": [
     {
@@ -2217,10 +2209,16 @@
   ],
   "updates": [
     {
-      "at": "2026-12-21T10:30:18Z",
+      "at": "2026-12-22T02:39:56Z",
       "type": "履歴アーカイブ",
       "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/a661cb8fb593fd779b7a173b597de00a3fcb0137/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/cff6e2ed63cc4ebad01c570e341f8f89fa6433de/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-22T01:26:17Z",
+      "type": "依存更新の制御",
+      "text": "#263をmainに統合。UIギャラリーのNode 24制約をRenovateの実パッケージ名に適用。#233（Node 26）は未マージで終了。CheckとTrialは成功。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/263"
     },
     {
       "at": "2026-12-21T03:42:56Z",
@@ -2809,12 +2807,6 @@
       "type": "起動/監査観測",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43611978190/attempts/1",
       "text": "資料PR #100初回Checkはgo-checkだけ失敗、他5job成功。CJK準備/version/fc-matchは成功したがBrowser.getVersionが10033msでtimeoutし受信0、ケース/フロー/PNG/画面font観測0。続くcleanup監査で旧unfinished TCP違反と新2監査キー/2record/省略0、closed schema・保存wrapper3028bytesを確認。source44のCONNECT/ATTEMPTは同ID別eventで物理2接続ではない。各BEGIN endpointは1件allowlisted。起動/TCP根因・正確な宛先・成立・漏洩は不明。raw NetLog/生stderrは未保持で、旧失敗への遡及やglobal zero-egress保証はしない。PR99/事後runの0件成功実績は別時点の履歴として保持。"
-    },
-    {
-      "at": "2026-11-14T15:15:28Z",
-      "type": "検証",
-      "text": "main 3c74216bのTrialはattempt 1で全10job（4 native/build＋6 ready）成功。同一SHAの全6実ZIPでCRC/digest・内部checksum・manifestのsource/tree/run/attempt・内包archive bytesを照合。CI native smoke4対象、Linux/Windows arm64の2対象はcross-compileのみ。配布成果物のUI/runtime・実機・署名公証は未検証。正式v0.5.0不変で、本番配備やIntel timeout根因の解消とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43607878366/attempts/1"
     }
   ],
   "updateMode": "public-json",
