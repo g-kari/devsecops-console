@@ -111,12 +111,12 @@
       "phase": "Phase 1",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-16T16:49:39Z",
-      "lastProgressAt": "2026-12-16T16:41:15Z",
+      "lastCheckedAt": "2026-12-22T04:40:18Z",
+      "lastProgressAt": "2026-12-16T17:00:35Z",
       "activityAt": null,
-      "latestAchievement": "PR #226 で実装し、統合前。既存の GitHub CLI に加え、明示したリポジトリの Dependabot 監視と疎通確認で GitHub App を選択可能にした。",
-      "waitReason": "実際のインストールと権限確認は未実施。",
-      "nextAction": "監視と書き込み操作を分離したまま、設定済み環境で読み取りを確認する。",
+      "latestAchievement": "PR #226 を main に統合。GitHub CLI に加えて、指定したリポジトリの Dependabot 監視と疎通確認で GitHub App を選択できる。統合後の Check・Trial・Design は成功。",
+      "waitReason": "GitHub App の実インストール・付与権限・設定済み環境での読み取りは未確認。アプリ配布版への収録はこの工程の確認対象外。",
+      "nextAction": "監視と書き込み操作を分離したまま、許可済みの設定環境で Dependabot の読み取りと疎通を確認する。",
       "dependencies": [],
       "evidence": [
         {
@@ -126,6 +126,18 @@
         {
           "label": "PR #48",
           "url": "https://github.com/g-kari/devsecops-console/pull/48"
+        },
+        {
+          "label": "PR #226 統合後 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414313"
+        },
+        {
+          "label": "PR #226 統合後 Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414644"
+        },
+        {
+          "label": "PR #226 統合後 Design",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414579"
         }
       ],
       "plannedStart": null,
