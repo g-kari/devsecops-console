@@ -62,7 +62,11 @@ func (c *SlackClient) commandText(cmd slackgo.SlashCommand) string {
 		if err != nil || latest.Revision != snapshot.Revision || latest.Config.Slack.ChannelID != cmd.ChannelID || !slices.Contains(latest.Config.Slack.CommandUserIDs, cmd.UserID) {
 			return unavailable
 		}
-		return source + " ／ 現在の監視対象（個別リポジトリ、収集主体別）\n" + summary
+		label := "収集元の記録済み監視対象"
+		if source == "dependabot" {
+			label = "現在の監視対象"
+		}
+		return source + " ／ " + label + "（個別リポジトリ、収集主体別）\n" + summary
 	}
 	if len(args) == 1 && (args[0] == "status" || args[0] == "通知設定") {
 		if cfg.NotificationInterval == 0 {
