@@ -219,3 +219,42 @@ func TestTwentyMonitoredTargetsBeforePaging(t *testing.T) {
 		t.Fatal("unexpected monitoring summary")
 	}
 }
+
+func TestInventorySummaryIndependentOfDependabotSettings(t *testing.T) {
+	for _, source := range []string{"github_code_scanning", "github_secret_scanning"} {
+		t.Run(source, func(t *testing.T) {
+			s, db := newFindingsAPITestServer(t)
+			at := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
+			s.consoleNow = func() time.Time { return at }
+			s.cfg.Targets = []config.Target{{Owner: "example", Repo: "api"}}
+			inv := store.ConnectorInventory{Source: source, Revision: 12, ValidFrom: at.Add(-time.Hour), ValidUntil: at.Add(time.Hour), State: "complete", Targets: []store.ConnectorTarget{
+				{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: "example/api"},
+				{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: "example/other"},
+			}}
+			ctx := context.Background()
+			if err := db.SaveConnectorInventory(ctx, inv); err != nil {
+				t.Fatal(err)
+			}
+			run, err := db.StartIngestRun(ctx, inv.Source, inv.Targets[0].Scope, at.Add(-time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.FinishIngestRun(ctx, run.ID, "success", "full", "", at); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.RecordConnectorEvidence(ctx, store.ConnectorEvidence{Source: inv.Source, Revision: inv.Revision, Target: inv.Targets[0], RunID: run.ID, ResultCount: new(0)}); err != nil {
+				t.Fatal(err)
+			}
+			query := "?source=" + source + "&as_of=" + coverageClock + "&limit=1"
+			raw := findingsAPIRequest(t, s, "GET", "/api/v2/connectors/coverage"+query, 200)
+			var page store.ConnectorCoveragePage
+			if err := json.Unmarshal(raw.Body.Bytes(), &page); err != nil || page.Total != 2 {
+				t.Fatalf("inventory=%v %v", page.Total, err)
+			}
+			body := nativeConsoleRequest(t, s, "GET", "/integrations/inventory"+query, 200)
+			if !strings.Contains(body, "対象2 ／ 確認成功1（うち0件確認1） ／ 権限不足0 ／ 未取得1") {
+				t.Fatal("summary must reflect independent recorded inventory, not Dependabot scope")
+			}
+		})
+	}
+}
