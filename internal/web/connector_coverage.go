@@ -7,12 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"slices"
+
 	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
-	"github.com/g-kari/dependabot-alert-notice/internal/coverage"
+
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
@@ -22,71 +22,11 @@ const (
 )
 
 func (s *Server) connectorCoverage(ctx context.Context, q store.ConnectorStatusQuery) (store.ConnectorCoveragePage, error) {
-	page, err := s.store.QueryConnectorCoverage(ctx, q)
-	if err != nil || q.Source != "dependabot" || (page.HasHistory && (page.Basis != "saved_settings" || page.ValidUntil != nil)) {
-		return page, err
-	}
-	snapshot := s.configuredCoverageSettings()
-	settings := dependabotSettings(snapshot)
-	if page.Basis == "saved_settings" {
-		// Don't display the last saved revision as active after a failed
-		// database write, an out-of-band edit, or a clock reversal.
-		if snapshot == nil || !page.MatchesSavedSettings(settings) || page.AsOf.After(s.consoleTime()) {
-			return store.ConnectorCoveragePage{Source: q.Source, AsOf: page.AsOf, Basis: "saved_settings", InventoryState: "unknown", HasHistory: true, Limit: q.Limit, Offset: q.Offset, Groups: []store.ConnectorCoverageGroup{}, Items: []store.ConnectorCoverageItem{}}, nil
-		}
-		return page, nil
-	}
-	if snapshot == nil {
-		return page, nil
-	}
-	page.Basis, page.Revision, page.InventoryState = "current_settings", &settings.Revision, settings.State
-	if page.InventoryState == "complete" {
-		page.InventoryState = "open"
-	}
-	page.ProjectSettingsTargets(settings.Targets, q.Scope)
-	return page, nil
+	return s.store.MonitoringCoverage(ctx, q, s.configuredCoverageSettings(), s.consoleTime())
 }
 
-// dependabotSettings consumes only the monitoring policy. A configured login
-// or credential source cannot prove who actually collected a receipt.
 func dependabotSettings(snapshot *config.Snapshot) store.DependabotSettings {
-	d := store.DependabotSettings{State: "unknown"}
-	if snapshot == nil {
-		return d
-	}
-	d.Revision = snapshot.Revision
-	inv, scopes, err := coverage.DependabotInputsFromSnapshot(snapshot)
-	if err != nil || len(scopes) != len(inv.ExplicitScopes) {
-		// Record an unknown boundary instead of carrying stale names forward.
-		return d
-	}
-	switch {
-	case snapshot.Config.Targets == nil:
-		d.State = "not_configured"
-	case inv.HasOwnerWideScopes:
-		d.State = "open"
-	case len(scopes) == 0:
-		d.State = "known_empty"
-	default:
-		d.State = "complete"
-	}
-	add := func(kind, scope string) {
-		d.Targets = append(d.Targets, store.ConnectorTarget{Kind: kind, Scope: scope, Subject: "unknown"})
-	}
-	var owners []string
-	for _, t := range snapshot.Config.Targets {
-		if t.Repo == "" {
-			owners = append(owners, t.Owner)
-		}
-	}
-	slices.Sort(owners)
-	for _, owner := range slices.Compact(owners) {
-		add("owner", owner)
-	}
-	for _, scope := range scopes {
-		add("repository", scope)
-	}
-	return d
+	return store.MonitoringSettings(snapshot)
 }
 
 // settingsAppliedLocked runs after a successful configuration save and
@@ -129,10 +69,10 @@ func (s *Server) handleConnectorCoverageAPI(w http.ResponseWriter, r *http.Reque
 }
 
 type connectorInventoryView struct {
-	Title, APIURL, PreviousURL, NextURL string
-	Page                                store.ConnectorCoveragePage
-	Sources                             []string
-	Scope                               string
+	Title, APIURL, PreviousURL, NextURL, Summary string
+	Page                                         store.ConnectorCoveragePage
+	Sources                                      []string
+	Scope                                        string
 }
 
 func (s *Server) handleConnectorInventory(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +88,8 @@ func (s *Server) handleConnectorInventory(w http.ResponseWriter, r *http.Request
 		s.nativeConsoleError(w, r, http.StatusBadRequest)
 		return
 	}
-	page, err := s.connectorCoverage(r.Context(), q)
+	snapshot := s.configuredCoverageSettings()
+	page, err := s.store.MonitoringCoverage(r.Context(), q, snapshot, s.consoleTime())
 	if err != nil {
 		s.nativeConsoleError(w, r, http.StatusInternalServerError)
 		return
@@ -156,6 +97,9 @@ func (s *Server) handleConnectorInventory(w http.ResponseWriter, r *http.Request
 	values := consoleIntegrationValues(q)
 	data := connectorInventoryView{Title: "設定対象台帳", Page: page, Scope: q.Scope, APIURL: connectorCoverageAPI + "?" + values.Encode(),
 		Sources: []string{"dependabot", "github_code_scanning", "github_secret_scanning", "trivy", "epss_offline", "epss_feed", "kev_offline", "kev_feed"}}
+	if snapshot != nil {
+		data.Summary = page.MonitoringSummary(snapshot.Config.Targets)
+	}
 	data.PreviousURL, data.NextURL = nativeFindingPagination(connectorInventoryPath, values, page.Total, q.Limit, q.Offset)
 	s.renderNativeFindings(w, r, http.StatusOK, "connector_inventory.html", data)
 }

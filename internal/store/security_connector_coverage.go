@@ -45,11 +45,14 @@ type ConnectorCoveragePage struct {
 	Offset         int                      `json:"offset"`
 	HasHistory     bool                     `json:"-"`
 	savedTargets   []ConnectorTarget
+	allTargets     []ConnectorCoverageItem
+	expired        bool
 }
 
 // ProjectTargets groups an already ordered, unpaged inventory before filtering.
 // An unverified current-settings view has no historical denominator.
 func (p *ConnectorCoveragePage) ProjectTargets(items []ConnectorCoverageItem, scope string) {
+	p.allTargets = items
 	for _, item := range items {
 		n := len(p.Groups)
 		if n == 0 || p.Groups[n-1].Kind != item.Kind || p.Groups[n-1].Subject != item.Subject {
@@ -126,7 +129,7 @@ func readConnectorCoverage(ctx context.Context, tx *sql.Tx, q ConnectorStatusQue
  FROM connector_inventories WHERE source=? AND valid_from<=? AND valid_until>? LIMIT 1`, q.Source, at, at).Scan(&rev, &from, &until, &p.InventoryState, &count, &versions)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Do not use live settings to fill a gap in retained history.
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM connector_inventories WHERE source=?)`, q.Source).Scan(&p.HasHistory); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM connector_inventories WHERE source=?), EXISTS(SELECT 1 FROM connector_inventories WHERE source=? AND valid_until<=?)`, q.Source, q.Source, at).Scan(&p.HasHistory, &p.expired); err != nil {
 			return ConnectorCoveragePage{}, fmt.Errorf("read connector history boundary: %w", err)
 		}
 		if q.Source == "dependabot" && !p.HasHistory {

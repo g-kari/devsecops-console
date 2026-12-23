@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -159,5 +160,62 @@ func TestConnectorCoverageCurrentSettingsAreUnverifiedAndSeparateFromHistory(t *
 		if b := findingsAPIRequest(t, srv, "GET", api+source, 200).Body.String(); !strings.Contains(b, `"inventory_state":"unknown"`) || !strings.Contains(b, `"items":[]`) {
 			t.Errorf("%s assumed configured: %s", source, b)
 		}
+	}
+}
+
+func TestInventorySummaryUsesWholeMonitoredSnapshot(t *testing.T) {
+	s, _ := syntheticCoverageServer(t)
+	s.cfg.Targets = []config.Target{{Owner: "example", Excludes: []string{"jobs"}}}
+	body := nativeConsoleRequest(t, s, "GET", "/integrations/inventory?source=dependabot&as_of="+coverageClock+"&limit=1&offset=1", 200)
+	if !strings.Contains(body, "対象4 ／ 確認成功1（うち0件確認1） ／ 権限不足1 ／ 未取得1 ／ 部分成功1 ／ 失敗0") || strings.Contains(body, "private_error") {
+		t.Error("wrong monitored totals")
+	}
+	for _, path := range []string{"/integrations/inventory", "/api/v2/connectors/coverage"} {
+		w := findingsAPIRequest(t, s, "GET", path+"?source=dependabot&as_of="+coverageClock, 200)
+		if strings.Contains(w.Body.String(), "example/jobs") || !strings.Contains(w.Body.String(), "example/api") {
+			t.Errorf("explicit exclusion not applied on %s", path)
+		}
+	}
+	body = nativeConsoleRequest(t, s, "GET", "/integrations/inventory?source=dependabot&as_of=2026-12-17T02:00:00Z", 200)
+	if !strings.Contains(body, "台帳の期限切れ") {
+		t.Error("expired inventory was not distinguished")
+	}
+}
+
+func TestTwentyMonitoredTargetsBeforePaging(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
+	inv := store.ConnectorInventory{Source: "dependabot", Revision: 1, ValidFrom: at.Add(-time.Hour), ValidUntil: at.Add(time.Hour), State: "complete"}
+	for i := range 21 {
+		inv.Targets = append(inv.Targets, store.ConnectorTarget{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: fmt.Sprintf("org/r%d", i)})
+	}
+	if err := db.SaveConnectorInventory(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	for i, target := range inv.Targets {
+		if i == 19 {
+			continue
+		}
+		run, err := db.StartIngestRun(ctx, inv.Source, target.Scope, at.Add(-time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, extent, count := "success", "full", new(0)
+		if i == 18 {
+			result, extent, count = "failed", "unknown", nil
+		}
+		if err := db.FinishIngestRun(ctx, run.ID, result, extent, "private_reason", at); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.RecordConnectorEvidence(ctx, store.ConnectorEvidence{Source: inv.Source, Revision: 1, Target: target, RunID: run.ID, PermissionDenied: i == 18, ResultCount: count}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv.cfg.Targets = []config.Target{{Owner: "org", Excludes: []string{"r20"}}}
+	body := nativeConsoleRequest(t, srv, "GET", "/integrations/inventory?source=dependabot&as_of="+coverageClock+"&limit=1", 200)
+	if !strings.Contains(body, "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(body, "private_reason") {
+		t.Fatal("unexpected monitoring summary")
 	}
 }

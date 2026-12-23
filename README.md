@@ -647,7 +647,9 @@ Slack アプリに以下の設定が必要:
 
 1. Socket Mode 用に `connections:write` のアプリレベルトークンを発行し、起動環境の `SLACK_APP_TOKEN` に設定します。Bot User OAuth Token は `SLACK_BOT_TOKEN` に設定します。トークンを設定ファイルやチャットに貼らないでください。
 2. 既存の `config.yaml` の `slack.channel_id` に通知先の ID、`slack.command_user_ids` に照会を許可するメンバー ID の配列を指定します。閲覧専用では `disable_approval: true`、1時間の集約には `notification_interval: 1h` を指定して再起動します。
-3. 通知先で `/devsecops status`（通知設定）または `/devsecops summary owner/repo`（未解決 owner/repo）を実行します。引数なしで使い方を表示します。
+3. 通知先で `/devsecops status`（通知設定）、`/devsecops coverage`（監視範囲）または `/devsecops summary owner/repo`（未解決 owner/repo）を実行します。引数なしで使い方を表示します。
+
+`/devsecops coverage` は Dependabot が既定です。`github_code_scanning` または `github_secret_scanning` を末尾に指定できます。設定対象台帳と同じ計算で、現在監視しているリポジトリだけを収集主体ごとに集計します。オーナー単位の記録を個別の成功に置き換えません。台帳がない場合や主体が不明な場合は、検出ゼロとは判定しません。6区分を超える場合は台帳で個別に確認してください。
 
 照会は許可リストが空なら拒否します。設定画面の Slack 欄から通知先とコマンド利用者を指定できます。承認者リストとは独立しています。通知先の変更は再起動後に反映されます。回答は実行者だけに表示されます。件数は監視範囲と通知の重要度設定を適用した保存済みの Dependabot アラートです。未取得でも0件になり得ます。再取得・マージ・通知の再送は行いません。
 
