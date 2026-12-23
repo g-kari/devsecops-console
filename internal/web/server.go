@@ -32,6 +32,7 @@ import (
 var templateFS embed.FS
 
 type Server struct {
+	feedback                 feedbackState
 	proofs                   *store.ProofSet
 	updates                  *updater.Monitor
 	consoleNow               func() time.Time // Fixed clock for snapshot rendering and settings history.
@@ -172,6 +173,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
 	s.registerAISettings(mux)
+	s.registerFeedback(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)
 	mux.HandleFunc("GET /alerts/{id}", s.handleDetail)
 	mux.HandleFunc("POST /alerts/{id}/approve", s.handleApprove)
