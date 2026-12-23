@@ -23,7 +23,7 @@
 </form>
 {{if .Summary}}<section class="card" aria-labelledby="monitor-summary">
 <h2 id="monitor-summary">{{.Page.Source}} の確認状況</h2>
-<p>評価時点の台帳を収集主体・種類ごとに集計します。リポジトリは現在の監視対象に限定し、オーナー単位の記録は含みません。</p>
+<p>評価時点の台帳を収集主体・種類ごとに集計します。{{if eq .Page.Source "dependabot"}}リポジトリは現在の監視対象に限定します。{{else}}この収集元の台帳を使用し、Dependabot の監視設定では絞り込みません。{{end}}オーナー単位の記録は含みません。</p>
 <p>{{.Summary}}</p>
 {{if eq .Page.Source "dependabot"}}<a href="/settings#monitor-targets">監視対象の設定を確認</a>{{else}}<a href="/integrations">収集元を確認</a>{{end}}
 </section>{{end}}
