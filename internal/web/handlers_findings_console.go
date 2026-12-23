@@ -61,7 +61,11 @@ type nativeFindingsPage struct {
 	StatusURL    string
 }
 
+// SetResolutionProofs supplies optional offline records before server startup.
+func (s *Server) SetResolutionProofs(set *store.ProofSet) { s.proofs = set }
+
 type nativeFindingDetailPage struct {
+	Proof          *store.ResolutionProof
 	Review         *findingReview
 	Investigations []store.InvestigationSummary
 	Context        deploymentView
@@ -328,6 +332,10 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.HistoryOnly = detail.OutsideMonitoring(r.Context())
+	if !data.HistoryOnly && localAISettingsRequest(r) && detail.Finding.Source == "trivy" {
+		proof := s.proofs.Resolve(work.Evidence[id], at)
+		data.Proof = &proof
+	}
 	data.Review = s.savedFindingReview(r, detail)
 	data.AISettingsURL = "/settings#ai-setup"
 	if localAISettingsRequest(r) {

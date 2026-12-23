@@ -32,6 +32,7 @@ import (
 var templateFS embed.FS
 
 type Server struct {
+	proofs                   *store.ProofSet
 	updates                  *updater.Monitor
 	consoleNow               func() time.Time // Fixed clock for snapshot rendering and settings history.
 	manualRefreshMu          sync.RWMutex

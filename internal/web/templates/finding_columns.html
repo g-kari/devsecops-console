@@ -20,6 +20,7 @@
     <h3>次にすること</h3>
     <p>{{.Step.Reason}}</p>
     <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
+    {{template "resolutionProof" .Proof}}
     <h3>判断の根拠</h3>
     <dl class="fc-facts">
       <div><dt>検出元</dt><dd>{{findingOrUnknown .Detail.Finding.Source}} · {{template "nativeSourceStatus" .Detail.Finding.SourceStatus}}</dd></div>

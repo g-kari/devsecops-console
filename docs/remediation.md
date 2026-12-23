@@ -39,3 +39,22 @@ go test ./internal/store -run '^TestRemediation' -count=3
 ```
 
 実際の認証・失効同期、外部サービスの変更、配備と再検査の証明、通常画面や端末への接続は別工程とする。
+
+## 修正 PR から Trivy 再検査までの照合（KAZAMI-421）
+
+合成環境の起動時に `--resolution-evidence <JSONファイル>` を指定し、localhost で Trivy の Finding 詳細の「解消の証拠」を開きます。対象は GitHub → 本番コンテナ（production）→ Trivy の1経路です。ファイルは起動時に一度だけ読みます。合成記録の整合を確認する機能で、証明書の検証、実配備、外部照会、検出元の変更、承認やマージは行いません。入力は信頼した合成データに限定してください。通常の部分取込や環境不明の観測からは解消を判定できません。
+
+入力は最大4 MiB、Finding ごとに1件、最大1,000件の JSON 配列です。各要素は次の記録を持ちます。時刻はタイムゾーン付き RFC 3339、Digest は sha256 に続くコロンと小文字16進64桁です。
+
+| 項目 | 照合内容 |
+|---|---|
+| FindingID、ObservationID | 修正候補ボードと同じ観測に固定。別の観測への流用不可 |
+| Receipt | K278 の RemediationReceipt。Commit は修正前、Replacement は修正後のイメージ。PR 番号、統合済みフラグ、対象リポジトリを確認 |
+| MergeSHA、MergedAt | 統合後の40桁の SHA と統合時刻 |
+| CI | Repository、Commit、RunID、Result、Digest、FinishedAt。統合した SHA に対する成功と成果物の一致が必要 |
+| Deployment | AssetID、Environment、Target、Digest、Commit、Result、At。元の資産、本番環境、対象名、成果物、コミットと時系列を確認 |
+| Checks | K278 の RemediationCheck を実行順に最大100件。予約キー、出典、範囲、対象、配備版、修正パッケージ版が一致した再検査だけを照合 |
+
+CI と配備の成功は success で記録します。最新の再検査が配備後の成功・完全取得で、absent または resolved の場合に限り解消の証拠を表示します。元観測と最終検査は7日以内とし、古い記録、重複、逆順、失敗、部分取得を区別します。再度 active を観測した場合は過去の検査も表示します。履歴はファイル内の記録で、再起動時に別ファイルへ引き継ぐ場合は過去の Checks も含めてください。
+
+合成例と対象差し替えの試験は `internal/store/resolution_proof_test.go` にあります。
