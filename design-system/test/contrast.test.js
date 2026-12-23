@@ -54,6 +54,10 @@ test('WCAG extremes and a pair just below the 4.5 threshold', () => {
 });
 
 const textPairs = [
+  ['color-muted', 'md-sys-color-surface-container'],
+  ['color-danger', 'color-surface'],
+  ['color-danger', 'md-sys-color-surface-container'],
+  ['color-warning', 'color-surface'],
   ['color-text', 'color-bg'],
   ['color-text', 'color-surface'],
   ['color-muted', 'color-bg'],
@@ -72,6 +76,8 @@ const textPairs = [
 ];
 
 const controlPairs = [
+  ['color-control', 'md-sys-color-surface-container'],
+  ['color-focus', 'md-sys-color-surface-container'],
   ['color-control', 'color-bg'],
   ['color-control', 'color-surface'],
   ['color-focus', 'color-bg'],

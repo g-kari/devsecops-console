@@ -813,7 +813,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 	*s.cfg = next
 	s.settingsAppliedLocked(r.Context())
 	s.cfgMu.Unlock()
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings#observed-repos", http.StatusSeeOther)
 }
 
 func (s *Server) handleRepositoryExclude(w http.ResponseWriter, r *http.Request) {
@@ -1045,7 +1045,12 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		Message:   "設定を保存しました",
 	})
 
-	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+	destination := "/settings?saved=1"
+	switch section := r.PostForm.Get("settings_section"); section {
+	case "poll-settings", "notification-settings", "slack-settings", "discord-settings", "cli-paths", "ai-evaluation", "sandbox-settings", "settings-all", "settings-save":
+		destination += "#" + section
+	}
+	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
 func (s *Server) handleTargetAdd(w http.ResponseWriter, r *http.Request) {

@@ -634,12 +634,17 @@ function initSettings(root, view) {
     filterLinks();
     showLinks(false);
   }
+  let selectedSection = '';
+  general.addEventListener('formdata', event => {
+    if (selectedSection) event.formData.set('settings_section', selectedSection);
+  });
   function select(id, focus) {
     const panel = panels.find(item => item.id === id);
     const save = content.querySelector('#settings-save');
     const target = panel || (id === save.id ? save : content);
     const all = target === content;
     const shared = general.contains(target);
+    if (target !== save || !selectedSection) selectedSection = shared || all ? target.id : '';
     general.hidden = !all && !shared;
     for (const item of panels) {
       item.hidden = !all && target !== item && !(target === save && general.contains(item));
@@ -676,6 +681,11 @@ function initSettings(root, view) {
   workspace.addEventListener('click', event => {
     const link = event.target.closest('a[href^="#"]');
     if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (link.hash === '#settings-save' && general.contains(link)) {
+      event.preventDefault();
+      content.querySelector('#settings-save').focus();
+      return;
+    }
     // Reveal the destination before the browser follows the fragment.
     clearSearch();
     select(link.hash.slice(1), true);

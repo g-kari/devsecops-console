@@ -73,8 +73,8 @@ func TestOverviewBulkExclusionAndRestoration(t *testing.T) {
 		ctx := WithFindingTargets(t.Context(), []config.Target{{Owner: "EXAMPLE", Excludes: blocked}})
 		view, err := s.QuerySecurityOverview(ctx, start)
 		want := n + 1 - len(blocked)
-		if err != nil || view.Total != want || view.Active != want || view.Assets != n+1 ||
-			view.AssetsWithoutFindings != len(blocked) || len(view.Sources) != 1 || view.Sources[0].Count != want {
+		if err != nil || view.Total != want || view.Active != want || view.Assets != want ||
+			view.AssetsWithoutFindings != 0 || len(view.Sources) != 1 || view.Sources[0].Count != want {
 			t.Fatalf("excluded %d, want %d remaining: %+v, %v", len(blocked), want, view, err)
 		}
 		t.Logf("excluded=%d, active=%d, elapsed=%v", len(blocked), view.Active, time.Since(start))

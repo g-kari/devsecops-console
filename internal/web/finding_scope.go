@@ -18,7 +18,7 @@ func (s *Server) withFindingScope(r *http.Request) *http.Request {
 	}
 	if !editor && path != "/security" && path != "/security/trends" && path != "/assets" && !strings.HasPrefix(path, "/assets/") &&
 		path != "/findings" && !strings.HasPrefix(path, "/findings/") &&
-		path != "/api/v1/findings" && !strings.HasPrefix(path, "/api/v1/findings/") {
+		path != "/api/v1/assets" && path != "/api/v1/findings" && !strings.HasPrefix(path, "/api/v1/findings/") {
 		return r
 	}
 	if !s.cfgMu.TryRLock() {
