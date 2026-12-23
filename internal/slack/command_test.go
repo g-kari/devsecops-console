@@ -1,6 +1,8 @@
 package slack
 
 import (
+	"context"
+	"fmt"
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
@@ -51,5 +53,58 @@ func TestConsoleCommandPrivateSummary(t *testing.T) {
 	})
 	if c.commandText(cmd) != unavailable {
 		t.Fatal("configuration changed during query")
+	}
+}
+
+func TestPrivateCoverageSummary(t *testing.T) {
+	db := store.New()
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-time.Minute)
+	inv := store.ConnectorInventory{Source: "dependabot", Revision: 1, ValidFrom: at.Add(-time.Hour), ValidUntil: at.Add(time.Hour), State: "complete"}
+	for i := range 21 {
+		inv.Targets = append(inv.Targets, store.ConnectorTarget{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: fmt.Sprintf("org/r%d", i)})
+	}
+	if err := db.SaveConnectorInventory(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	for i, target := range inv.Targets {
+		if i == 19 {
+			continue
+		}
+		run, err := db.StartIngestRun(ctx, inv.Source, target.Scope, at.Add(-time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, extent, count := "success", "full", new(0)
+		if i == 18 {
+			result, extent, count = "failed", "unknown", nil
+		}
+		if err := db.FinishIngestRun(ctx, run.ID, result, extent, "private_reason", at); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.RecordConnectorEvidence(ctx, store.ConnectorEvidence{Source: inv.Source, Revision: 1, Target: target, RunID: run.ID, PermissionDenied: i == 18, ResultCount: count}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config.Defaults()
+	cfg.Slack.ChannelID = "C1"
+	cfg.Slack.CommandUserIDs = []string{"U1"}
+	cfg.Targets = []config.Target{{Owner: "org", Excludes: []string{"r20"}}}
+	c := New(cfg, db, nil)
+	c.SetConfigSource(func() (config.Snapshot, error) { return config.Snapshot{Config: *cfg}, nil })
+	cmd := slackgo.SlashCommand{Command: "/devsecops", UserID: "U1", ChannelID: "C1", Text: "coverage"}
+	got := c.commandResponse(cmd)
+	if got["response_type"] != "ephemeral" || !strings.Contains(got["text"], "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(got["text"], "private_") || strings.Contains(got["text"], "org/") || !strings.Contains(got["text"], at.Format(time.RFC3339)) {
+		t.Fatal(got)
+	}
+	cmd.UserID = "U2"
+	if c.commandText(cmd) != denied {
+		t.Error("unlisted user")
+	}
+	cmd.UserID = "U1"
+	cmd.Text = "coverage trivy"
+	if c.commandText(cmd) != commandHelp {
+		t.Error("unexpected unscoped access")
 	}
 }

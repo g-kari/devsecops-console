@@ -400,7 +400,7 @@
           <th><label for="slack_command_user_ids">コマンド利用者</label></th>
           <td><input type="text" id="slack_command_user_ids" name="slack_command_user_ids" value="{{range $i, $id := .Config.Slack.CommandUserIDs}}{{if $i}}, {{end}}{{$id}}{{end}}" placeholder="U123456, U789012">
             <div class="field-hint-block">Slack メンバー ID をカンマ区切りで指定します。空欄なら全員の照会を停止します。承認権限とは独立しています。</div>
-            <div class="field-hint-block">通知先で /devsecops status または /devsecops summary owner/repo を実行すると、本人だけに結果が表示されます。</div>
+            <div class="field-hint-block">通知先で /devsecops status、/devsecops coverage または /devsecops summary owner/repo を実行すると、本人だけに結果が表示されます。</div>
           </td>
         </tr>
         <tr>
