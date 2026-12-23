@@ -190,7 +190,7 @@ func consoleAssetWhere(query ConsoleAssetQuery, scope findingReadScope) (string,
 		}
 	}
 	if query.Source != "" {
-		clauses = append(clauses, `EXISTS(SELECT 1 FROM `+scope.table+` f JOIN observations o ON o.finding_id=f.id WHERE f.asset_id=a.id AND o.source=?)`)
+		clauses = append(clauses, `EXISTS(SELECT 1 FROM `+scope.table+` f CROSS JOIN observations o INDEXED BY observations_latest_finding ON o.finding_id=f.id WHERE f.asset_id=a.id AND o.source=?)`)
 		args = append(args, scope.args...)
 		args = append(args, query.Source)
 	}
@@ -244,8 +244,14 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(source_status='active'),0) FROM `+table+` WHERE asset_id=?`, asset.ID).Scan(&item.Findings, &item.Active); err != nil {
 			return ConsoleAssetPage{}, fmt.Errorf("count asset findings: %w", err)
 		}
+		// Drive each lookup from the asset's findings. Only the latest indexed
+		// row per finding competes for the timestamp, but source lists and
+		// filters must still include older observations.
 		var observed string
-		err := tx.QueryRowContext(ctx, `SELECT o.observed_at FROM observations o JOIN `+table+` f ON f.id=o.finding_id WHERE f.asset_id=? ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1`, asset.ID).Scan(&observed)
+		err := tx.QueryRowContext(ctx, `SELECT o.observed_at FROM `+table+` f CROSS JOIN observations o ON o.rowid=(
+ SELECT recent.rowid FROM observations recent INDEXED BY observations_latest_finding
+ WHERE recent.finding_id=f.id ORDER BY `+securityTimeDescending("recent.observed_at")+`,recent.id DESC LIMIT 1
+) WHERE f.asset_id=? ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1`, asset.ID).Scan(&observed)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return ConsoleAssetPage{}, fmt.Errorf("read asset observation time: %w", err)
 		}
@@ -268,7 +274,7 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 }
 
 func readConsoleAssetSources(ctx context.Context, tx *sql.Tx, id, table string) ([]string, bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT o.source FROM observations o JOIN `+table+` f ON f.id=o.finding_id WHERE f.asset_id=? ORDER BY o.source COLLATE BINARY LIMIT 65`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT o.source FROM `+table+` f CROSS JOIN observations o INDEXED BY observations_latest_finding ON o.finding_id=f.id WHERE f.asset_id=? ORDER BY o.source COLLATE BINARY LIMIT 65`, id)
 	if err != nil {
 		return nil, false, fmt.Errorf("query asset sources: %w", err)
 	}
