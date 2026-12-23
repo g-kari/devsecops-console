@@ -14,6 +14,7 @@
   {{else}}
   <h2 id="finding-action-heading">この資産で次に確認すること</h2>
   <p class="finding-next"><strong>{{.Step.Task}}</strong><span>{{.Step.Reason}}</span></p>
+  {{template "resolutionProof" .Proof}}
   {{if .Review}}
   <details class="finding-context">
     <summary>AI の一次整理と担当者の確認事項</summary>
@@ -112,3 +113,17 @@
     {{if .Detail.Finding.SecretType}}<div><dt>Secret type / Resolution</dt><dd>{{.Detail.Finding.SecretType}} / {{findingOrUnknown .Detail.Finding.SecretResolution}}</dd></div>{{end}}
   </dl></section>
 {{end}}
+
+{{define "resolutionProof"}}{{with .}}
+<details class="finding-context resolution-proof">
+  <summary>解消の証拠 · {{.Summary}}</summary>
+  <p class="field-hint">合成記録の照合です。実環境の状態は確認していません。PR の統合だけでは解消と判定しません。</p>
+  <dl>
+    <dt>GitHub 修正 PR</dt><dd>{{.PR}}</dd>
+    <dt>対象 SHA の CI</dt><dd>{{.CI}}</dd>
+    <dt>本番への配備</dt><dd>{{.Deployment}}</dd>
+    <dt>Trivy 再検査</dt><dd>{{.Scan}}</dd>
+  </dl>
+  {{if gt (len .History) 1}}<h3>再検査の履歴</h3><ol>{{range .History}}<li>{{.}}</li>{{end}}</ol>{{end}}
+</details>
+{{end}}{{end}}

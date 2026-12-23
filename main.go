@@ -84,6 +84,7 @@ func runApplication() string {
 	showWebURL := flag.Bool("web-url", false, "設定のWeb UI URLを表示して終了（通信・DB作成なし）")
 	checkUpdate := flag.Bool("check-update", false, "公開済み安定版Releaseの更新確認だけを行って終了")
 	applyUpdate := flag.Bool("update", false, "新しい安定版Releaseへ更新して終了（Mac/Linux/Windows、次回起動から適用）")
+	proofFile := flag.String("resolution-evidence", "", "合成照合用の解消証拠 JSON（読み取り専用）")
 	updateRepo := flag.String("update-repo", "g-kari/dependabot-alert-notice", "更新元GitHubリポジトリ (owner/repo)")
 	updateGHPath := flag.String("update-gh-path", "", "Release取得用GitHub CLIパス（省略時: 設定のgh_path）")
 	autoUpdate := flag.Bool("auto-update", os.Getenv("SECURITY_NOTICE_AUTO_UPDATE") != "0", "常駐中にReleaseを定期確認し更新後に自動再起動（Mac/Linux/Windowsのリリース版）")
@@ -200,6 +201,14 @@ func runApplication() string {
 	ctx, cancel := context.WithCancel(signalCtx)
 	defer cancel()
 
+	var proofs *store.ProofSet
+	if *proofFile != "" {
+		proofs, err = store.LoadProofSet(*proofFile)
+		if err != nil {
+			slog.Error("合成照合用の解消証拠を読み込めません。ファイルと形式を確認してください")
+			os.Exit(1)
+		}
+	}
 	dataPath := cfg.DataPath
 	s, err := store.NewWithPath(dataPath)
 	if err != nil {
@@ -238,6 +247,7 @@ func runApplication() string {
 
 	// WebUIサーバー起動
 	webSrv := web.New(cfg, *configPath, s, m)
+	webSrv.SetResolutionProofs(proofs)
 	notificationSettingsChanged := make(chan struct{}, 1)
 	webSrv.SetEvaluatorConfigChanged(func(next config.Config) {
 		eval.Set(evaluator.New(&next))

@@ -90,6 +90,11 @@ func (f *remediationFixture) access(t *testing.T, subject string, role webauth.R
 
 func newRemediationFixture(t *testing.T) *remediationFixture {
 	t.Helper()
+	return remediationFixtureForEnvironment(t, "staging")
+}
+
+func remediationFixtureForEnvironment(t *testing.T, environment string) *remediationFixture {
+	t.Helper()
 	ctx := t.Context()
 	f := &remediationFixture{db: filepath.Join(t.TempDir(), "offline.db")}
 	f.open(t)
@@ -104,10 +109,10 @@ func newRemediationFixture(t *testing.T) *remediationFixture {
 	f.now = run.StartedAt.Add(time.Minute)
 	run.Coverage = "full"
 	run.TrivyCI = model.TrivyCIProvenance{Repository: "example/project", Commit: strings.Repeat("1", 40),
-		WorkflowID: 1, RunID: 2, RunAttempt: 1, ArtifactID: 3, Target: "staging-image", ScannerVersion: "v0.68.1"}
+		WorkflowID: 1, RunID: 2, RunAttempt: 1, ArtifactID: 3, Target: environment + "-image", ScannerVersion: "v0.68.1"}
 	run.ID = trivyartifact.IngestRunID(run.Scope, run.TrivyCI)
 	item.Observation.IngestRunID = run.ID
-	item.Asset.Type, item.Asset.NativeID, item.Asset.Environment = "container_image", "sha256:"+strings.Repeat("a", 64), "staging"
+	item.Asset.Type, item.Asset.NativeID, item.Asset.Environment = "container_image", "sha256:"+strings.Repeat("a", 64), environment
 	item.Finding.PackageEcosystem, item.Finding.FilePath, item.Finding.FixedVersion = "npm", "app/package-lock.json", "1.1.0"
 	item.Observation.RawRef = "do-not-store-raw-ref"
 	f.other = item
