@@ -23,6 +23,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/queue"
 	"github.com/g-kari/dependabot-alert-notice/internal/risk"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/updater"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/renderer/html"
 )
@@ -31,6 +32,7 @@ import (
 var templateFS embed.FS
 
 type Server struct {
+	updates                  *updater.Monitor
 	consoleNow               func() time.Time // Fixed clock for snapshot rendering and settings history.
 	manualRefreshMu          sync.RWMutex
 	manualRefreshController  *enrichmentrefresh.ManualController
@@ -204,6 +206,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /settings/rss/{i}/delete", s.handleRSSDelete)
 	mux.HandleFunc("GET /settings/codex/status", s.handleCodexAuthStatus)
 	mux.HandleFunc("POST /settings/codex/login", s.handleCodexLogin)
+	mux.HandleFunc("GET /settings/updates", s.handleUpdates)
 	mux.HandleFunc("GET /settings/connectivity", s.handleConnectivity)
 	mux.HandleFunc("POST /api/connectivity-test", s.handleConnectivityTest)
 	mux.HandleFunc("GET /api/connectivity-stream", s.handleConnectivityStream)

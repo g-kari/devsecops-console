@@ -314,12 +314,23 @@ func runApplication() string {
 	}
 	restartRequests := make(chan string, 1)
 	u := updater.Updater{Current: version, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	monitor := updater.NewMonitor(version, *updateRepo, *updateInterval)
+	webSrv.SetUpdateMonitor(monitor)
+	u.Monitor = monitor
 	scheduleUpdate := *autoUpdate && !*once && u.SupportsAutomaticUpdates()
-	if scheduleUpdate && cfg.GitHubAuth.Mode == "github_app" {
+	if !*autoUpdate {
+		monitor.Disable("起動時の --auto-update 設定で無効になっています。")
+	} else if *once {
+		monitor.Disable("一度だけ実行するモードです。")
+	} else if !scheduleUpdate {
+		monitor.Disable("開発版または自動更新の対象外の OS・CPU です。")
+	} else if cfg.GitHubAuth.Mode == "github_app" {
+		monitor.Disable("GitHub App は監視専用です。更新には配布版を確認してください。")
 		slog.Info("GitHub App は監視専用のため、本体の定期更新は無効です")
-	} else if scheduleUpdate {
+	} else {
 		executable, err := os.Executable()
 		if err != nil {
+			monitor.Disable("本体の保存場所を確認できません。起動方法を確認してください。")
 			slog.Warn("定期Release更新無効、実行ファイル取得失敗", "error", err)
 		} else {
 			u.Executable = executable
@@ -336,7 +347,7 @@ func runApplication() string {
 					u.Source = source
 					return u.Apply(attempt)
 				}
-				result, err := updater.Schedule(ctx, *updateInterval, 2*time.Minute, apply)
+				result, err := updater.Schedule(ctx, *updateInterval, 2*time.Minute, func(attempt context.Context) (updater.Result, error) { return monitor.Attempt(attempt, apply) })
 				if err != nil {
 					if !errors.Is(err, context.Canceled) {
 						slog.Warn("定期Release更新停止", "error", err)
