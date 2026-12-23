@@ -11,30 +11,30 @@
     /* Shared with Storybook. System preference follows the OS until explicitly changed. */
     :root {
       color-scheme: light;
-      --md-sys-color-surface: #ffffff;
-      --md-sys-color-surface-container-low: #f6f6f6;
-      --md-sys-color-surface-container: #e8e8e8;
-      --md-sys-color-on-surface: #191919;
-      --md-sys-color-on-surface-variant: #545454;
-      --md-sys-color-outline: #767676;
-      --md-sys-color-outline-variant: #d1d1d1;
+      --md-sys-color-surface: #f5f7fc;
+      --md-sys-color-surface-container-low: #ffffff;
+      --md-sys-color-surface-container: #e4eaf4;
+      --md-sys-color-on-surface: #18212e;
+      --md-sys-color-on-surface-variant: #455266;
+      --md-sys-color-outline: #68758a;
+      --md-sys-color-outline-variant: #c8d1de;
       --md-sys-color-error: #ac211d;
       --md-sys-color-error-container: #ffeded;
       --color-warning: #804400;
       --warning-surface: #fff3df;
       --color-focus: #095acc;
-      --button-hover: #383838;
+      --button-hover: #18457e;
       --sidebar-bg: var(--color-surface);
       --sidebar-hover: var(--md-sys-color-surface-container);
       --sidebar-text: var(--color-muted);
       --sidebar-active: var(--color-text);
       --sidebar-focus: var(--color-focus);
-      --md-sys-color-primary: var(--md-sys-color-on-surface);
+      --md-sys-color-primary: #25579b;
       --md-sys-color-on-primary: var(--md-sys-color-surface);
-      --md-sys-color-primary-container: var(--md-sys-color-surface-container-low);
+      --md-sys-color-primary-container: #dceaff;
       --md-sys-color-on-primary-container: var(--md-sys-color-on-surface);
-      --md-sys-color-secondary-container: var(--md-sys-color-surface-container);
-      --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface);
+      --md-sys-color-secondary-container: #d6e6ff;
+      --md-sys-color-on-secondary-container: #173d72;
       --md-sys-color-on-error: var(--md-sys-color-surface);
       --md-sys-color-on-error-container: var(--md-sys-color-error);
       --color-bg: var(--md-sys-color-surface);
@@ -56,8 +56,10 @@
       --ease: cubic-bezier(0.2, 0, 0, 1);
       --transition: background-color 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
       --max-w: 1600px;
-      --radius: 3px;
-      --radius-sm: 3px;
+      --md-sys-shape-corner-large: 16px;
+      --md-sys-shape-corner-full: 999px;
+      --radius: 12px;
+      --radius-sm: 8px;
     }
     :root[data-theme="light"] { color-scheme: light; }
     /* Use plain colors even on browsers without light-dark(). The contrast
@@ -76,7 +78,11 @@
       --color-warning: #ffbd70;
       --warning-surface: #3a2a14;
       --color-focus: #83bbff;
-      --button-hover: #d7d7d7;
+      --md-sys-color-primary: #adcfff;
+      --md-sys-color-primary-container: #304b6b;
+      --md-sys-color-secondary-container: #3a5373;
+      --md-sys-color-on-secondary-container: #edf4ff;
+      --button-hover: #d3e6ff;
     }
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
@@ -93,7 +99,11 @@
         --color-warning: #ffbd70;
         --warning-surface: #3a2a14;
         --color-focus: #83bbff;
-        --button-hover: #d7d7d7;
+        --md-sys-color-primary: #adcfff;
+        --md-sys-color-primary-container: #304b6b;
+        --md-sys-color-secondary-container: #3a5373;
+        --md-sys-color-on-secondary-container: #edf4ff;
+        --button-hover: #d3e6ff;
       }
     }
 
@@ -1362,6 +1372,94 @@
       padding: .5rem 1rem; border-radius: var(--radius); background: var(--color-text); color: var(--color-bg); pointer-events: none;
     }
     .today-subject { overflow-wrap: anywhere; }
+    /* Material 3: shared navigation, actions and adaptive surfaces. */
+    .finding-sidebar { background: var(--color-bg); }
+    .finding-nav .nav-link, #settings-links a {
+      border-radius: var(--md-sys-shape-corner-full);
+      min-height: 44px;
+      padding-inline: var(--space-3);
+    }
+    .finding-nav .nav-link[aria-current], #settings-links a[aria-current] {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+      font-weight: 700;
+    }
+    .finding-brand .finding-brand-mark {
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+      border-radius: var(--radius-sm);
+    }
+    .findings-console .btn, .btn {
+      border-radius: var(--md-sys-shape-corner-full);
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .btn:not(.btn-sm) { padding-inline: var(--space-4); }
+    .findings-console .badge, .badge { border-radius: var(--radius-sm); }
+    .field :is(input:not([type=checkbox],[type=radio],[type=hidden]), select, textarea) {
+      border-radius: var(--radius-sm);
+      min-height: 44px;
+      max-width: 100%;
+      background-color: var(--color-surface);
+      color: var(--color-text);
+      border-color: var(--color-control);
+    }
+    .field :is(input, textarea)::placeholder { color: var(--color-muted); opacity: 1; }
+    main :is(input, select, textarea, button) { accent-color: var(--color-accent); }
+    main :is(.settings-heading, .finding-page-heading) h1 {
+      font-size: clamp(1.375rem, 1rem + 1vw, 1.875rem);
+      line-height: 1.35;
+      font-weight: 600;
+    }
+    main > .card, .finding-overview > .card, .settings-page .card,
+    main .console-metrics > .console-metric {
+      min-width: 0;
+      background: var(--color-surface);
+      border-block-end: 0;
+      border-radius: var(--md-sys-shape-corner-large);
+      padding: clamp(1rem, 1.6vw, 1.5rem);
+      overflow-wrap: anywhere;
+    }
+    .settings-page .card + .card { margin-top: var(--space-4); }
+    main .console-metrics {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: var(--space-3);
+      border: 0;
+    }
+    main .console-metrics > .console-metric {
+      border: 0;
+      background: var(--md-sys-color-surface-container);
+    }
+    main .console-metric strong { color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    main .table-wrap thead th { background-color: var(--md-sys-color-surface-container); }
+    main .table-wrap tbody tr:is(:hover, :focus-within) { background-color: var(--md-sys-color-primary-container); }
+    .fc-board > .fc-pane {
+      background-color: var(--color-surface);
+      border-radius: var(--md-sys-shape-corner-large);
+    }
+    .fc-board .finding-item:has(.finding-item-main a[aria-current]), .fc-link[aria-current] {
+      background-color: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+    }
+    [data-density="compact"] main .console-metrics > .console-metric {
+      margin-bottom: 0;
+      padding: .875rem;
+    }
+    @media (max-width: 520px) {
+      main > .card, .finding-overview > .card, .settings-page .card {
+        padding-inline: var(--space-3);
+      }
+      .btn:not(.btn-sm) { padding-inline: var(--space-3); }
+    }
+    @media (pointer: coarse) {
+      .findings-console .btn, .finding-nav .nav-link, #settings-links a { min-height: 48px; }
+    }
+    @media (forced-colors: active) {
+      main .card, .fc-board > .fc-pane { outline: 1px solid CanvasText; }
+      #settings-links a[aria-current] { outline: 2px solid Highlight; }
+    }
   </style>
 </head>
 <body class="{{block "bodyClass" .}}findings-console legacy-console{{end}}">
