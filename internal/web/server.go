@@ -186,6 +186,11 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /settings/repositories", s.handleSettings)
 	mux.HandleFunc("POST /settings", s.handleSettingsSave)
 	mux.HandleFunc("POST /settings/appearance", handleAppearance)
+	mux.Handle("POST /settings/test-notification", s.notificationTestHandler(&http.Client{
+		Timeout:       8 * time.Second,
+		Transport:     &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}))
 	mux.HandleFunc("POST /settings/targets/add", s.handleTargetAdd)
 	mux.HandleFunc("POST /settings/targets/{i}/delete", s.handleTargetDelete)
 	mux.HandleFunc("POST /settings/targets/{i}/excludes/add", s.handleExcludeAdd)
