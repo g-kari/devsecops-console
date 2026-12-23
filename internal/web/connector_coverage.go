@@ -69,10 +69,10 @@ func (s *Server) handleConnectorCoverageAPI(w http.ResponseWriter, r *http.Reque
 }
 
 type connectorInventoryView struct {
-	Title, APIURL, PreviousURL, NextURL, Summary string
-	Page                                         store.ConnectorCoveragePage
-	Sources                                      []string
-	Scope                                        string
+	Title, APIURL, PreviousURL, NextURL, Summary, RecordsURL, RecordsLabel string
+	Page                                                                   store.ConnectorCoveragePage
+	Sources                                                                []string
+	Scope                                                                  string
 }
 
 func (s *Server) handleConnectorInventory(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +97,13 @@ func (s *Server) handleConnectorInventory(w http.ResponseWriter, r *http.Request
 	values := consoleIntegrationValues(q)
 	data := connectorInventoryView{Title: "設定対象台帳", Page: page, Scope: q.Scope, APIURL: connectorCoverageAPI + "?" + values.Encode(),
 		Sources: []string{"dependabot", "github_code_scanning", "github_secret_scanning", "trivy", "epss_offline", "epss_feed", "kev_offline", "kev_feed"}}
+	records := consoleIntegrationValues(store.ConnectorStatusQuery{Source: q.Source, AsOf: q.AsOf, Scope: q.Scope, Limit: q.Limit})
+	data.RecordsLabel = "取得実行の記録"
+	data.RecordsURL = "/integrations?" + records.Encode()
+	if !store.IsConnectorStatusSource(q.Source) {
+		data.RecordsLabel = "取得実行の記録（JSON）"
+		data.RecordsURL = "/api/v2/connectors/status?" + records.Encode()
+	}
 	if snapshot != nil {
 		data.Summary = page.MonitoringSummary(snapshot.Config.Targets)
 	}

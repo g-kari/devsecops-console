@@ -64,7 +64,13 @@ func (c *SlackClient) commandText(cmd slackgo.SlashCommand) string {
 		}
 		label := "収集元の記録済み監視対象"
 		if source == "dependabot" {
-			label = "現在の監視対象"
+			if page.CurrentPolicyRevision != nil && (page.InventoryState == "known_empty" || page.InventoryState == "not_configured") {
+				label = fmt.Sprintf("現在の監視設定（設定版 %d、過去の対象は含まない）", *page.CurrentPolicyRevision)
+			} else if page.CurrentPolicyRevision != nil && page.Revision != nil {
+				label = fmt.Sprintf("現在の監視対象（設定版 %d）に該当する記録済み証拠（台帳版 %d、現在の取得成功は未確認）", *page.CurrentPolicyRevision, *page.Revision)
+			} else {
+				label = "監視対象の設定・記録済み証拠（現在の取得成功は未確認）"
+			}
 		}
 		return source + " ／ " + label + "（個別リポジトリ、収集主体別）\n" + summary
 	}
