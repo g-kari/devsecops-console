@@ -1,0 +1,75 @@
+{{define "pageTitle"}}更新状況 | DevSecOps Console{{end}}
+{{define "liveUpdates"}}<!-- This page only reads the scheduled update snapshot. -->{{end}}
+{{define "content"}}
+<div class="settings-page">
+  <header class="settings-heading">
+    <h1>更新状況</h1>
+    <a class="btn btn-ghost interactive-scale" href="/settings">設定に戻る</a>
+  </header>
+  <p>起動後の自動更新を表示します。画面の再読み込みでは更新を実行しません。</p>
+  <div class="page-actions">
+    <a class="btn btn-ghost interactive-scale" href="/settings/updates">状況を再読み込み</a>
+    <label hidden id="update-toggle"><input type="checkbox" id="update-auto"> 5秒ごとに表示を更新</label>
+  </div>
+  <p role="status" id="update-error"></p>
+  <div id="update-state">
+    <section class="card" aria-labelledby="update-phase">
+      <h2 id="update-phase" aria-live="polite">{{.Phase}}</h2>
+      {{if and .Advice (not .Busy)}}<p class="{{if .Failed}}msg msg-error{{else}}field-hint{{end}}">{{.Advice}}</p>{{end}}
+      <dl>
+        <dt>実行中の版</dt><dd class="update-notes">{{.Current}}</dd>
+        <dt>確認した公開版</dt><dd class="update-notes">{{if .Latest}}{{.Latest}}{{else}}未確認{{end}}</dd>
+        {{if not .Started.IsZero}}<dt>確認開始</dt><dd>{{.Started.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
+        {{if not .Finished.IsZero}}<dt>確認終了</dt><dd>{{.Finished.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
+        <dt>{{if .Failed}}再試行予定{{else}}次回確認予定{{end}}</dt>
+        <dd>{{if not .Next.IsZero}}{{.Next.Format "2006-01-02 15:04:05 -0700"}}{{else if .Busy}}処理終了後に決まります{{else}}なし{{end}}</dd>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="update-changes">
+      <h2 id="update-changes">変更内容</h2>
+      {{if .Notes}}<p class="field-hint">確認した公開版のリリースノート（先頭1,200文字まで）</p><p class="update-notes">{{.Notes}}</p>
+      {{else}}<p>この起動中に取得したリリースノートはありません。</p>{{end}}
+      {{if .ReleaseURL}}<a href="{{.ReleaseURL}}" target="_blank" rel="noopener noreferrer">{{if .Latest}}確認した公開版{{else}}実行中の版{{end}}を GitHub で見る（別タブ）</a>{{end}}
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const toggle = document.getElementById('update-auto');
+  const error = document.getElementById('update-error');
+  let timer, active;
+  async function refresh() {
+    const request = new AbortController();
+    active = request;
+    try {
+      const response = await fetch('/settings/updates', {signal:request.signal,cache:'no-store',redirect:'error'});
+      if (!response.ok) throw new Error();
+      const html = await response.text();
+      if (active !== request) return;
+      const doc = new DOMParser().parseFromString(html,'text/html');
+      const next = doc.getElementById('update-state');
+      if (!next) throw new Error();
+      const state = document.getElementById('update-state');
+      if (state.textContent !== next.textContent && !state.contains(document.activeElement)) state.replaceWith(next);
+      timer = setTimeout(refresh,5000);
+    } catch {
+      if (request.signal.aborted) return;
+      toggle.checked = false;
+      error.textContent = '表示の更新を停止しました。本体の再起動後に状況を再読み込みしてください。';
+    }
+  }
+  function stop() {
+    clearTimeout(timer);
+    active?.abort();
+    active = null;
+    toggle.checked = false;
+  }
+  window.addEventListener('pagehide',stop);
+  toggle.addEventListener('change', () => {
+    error.textContent = '';
+    if (toggle.checked) refresh(); else stop();
+  });
+  document.getElementById('update-toggle').hidden = false;
+})();
+</script>
+{{end}}

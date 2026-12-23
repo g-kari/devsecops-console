@@ -10,6 +10,7 @@
       <a class="btn btn-ghost" href="/api/v1/openapi.json?download=1" download="devsecops-read-api.json">JSON を保存</a>
     </div>
   </details>
+  {{if .LocalAI}}<a href="/settings/updates" class="btn btn-ghost interactive-scale">更新状況</a>{{end}}
   <a href="/settings/connectivity" class="btn btn-ghost interactive-scale">疎通テスト</a>
 </header>
 {{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}

@@ -25,6 +25,7 @@ type Asset struct {
 
 // Release contains the immutable tag and release eligibility information.
 type Release struct {
+	Body       string  `json:"body"`
 	Tag        string  `json:"tag_name"`
 	Draft      bool    `json:"draft"`
 	Prerelease bool    `json:"prerelease"`
@@ -46,6 +47,7 @@ type Result struct {
 
 // Updater validates a tag release before replacing Executable on Mac/Linux.
 type Updater struct {
+	Monitor                       *Monitor
 	Source                        Source
 	Current, OS, Arch, Executable string
 	Verify                        func(context.Context, string, string) error
@@ -112,10 +114,15 @@ func (u Updater) Check(ctx context.Context) (Result, error) {
 
 // Apply downloads, verifies and atomically installs a newer release. Restart to use it.
 func (u Updater) Apply(ctx context.Context) (Result, error) {
+	u.Monitor.step("公開版を確認中", "GitHub のアクセス権、リリースの公開状態とバージョン形式を確認してください。")
 	result, err := u.Check(ctx)
+	if err == nil {
+		u.Monitor.release(result.release)
+	}
 	if err != nil || !result.Available {
 		return result, err
 	}
+	u.Monitor.step("配布ファイルを確認中", "この OS・CPU 用の配布ファイルと checksums.txt があるか確認してください。")
 	if u.OS != "linux" && u.OS != "darwin" && u.OS != "windows" {
 		return result, fmt.Errorf("自動置換はMac/Linux/Windows対応です。このOSはReleaseから手動更新してください")
 	}
@@ -130,6 +137,7 @@ func (u Updater) Apply(ctx context.Context) (Result, error) {
 	if !found[asset] || !found["checksums.txt"] {
 		return result, fmt.Errorf("Releaseに%sとchecksums.txtが必要です", asset)
 	}
+	u.Monitor.step("作業場所を準備中", "本体の保存先の書き込み権限、空き容量、別の更新処理を確認してください。")
 	target, err := filepath.EvalSymlinks(u.Executable)
 	if err != nil {
 		return result, fmt.Errorf("更新対象取得: %w", err)
@@ -152,9 +160,11 @@ func (u Updater) Apply(ctx context.Context) (Result, error) {
 		return result, fmt.Errorf("更新作業フォルダ作成: %w", err)
 	}
 	defer removeTemporary(dir)
+	u.Monitor.step("ダウンロード中", "通信状況と配布ファイルの取得権限を確認してください。")
 	if err := u.Source.Download(ctx, result.Latest, asset, dir); err != nil {
 		return result, fmt.Errorf("更新ダウンロード: %w", err)
 	}
+	u.Monitor.step("チェックサムを検証中", "配布ファイルと checksums.txt を確認し、検証できないファイルは使わないでください。")
 	if err := verifyChecksum(dir, asset); err != nil {
 		return result, err
 	}
@@ -163,6 +173,7 @@ func (u Updater) Apply(ctx context.Context) (Result, error) {
 		candidateName += ".exe"
 	}
 	candidate := filepath.Join(dir, candidateName)
+	u.Monitor.step("本体を展開中", "配布ファイルの内容、空き容量と実行権限を確認してください。")
 	if err := extractBinary(filepath.Join(dir, asset), candidate, releaseBinaryName(u.OS)); err != nil {
 		return result, err
 	}
@@ -173,12 +184,14 @@ func (u Updater) Apply(ctx context.Context) (Result, error) {
 	if verify == nil {
 		verify = verifyVersion
 	}
+	u.Monitor.step("起動と版を確認中", "配布版が端末で起動でき、タグと版が一致するか確認してください。")
 	if err := verify(ctx, candidate, result.Latest); err != nil {
 		return result, fmt.Errorf("更新バイナリ動作確認: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return result, fmt.Errorf("更新適用中止: %w", err)
 	}
+	u.Monitor.step("本体を置換中", "書き込み権限とほかのプロセスの使用状況を確認してください。")
 	if err := installBinary(candidate, target); err != nil {
 		return result, fmt.Errorf("更新適用: %w", err)
 	}
