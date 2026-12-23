@@ -49,7 +49,7 @@ func (f *feedbackMCPFixture) handler(t *testing.T) http.HandlerFunc {
 			t.Error("missing negotiated protocol/session header")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		result := `{}`
+		var result string
 		switch req.Method {
 		case "initialize":
 			w.Header().Set("Mcp-Session-Id", "fixture-session")
@@ -88,7 +88,7 @@ func (f *feedbackMCPFixture) handler(t *testing.T) http.HandlerFunc {
 				result = `{"isError":true,"content":[{"type":"text","text":"private fixture"}]}`
 			case "sse":
 				w.Header().Set("Content-Type", "text/event-stream")
-				fmt.Fprintf(w, "id: evt-1\ndata: \n\ndata: {\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"structuredContent\":{\"requestId\":\"%s\"}}}\n\n", req.ID, fixtureRequestID)
+				_, _ = fmt.Fprintf(w, "id: evt-1\ndata: \n\ndata: {\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"structuredContent\":{\"requestId\":\"%s\"}}}\n\n", req.ID, fixtureRequestID)
 				return
 			default:
 				inner, _ := json.Marshal(map[string]string{"requestId": fixtureRequestID})
@@ -100,7 +100,7 @@ func (f *feedbackMCPFixture) handler(t *testing.T) http.HandlerFunc {
 			w.WriteHeader(400)
 			return
 		}
-		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":%s}`, req.ID, result)
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":%s}`, req.ID, result)
 	}
 }
 func newFeedbackMCPFixture(t *testing.T, f *feedbackMCPFixture) *seederMCPClient {

@@ -20,8 +20,8 @@ const seederMCPEndpoint = "https://seeder-mcp.0g0.xyz/mcp"
 const seederMCPTokenEnv = "DEVSECOPS_SEEDER_FEEDBACK_ACCESS_TOKEN"
 
 var (
-	errSeederCapability = errors.New("Seeder request capability not confirmed")
-	errSeederResponse   = errors.New("Seeder request result unconfirmed")
+	errSeederCapability = errors.New("seeder request capability not confirmed")
+	errSeederResponse   = errors.New("seeder request result unconfirmed")
 	seederReference     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
@@ -144,7 +144,7 @@ func (s *seederMCPSession) post(ctx context.Context, id int, method string, para
 	if err != nil {
 		return nil, errSeederResponse
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if method == "initialize" {
 		sid := resp.Header.Get("Mcp-Session-Id")
 		if sid != "" {

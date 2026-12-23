@@ -30,7 +30,7 @@ type SeederRequestClient interface {
 func NewSeederFeedbackSender(client SeederRequestClient, projectID string) (FeedbackSender, error) {
 	projectID = strings.TrimSpace(projectID)
 	if client == nil || projectID == "" {
-		return nil, errors.New("Seeder request client and project must be configured")
+		return nil, errors.New("seeder request client and project must be configured")
 	}
 	return &seederFeedbackSender{client: client, projectID: projectID}, nil
 }

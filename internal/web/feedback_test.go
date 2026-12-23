@@ -123,8 +123,8 @@ func TestFeedbackDisabledAndImageNeverSubmitted(t *testing.T) {
 	if !strings.Contains(body, "連携未設定") || !strings.Contains(body, "画像は送信しません") || strings.Contains(body, `name="feedback-image"`) || strings.Contains(body, `enctype="multipart/form-data"`) {
 		t.Fatal("disabled state or image contract missing")
 	}
-	if !strings.Contains(body, "URL.createObjectURL(file)") || strings.Contains(body, "FileReader") || strings.Contains(body, "readAsDataURL") {
-		t.Fatal("image should stay in browser object URL")
+	if !strings.Contains(body, "createImageBitmap(file)") || !strings.Contains(body, "context.drawImage(bitmap") || strings.Contains(body, "URL.createObjectURL") || strings.Contains(body, "img.src=") || strings.Contains(body, "FileReader") || strings.Contains(body, "readAsDataURL") {
+		t.Fatal("image should stay in browser canvas without a URL assignment")
 	}
 }
 
