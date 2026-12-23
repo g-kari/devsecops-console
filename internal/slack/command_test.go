@@ -108,3 +108,46 @@ func TestPrivateCoverageSummary(t *testing.T) {
 		t.Error("unexpected unscoped access")
 	}
 }
+
+func TestPrivateIndependentInventorySummary(t *testing.T) {
+	for _, source := range []string{"github_code_scanning", "github_secret_scanning"} {
+		t.Run(source, func(t *testing.T) {
+			db := store.New()
+			t.Cleanup(func() { _ = db.Close() })
+			ctx := context.Background()
+			at := time.Now().UTC().Add(-time.Minute)
+			inv := store.ConnectorInventory{Source: source, Revision: 1, ValidFrom: at.Add(-time.Hour), ValidUntil: at.Add(time.Hour), State: "complete", Targets: []store.ConnectorTarget{
+				{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: "fixture/first"},
+				{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: "fixture/second"},
+			}}
+			if err := db.SaveConnectorInventory(ctx, inv); err != nil {
+				t.Fatal(err)
+			}
+			run, err := db.StartIngestRun(ctx, source, inv.Targets[0].Scope, at.Add(-time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.FinishIngestRun(ctx, run.ID, "success", "full", "private_fixture", at); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.RecordConnectorEvidence(ctx, store.ConnectorEvidence{Source: source, Revision: 1, Target: inv.Targets[0], RunID: run.ID, ResultCount: new(0)}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.Defaults()
+			cfg.Slack.ChannelID = "C1"
+			cfg.Slack.CommandUserIDs = []string{"U1"}
+			cfg.Targets = []config.Target{{Owner: "fixture", Repo: "first"}}
+			c := New(cfg, db, nil)
+			c.SetConfigSource(func() (config.Snapshot, error) { return config.Snapshot{Config: *cfg}, nil })
+			cmd := slackgo.SlashCommand{Command: "/devsecops", UserID: "U1", ChannelID: "C1", Text: "coverage " + source}
+			got := c.commandResponse(cmd)
+			if got["response_type"] != "ephemeral" || !strings.Contains(got["text"], "収集元の記録済み監視対象") || !strings.Contains(got["text"], "対象2 ／ 確認成功1（うち0件確認1） ／ 権限不足0 ／ 未取得1") || strings.Contains(got["text"], "fixture/") || strings.Contains(got["text"], "private_fixture") {
+				t.Fatalf("unexpected aggregate: %v", got)
+			}
+			cmd.UserID = "U2"
+			if c.commandText(cmd) != denied {
+				t.Fatal("unlisted user")
+			}
+		})
+	}
+}
