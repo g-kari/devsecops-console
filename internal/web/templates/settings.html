@@ -33,7 +33,7 @@
     </div>
     <div>
       <strong>通知と承認</strong>
-      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 最低重要度 通知をまとめる間隔 通知する重要度" class="interactive-scale">通知の間隔・条件</a>
+      <a href="#notification-settings" data-terms="Slack Discord 通知間隔 テスト送信 プレビュー 最低重要度 通知をまとめる間隔 通知する重要度" class="interactive-scale">通知の間隔・条件</a>
       <a href="#slack-settings" data-terms="通知先 チャンネルID Bot Token App Token 承認許可ユーザー Slack User ID 全員に承認を許可する" class="interactive-scale">Slack・承認者</a>
       <a href="#discord-settings" data-terms="通知先 Webhook URL" class="interactive-scale">Discord</a>
       <a href="#linear-setup" data-terms="課題 Issue 起票 チーム 連携 接続確認 状態照合" class="interactive-scale">Linear</a>
@@ -136,6 +136,7 @@
     </select>
     <button type="submit" class="btn btn-primary interactive-scale">表示設定を保存</button>
   </form>
+  <p id="display-status" role="status"></p>
   <p class="field-hint" id="appearance-hint">このブラウザの全画面に適用します。ほかの設定は一緒に保存されません。</p>
 </section>
 
@@ -280,6 +281,7 @@
   <input type="hidden" name="revision" value="{{.Revision}}">
   <div class="settings-scope">
     <span>監視間隔・ログ・通知・承認・CLI・AIはまとめて保存します。</span>
+    <strong role="status" id="general-status"></strong>
     <a href="#settings-save">保存欄へ</a>
   </div>
 
@@ -356,6 +358,20 @@
 
 <div class="card" id="notification-settings" tabindex="-1">
   <h2>通知の間隔と条件</h2>
+  <p class="field-hint" id="notice-example" aria-live="polite"></p>
+  <details class="finding-context" id="notice-preview">
+    <summary>テスト通知のプレビュー</summary>
+    <p>{{.TestPreview}}</p>
+    <p class="field-hint">保存済みの通知先に上の文面を1件だけ送信します。通知間隔と重要度の設定は適用しません。検出情報は含みません。</p>
+    {{if .LocalAI}}
+    <div class="input-row" id="test-destinations" hidden>
+      <button type="button" class="btn btn-ghost interactive-scale" data-provider="slack">Slack にテスト送信</button>
+      <button type="button" class="btn btn-ghost interactive-scale" data-provider="discord">Discord にテスト送信</button>
+    </div>
+    <p role="status" id="test-result"></p>
+    <noscript>送信には JavaScript が必要です。</noscript>
+    {{else}}<p>テスト送信は本体が動く端末の localhost で利用できます。</p>{{end}}
+  </details>
   <div class="table-wrap">
     <table>
       <tbody>
@@ -736,6 +752,117 @@ function initSettings(root, view) {
   }
 }
 initSettings(document, window);
+</script>
+<script data-cfasync="false" id="settings-feedback-js">
+(() => {
+  const display = document.querySelector('.appearance-form');
+  const general = document.querySelector('.settings-general');
+  const status = document.getElementById('display-status');
+  const changes = document.getElementById('general-status');
+  const token = display.elements.csrf_token;
+  const actions = document.getElementById('test-destinations');
+  const result = document.getElementById('test-result');
+  function preview() {
+    const levels = ['low','medium','high','critical'];
+    const threshold = general.elements.notify_min_severity.value;
+    const interval = general.elements.notification_interval.value.trim();
+    const timing = interval === '0s' ? '都度通知' : 'まとめる間隔 ' + (interval || '未入力');
+    document.getElementById('notice-example').textContent = '入力中の条件での例（各重要度1件） ｜ ' +
+      levels.slice(levels.indexOf(threshold)).join('・') + ' が対象 ｜ ' + timing;
+  }
+  preview();
+  let failed = false;
+  let dirty = false, pending = false, saving = false, timer, sending = false;
+  function mark(value) {
+    dirty = value;
+    changes.textContent = dirty ? '未保存の変更があります' : '';
+    if (actions) actions.querySelectorAll('button').forEach(el => el.disabled = dirty || sending);
+    if (result) result.textContent = dirty ? '先に変更を保存するか、取り消してください。' : '';
+  }
+  general.addEventListener('input', () => { mark(true); preview(); });
+  general.addEventListener('change', () => mark(true));
+  general.addEventListener('click', e => {
+    if (e.target.closest('[data-remove-member]')) mark(true);
+  });
+  general.addEventListener('reset', () => { mark(false); setTimeout(preview, 0); });
+  general.addEventListener('submit', e => {
+    if (failed || pending || saving || sending) {
+      e.preventDefault();
+      changes.textContent = failed ? '「表示」で保存を再試行してください。' : '表示設定の保存とテスト送信が完了してから保存してください。';
+    } else dirty = false;
+  });
+  window.addEventListener('beforeunload', e => {
+    if (dirty || pending || saving || failed) { e.preventDefault(); e.returnValue = true; }
+  });
+  if (!window.fetch || !window.URLSearchParams) return;
+  async function saveDisplay() {
+    clearTimeout(timer);
+    if (saving) return;
+    saving = true;
+    pending = false;
+    status.textContent = '表示設定を保存中…';
+    const fields = new URLSearchParams(new FormData(display));
+    try {
+      const response = await fetch(display.action, {
+        method: 'POST', body: fields, redirect: 'error', headers: {'X-Display-Save': '1'}
+      });
+      const next = response.headers.get('X-Display-Token');
+      if (response.status !== 204 || !next) throw new Error();
+      document.querySelectorAll('input[name="csrf_token"]').forEach(el => {
+        el.defaultValue = el.value = next;
+      });
+      for (const key of ['theme','size','density','detail']) {
+        document.documentElement.dataset[key] = fields.get(key);
+      }
+      failed = false;
+      status.textContent = '表示設定を保存しました。';
+    } catch {
+      failed = true;
+      status.textContent = '未保存です。「表示設定を保存」で再試行してください。';
+      if (!pending) { saving = false; return; }
+    }
+    saving = false;
+    if (pending) saveDisplay();
+  }
+  status.textContent = '表示設定は変更すると自動保存されます。';
+  display.addEventListener('change', () => {
+    pending = true;
+    status.textContent = '未保存の表示設定があります。';
+    clearTimeout(timer);
+    timer = setTimeout(saveDisplay, 450);
+  });
+  display.addEventListener('submit', e => {
+    e.preventDefault();
+    saveDisplay();
+  });
+  if (!actions) return;
+  actions.hidden = false;
+  actions.addEventListener('click', async e => {
+    const button = e.target.closest('[data-provider]');
+    if (!button || sending || dirty) return;
+    const provider = button.dataset.provider;
+    const name = provider === 'slack' ? 'Slack' : 'Discord';
+    if (!window.confirm(name + ' の保存済みの通知先にテストを1件送信しますか？')) return;
+    sending = true;
+    actions.querySelectorAll('button').forEach(el => el.disabled = true);
+    result.textContent = '送信中…';
+    try {
+      const response = await fetch('/settings/test-notification', {
+        method: 'POST', redirect: 'error', headers: {'X-Notification-Test':'confirm'},
+        body: new URLSearchParams({provider, revision:general.elements.revision.value, csrf_token:token.value})
+      });
+      if (response.status === 204) result.textContent = name + ' がテスト通知を受け付けました。';
+      else if (response.status === 422) result.textContent = name + ' の保存済みの通知先と認証設定を確認してください。';
+      else if (response.status === 409) result.textContent = '最新の設定を読み直してください。';
+      else throw new Error();
+    } catch {
+      result.textContent = '送信結果を確認できません。再送前に通知先を確認してください。';
+    } finally {
+      sending = false;
+      actions.querySelectorAll('button').forEach(el => el.disabled = dirty);
+    }
+  });
+})();
 </script>
 <script data-cfasync="false" id="settings-members-js">
 function initMembers(root) {

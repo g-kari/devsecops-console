@@ -634,6 +634,9 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 
 // --- 設定 ---
 
+// TestPreview returns the fixed message used by the explicit test action.
+func (settingsData) TestPreview() string { return testNotice }
+
 type settingsData struct {
 	LocalAI           bool
 	Config            *config.Config

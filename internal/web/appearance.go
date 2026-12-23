@@ -79,5 +79,11 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 	for _, c := range prefs {
 		http.SetCookie(w, c)
 	}
+	if r.Header.Get("X-Display-Save") == "1" {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Display-Token", issueCSRF(w, r))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	http.Redirect(w, r, "/settings#appearance", http.StatusSeeOther)
 }
