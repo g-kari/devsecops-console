@@ -2,6 +2,14 @@
 
 Go の Web 画面と同じ CSS を読み込み、配色、文字、フォーム、一覧などを Storybook で確認できます。サンプルには架空のデータを使います。アプリの起動や外部サービスへの接続は不要です。
 
+## Material Design 3 の適用
+
+アプリ全体で `internal/web/templates/layout.html` の CSS を共有します。外部フォントや UI ライブラリの読み込みは不要です。
+
+- 主操作には primary、現在の移動先には secondary-container を使います。選択状態は太字と aria-current でも示します。
+- ホームは幅に応じて指標を折り返し、検出は一覧と詳細、設定は項目の移動と編集領域に分けます。狭い画面では既存の段階移動とメニューを維持します。
+- 明暗テーマ、OS 連動、文字サイズ、密度を組み合わせて確認します。文字は 4.5 対 1 以上、操作境界とフォーカスは 3 対 1 以上を目標に、代表的な色の組み合わせを `node --test design-system/test/contrast.test.js` で検証します。
+
 ## 起動
 
 [Storybook の動作要件](https://storybook.js.org/docs/get-started/install)に合わせて Node.js 24 LTS と npm 10 以上を使います。リポジトリのルートから実行してください。
