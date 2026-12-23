@@ -20,9 +20,9 @@ import (
 	"unicode/utf8"
 )
 
-const usage = `ai models --provider hermes|compatible|compatible-2...compatible-8
-ai generate --provider hermes|compatible|compatible-2...compatible-8 --model <id> --public < public.json
-公開情報のみを対象とし、出典の URL はローカルに保持します。手順は docs/ai-summary.md を参照してください。`
+const usage = `ai models --provider saved|hermes|compatible|compatible-2...compatible-8
+ai generate --provider saved|hermes|compatible|compatible-2...compatible-8 --model <id> --public < public.json
+saved は端末で保存したモデルを使用します（--model 省略可）。公開情報のみを対象とし、出典の URL はローカルに保持します。手順は docs/ai-summary.md を参照してください。`
 
 // Run executes only the requested operation. Neither command persists any
 // settings, and generation requires an explicit declaration of public input.
@@ -40,6 +40,10 @@ func newHTTPClient() *http.Client {
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv func(string) string, httpClient requester) error {
+	return runWithVault(ctx, args, in, out, getenv, httpClient, SystemVault())
+}
+
+func runWithVault(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv func(string) string, httpClient requester, v Vault) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(out, usage)
 		return err
@@ -56,7 +60,17 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		return errors.New(usage)
 	}
-	c, err := connection(*provider, getenv, httpClient)
+	var c client
+	var err error
+	if *provider == "saved" {
+		var info SavedInfo
+		info, c, err = v.load(httpClient)
+		if args[0] == "generate" && *model == "" {
+			*model = info.Model
+		}
+	} else {
+		c, err = connection(*provider, getenv, httpClient)
+	}
 	if err != nil {
 		return err
 	}

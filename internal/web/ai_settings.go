@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/summary"
@@ -12,13 +13,15 @@ import (
 const lastAIProfile = "console_last_ai_profile"
 
 type aiSettingsPage struct {
-	CSRF       string
-	Profiles   []summary.Profile
-	Last       string
-	Checked    summary.Profile
-	Failed     bool
-	Models     []string
-	ModelCount int
+	CSRF            string
+	Profiles        []summary.Profile
+	Last            string
+	Checked         summary.Profile
+	Failed          bool
+	Models          []string
+	ModelCount      int
+	Saved           summary.SavedInfo
+	Notice, Problem string
 }
 
 func (s *Server) registerAISettings(mux *http.ServeMux) {
@@ -52,6 +55,16 @@ func localAISettingsRequest(r *http.Request) bool {
 }
 
 func (s *Server) aiSettingsHandler(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error)) http.Handler {
+	return s.aiHandler(profiles, list, summary.SystemVault())
+}
+
+type aiVault interface {
+	Save(string, string, string) error
+	Delete() error
+	Inspect(context.Context, bool) (summary.SavedInfo, []string, error)
+}
+
+func (s *Server) aiHandler(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error), vault aiVault) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -65,8 +78,17 @@ func (s *Server) aiSettingsHandler(profiles func() []summary.Profile, list func(
 			return
 		}
 		if r.Method == http.MethodPost {
-			r.Body = http.MaxBytesReader(w, r.Body, 2048)
+			r.Body = http.MaxBytesReader(w, r.Body, 8192)
 			if !validCSRF(w, r) {
+				return
+			}
+			if r.PostForm.Has("action") {
+				data := aiSettingsPage{CSRF: issueCSRF(w, r), Profiles: profiles()}
+				if !data.savedAction(r, vault) {
+					http.Error(w, "操作と入力項目を確認してください", http.StatusBadRequest)
+					return
+				}
+				s.render(w, r, "ai_settings.html", data)
 				return
 			}
 			if len(r.PostForm) != 2 || len(r.PostForm["csrf_token"]) != 1 || len(r.PostForm["profile"]) != 1 {
@@ -108,4 +130,58 @@ func (s *Server) aiSettingsHandler(profiles func() []summary.Profile, list func(
 		}
 		s.render(w, r, "ai_settings.html", data)
 	}))
+}
+
+func (d *aiSettingsPage) savedAction(r *http.Request, v aiVault) bool {
+	form := r.PostForm
+	action := form.Get("action")
+	fields := []string{"action", "csrf_token"}
+	if action == "save" {
+		fields = append(fields, "base", "model", "key")
+	}
+	if len(form) != len(fields) {
+		return false
+	}
+	for _, field := range fields {
+		if len(form[field]) != 1 {
+			return false
+		}
+	}
+	switch action {
+	case "save":
+		if err := v.Save(form.Get("base"), form.Get("model"), form.Get("key")); err != nil {
+			d.Problem = "保存できませんでした。URL・モデル・キーと OS の資格情報ストアを確認してください。"
+		} else {
+			d.Notice = "この端末に保存しました。接続テストはまだ実行していません。"
+		}
+	case "delete":
+		if err := v.Delete(); err != nil {
+			d.Problem = "削除できませんでした。OS の資格情報ストアを確認してください。"
+		} else {
+			d.Notice = "アプリの接続設定を削除しました。"
+		}
+	case "show", "test":
+		info, models, err := v.Inspect(r.Context(), action == "test")
+		d.Saved = info
+		switch {
+		case info.Base == "":
+			d.Problem = "保存した設定がないか、OS の資格情報ストアを開けません。"
+		case err != nil:
+			d.Problem = "モデル一覧を取得できませんでした。URL・認証・アクセス権を確認してください。"
+		case action == "show":
+			d.Notice = "保存した URL とモデルを読み込みました。キーは表示しません。"
+		default:
+			d.Checked = summary.Profile{ID: "saved", Name: "この端末の接続先"}
+			d.ModelCount = len(models)
+			d.Models = models[:min(len(models), 100)]
+			if slices.Contains(models, info.Model) {
+				d.Notice = "接続できました。保存したモデルを一覧で確認しました。"
+			} else {
+				d.Problem = "接続できましたが、保存したモデルは一覧にありません。"
+			}
+		}
+	default:
+		return false
+	}
+	return true
 }

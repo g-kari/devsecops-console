@@ -130,3 +130,51 @@ func TestAISettingsChecksOnlyTheSelectedProfile(t *testing.T) {
 		t.Fatal("a failed check must retain the previous choice without exposing the provider error or falling back")
 	}
 }
+
+type fakeAIVault struct{ saves, reads, tests, deletes int }
+
+func (v *fakeAIVault) Save(base, model, key string) error {
+	v.saves++
+	if base != "https://fixture.example" || model != "demo" || key != "fixture-secret" {
+		return errors.New("fixture-secret")
+	}
+	return nil
+}
+func (v *fakeAIVault) Delete() error { v.deletes++; return nil }
+func (v *fakeAIVault) Inspect(_ context.Context, test bool) (summary.SavedInfo, []string, error) {
+	v.reads++
+	if test {
+		v.tests++
+	}
+	return summary.SavedInfo{Base: "https://fixture.example", Model: "demo"}, []string{"demo"}, nil
+}
+
+func TestAISettingsLocalVaultActionsAreExplicit(t *testing.T) {
+	v := new(fakeAIVault)
+	h := new(Server).aiHandler(aiTestProfiles, nil, v)
+	call := func(body string, status int, contains string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, aiRequest("POST", body))
+		html := w.Body.String()
+		if w.Code != status || strings.Contains(html, "fixture-secret") || !strings.Contains(html, contains) {
+			t.Fatalf("unexpected response %d for %s", w.Code, contains)
+		}
+	}
+	const save = "action=save&base=https://fixture.example&model=demo&key=fixture-secret"
+	const token = "csrf_token=test-token&"
+	call(save, 403, "")
+	call(token+save+"&key=duplicate", 400, "")
+	call(token+"action=test&base=https://fixture.example", 400, "")
+	call(token+save, 200, "保存しました")
+	call(token+save+"2", 200, "保存できません")
+	call(token+"action=show", 200, "https://fixture.example")
+	if v.saves != 2 || v.tests != 0 || v.reads != 1 {
+		t.Fatal("implicit connection")
+	}
+	call(token+"action=test", 200, "保存したモデルを一覧で確認")
+	call(token+"action=delete", 200, "削除しました")
+	if v.tests != 1 || v.deletes != 1 || v.reads != 2 {
+		t.Fatal("unexpected operations")
+	}
+}
