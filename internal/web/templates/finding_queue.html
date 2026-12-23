@@ -55,7 +55,7 @@
   </div>
   {{if .Query.CaseOrder}}{{template "caseOrderNote" .}}{{end}}
   {{if .Groups}}
-    <p class="finding-section-note">このページの記録を分類しています。</p>
+    {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">このページの記録を分類しています。</p>{{if eq displaydetail "simple"}}</details>{{end}}
     {{range .Groups}}
       <section aria-label="{{.Label}}">
         <div class="finding-group-heading"><strong>{{.Label}}</strong><span>{{len .Rows}} 件</span></div>

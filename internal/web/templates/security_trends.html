@@ -32,7 +32,7 @@
 {{if .Category}}
 <section class="card" aria-labelledby="trend-source-heading">
   <h2 id="trend-source-heading">検出元の変化と滞留（{{.Category}}）</h2>
-  <p class="finding-section-note">母数は当日に観測した検出 ID の数です。現在の監視対象外の Dependabot は除きます。新規は初回登録、解消は検出中から解消済み、再発はその逆の変更回数です。抑制などは「その他」、方向や観測との対応を確認できない記録は「判定不能」に含めます。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">母数は当日に観測した検出 ID の数です。現在の監視対象外の Dependabot は除きます。新規は初回登録、解消は検出中から解消済み、再発はその逆の変更回数です。抑制などは「その他」、方向や観測との対応を確認できない記録は「判定不能」に含めます。</p>{{if eq displaydetail "simple"}}</details>{{end}}
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-source-heading" tabindex="0"><table>
     <thead><tr><th scope="col">日付</th><th scope="col">観測</th><th scope="col">新規</th><th scope="col">解消</th><th scope="col">再発</th><th scope="col">その他</th><th scope="col">判定不能</th><th scope="col">7 日以上 / 検出中</th><th scope="col">状態不明</th></tr></thead>
     <tbody>{{range .Days}}
@@ -44,14 +44,14 @@
         {{else}}<td colspan="8">観測なし・不明{{if .Unclassified}}（判定不能 {{.Unclassified}} 件{{if .MissingReferences}}、うち参照先欠落 {{.MissingReferences}} 件{{end}}）{{end}}</td>{{end}}</tr>
     {{end}}</tbody>
   </table></div>
-  <p class="finding-section-note">各日の最終観測で検出中と確認できたものについて、初検出からの経過を集計します。再発前の期間も含みます。古い記録に状態がない場合や同時刻の記録が矛盾する場合は状態不明です。</p>
-  <p class="finding-section-note">検出や資産の参照先が欠落したイベントは、資産や監視対象を照合できないため、選択した検出元全体の判定不能件数として示します。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">各日の最終観測で検出中と確認できたものについて、初検出からの経過を集計します。再発前の期間も含みます。古い記録に状態がない場合や同時刻の記録が矛盾する場合は状態不明です。</p>{{if eq displaydetail "simple"}}</details>{{end}}
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">検出や資産の参照先が欠落したイベントは、資産や監視対象を照合できないため、選択した検出元全体の判定不能件数として示します。</p>{{if eq displaydetail "simple"}}</details>{{end}}
 </section>
-{{else}}<p class="finding-section-note">EPSS・KEV は検出の補足情報です。収集履歴だけを集計し、検出の新規・解消・再発は判定しません。</p>{{end}}
+{{else}}{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">EPSS・KEV は検出の補足情報です。収集履歴だけを集計し、検出の新規・解消・再発は判定しません。</p>{{if eq displaydetail "simple"}}</details>{{end}}{{end}}
 <section class="card" aria-labelledby="trend-coverage">
   <h2 id="trend-coverage">収集範囲と実行記録</h2>
-  <p class="finding-section-note">開始日ごとに収集・取込の記録と範囲名の種類を数えます。当日中に全件成功した記録と、部分取得が確認できた記録を分けます。失敗、範囲不明、未完了、翌日以降の完了は「その他・未確認」に含めます。継続稼働は不明です。</p>
-  {{if eq .Source "dependabot"}}<p class="finding-section-note">解消などを保存するための内部記録と、収集か内部処理かを判別できない由来不明の記録は、範囲名・収集結果・確認済み対象の集計から除きます。</p>{{end}}
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">開始日ごとに収集・取込の記録と範囲名の種類を数えます。当日中に全件成功した記録と、部分取得が確認できた記録を分けます。失敗、範囲不明、未完了、翌日以降の完了は「その他・未確認」に含めます。継続稼働は不明です。</p>{{if eq displaydetail "simple"}}</details>{{end}}
+  {{if eq .Source "dependabot"}}{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">解消などを保存するための内部記録と、収集か内部処理かを判別できない由来不明の記録は、範囲名・収集結果・確認済み対象の集計から除きます。</p>{{if eq displaydetail "simple"}}</details>{{end}}{{end}}
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-coverage" tabindex="0"><table>
     <thead><tr><th scope="col">日付</th><th scope="col">範囲名</th><th scope="col">全件成功</th><th scope="col">部分取得</th><th scope="col">その他・未確認</th>{{if eq .Source "dependabot"}}<th scope="col">内部記録</th><th scope="col">由来不明</th>{{end}}<th scope="col">確認済み / 台帳の対象数</th></tr></thead>
     <tbody>{{range .Days}}
@@ -62,11 +62,11 @@
       </tr>
     {{end}}</tbody>
   </table></div>
-  <p class="finding-section-note">終日有効な同一版の完全な台帳に限り、収集主体・種類・範囲ごとの対象数を示します。確認済みは結果件数と対象の紐付けがある全件成功を 1 対象につき 1 回数えます。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">終日有効な同一版の完全な台帳に限り、収集主体・種類・範囲ごとの対象数を示します。確認済みは結果件数と対象の紐付けがある全件成功を 1 対象につき 1 回数えます。</p>{{if eq displaydetail "simple"}}</details>{{end}}
 </section>
 <section class="card" aria-labelledby="trend-cases">
   <h2 id="trend-cases">ローカル調査案件の対応期限（SLA）</h2>
-  <p class="finding-section-note">全検出元・全資産の案件履歴を使います。複数の検出を含む案件も 1 件です。例外の記録があっても期限は進みます。案件の終了は検出元の解消件数に加えません。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">全検出元・全資産の案件履歴を使います。複数の検出を含む案件も 1 件です。例外の記録があっても期限は進みます。案件の終了は検出元の解消件数に加えません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
   <div class="table-wrap trend-table" role="region" aria-labelledby="trend-cases" tabindex="0"><table>
     <thead><tr><th scope="col">日付</th><th scope="col">日末の未終了</th><th scope="col">うち期限超過</th><th scope="col">最長滞留</th><th scope="col">期限前 / 当日の初回終了</th><th scope="col">初回終了までの平均時間</th></tr></thead>
     <tbody>{{range .Days}}
@@ -79,7 +79,7 @@
       </tr>
     {{end}}</tbody>
   </table></div>
-  <p class="finding-section-note">日末は翌日 0 時の直前です。終了件数と平均時間は各案件の初回終了だけを集計します。滞留と初回終了までの時間は案件作成から測ります。期限は各時点の保存値で判定し、期限と同時の終了は超過に含めます。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">日末は翌日 0 時の直前です。終了件数と平均時間は各案件の初回終了だけを集計します。滞留と初回終了までの時間は案件作成から測ります。期限は各時点の保存値で判定し、期限と同時の終了は超過に含めます。</p>{{if eq displaydetail "simple"}}</details>{{end}}
 </section>
 {{end}}
 {{end}}

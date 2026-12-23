@@ -11,7 +11,7 @@
 <section class="card" aria-labelledby="aws-collection">
   <h2 id="aws-collection">AWS の収集状況</h2>
   {{if .AWS.Items}}
-  <p class="finding-section-note">合成データの照合記録（UTC）。15分ごとに対象別の API 取得結果を確認します。イベントの受信だけでは完全取得を判定しません。未着や正常な0件で既存の検出を閉じることはありません。</p>
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">合成データの照合記録（UTC）。15分ごとに対象別の API 取得結果を確認します。イベントの受信だけでは完全取得を判定しません。未着や正常な0件で既存の検出を閉じることはありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
   {{if .AWS.Truncated}}<p class="msg msg-error">先頭100件のみ表示しています。</p>{{end}}
   {{range .AWS.Items}}
   <h3><a href="/assets?provider=aws&amp;account={{.Account}}&amp;region={{.Region}}&amp;source={{.Source}}">{{.Account}} ／ {{.Region}}</a> · {{.Source}}{{if .DetectorKey}} · 検出器 {{printf "%.12s" .DetectorKey}}{{end}}</h3>

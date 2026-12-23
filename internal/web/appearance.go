@@ -7,6 +7,12 @@ import (
 
 const themeCookie = "console_theme"
 
+var displayOptions = []struct{ key, standard, alternative string }{
+	{"size", "standard", "large"},
+	{"density", "regular", "compact"},
+	{"detail", "full", "simple"},
+}
+
 // Keep display preferences per browser, independent of the shared monitoring config.
 func pageTemplateFuncs(page string, r *http.Request) template.FuncMap {
 	funcs := consoleTemplateFuncs(page)
@@ -15,6 +21,13 @@ func pageTemplateFuncs(page string, r *http.Request) template.FuncMap {
 		mode = c.Value
 	}
 	funcs["consoleTheme"] = func() string { return mode }
+	for _, opt := range displayOptions {
+		value := opt.standard
+		if c, err := r.Cookie("console_" + opt.key); err == nil && c.Value == opt.alternative {
+			value = c.Value
+		}
+		funcs["display"+opt.key] = func() string { return value }
+	}
 	return funcs
 }
 
@@ -38,12 +51,33 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "表示モードが不正です", http.StatusBadRequest)
 		return
 	}
+	prefs := []*http.Cookie{pref}
+	for _, opt := range displayOptions {
+		values, exists := r.PostForm[opt.key]
+		if !exists {
+			continue
+		}
+		if len(values) != 1 || (values[0] != opt.standard && values[0] != opt.alternative) {
+			http.Error(w, "表示設定が不正です", http.StatusBadRequest)
+			return
+		}
+		c := *pref
+		c.Name = "console_" + opt.key
+		c.Value = values[0]
+		c.MaxAge = 365 * 24 * 60 * 60
+		if c.Value == opt.standard {
+			c.MaxAge = -1
+		}
+		prefs = append(prefs, &c)
+	}
 	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
 		if err := auth.recordLocalChange(r, "cookie_prepared", themeCookie, 0, 0); err != nil {
 			webChangeError(w, err)
 			return
 		}
 	}
-	http.SetCookie(w, pref)
+	for _, c := range prefs {
+		http.SetCookie(w, c)
+	}
 	http.Redirect(w, r, "/settings#appearance", http.StatusSeeOther)
 }

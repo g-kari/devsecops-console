@@ -8,7 +8,7 @@
  <section class="card console-metric"><h2>保存済み Assets</h2><strong>{{.Overview.Assets}}</strong><a href="/assets">Assets を見る</a></section>
 </div>
 <div class="finding-overview">
- <section class="card" aria-labelledby="severe-heading"><div class="section-heading"><h2 id="severe-heading">重大な Active Findings</h2></div><p class="finding-section-note">Critical、High の順に、同じ severity では最終検出が新しい順。最大 8 件。優先度スコアや対応期限ではありません。</p>
+ <section class="card" aria-labelledby="severe-heading"><div class="section-heading"><h2 id="severe-heading">重大な Active Findings</h2></div>{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">Critical、High の順に、同じ severity では最終検出が新しい順。最大 8 件。優先度スコアや対応期限ではありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
  {{range .Overview.Severe}}
  <article class="console-severe-item">
    <span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span>

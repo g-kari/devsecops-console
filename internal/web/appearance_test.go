@@ -70,3 +70,42 @@ func TestAppearanceChangesOnlyBrowserPreference(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserDisplayOptions(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	app := srv.Handler()
+	submit := func(detail string) *httptest.ResponseRecorder {
+		data := url.Values{"theme": {"auto"}, "size": {"large"}, "density": {"compact"}, "detail": {detail}, "csrf_token": {"match"}}
+		r := httptest.NewRequest(http.MethodPost, "/settings/appearance", strings.NewReader(data.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: "csrf_token", Value: "match"})
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		return w
+	}
+	if bad := submit("invalid"); bad.Code != 400 || len(bad.Header().Values("Set-Cookie")) != 0 {
+		t.Fatal("invalid option must reject the whole form")
+	}
+	w := submit("simple")
+	if w.Code != 303 {
+		t.Fatal(w.Code)
+	}
+	res := w.Result()
+	defer func() { _ = res.Body.Close() }()
+	for _, path := range []string{"/settings", "/assets", "/security", "/findings", "/logs"} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, c := range res.Cookies() {
+			if c.MaxAge > 0 {
+				r.AddCookie(c)
+			}
+		}
+		out := httptest.NewRecorder()
+		app.ServeHTTP(out, r)
+		if out.Code != 200 || !strings.Contains(out.Body.String(), `data-size="large" data-density="compact" data-detail="simple"`) {
+			t.Errorf("missing display preferences on %s", path)
+		}
+		if path == "/assets" && !strings.Contains(out.Body.String(), `<details class="display-help">`) {
+			t.Error("missing collapsible help")
+		}
+	}
+}
