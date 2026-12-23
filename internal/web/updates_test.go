@@ -55,7 +55,7 @@ func TestUpdatesLocalReadOnlyStatus(t *testing.T) {
 	}
 	_, err := m.Attempt(t.Context(), func(context.Context) (updater.Result, error) { return updater.Result{}, errors.New("private-fixture") })
 	page = read(false)
-	if err == nil || !strings.Contains(page, "再試行予定") || strings.Contains(page, "private-fixture") || f.calls != 1 {
+	if err == nil || !strings.Contains(page, "最後に確認できた公開版") || !strings.Contains(page, "公開版の確認日時") || !strings.Contains(page, "表示は前回取得した情報です。") || !strings.Contains(page, "&lt;script&gt;example()") || !strings.Contains(page, "https://github.com/org/repo/releases/tag/v1.0.0") || !strings.Contains(page, "再試行予定") || strings.Contains(page, "private-fixture") || f.calls != 1 {
 		t.Fatal("failure presentation")
 	}
 }

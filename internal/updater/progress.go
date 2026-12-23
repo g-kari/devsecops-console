@@ -12,8 +12,8 @@ import (
 // Status is a point-in-time view of this process's scheduled updates.
 type Status struct {
 	Current, Latest, Phase, Advice, Notes, ReleaseURL string
-	Started, Finished, Next                           time.Time
-	Busy, Failed                                      bool
+	Started, Finished, Next, ReleaseConfirmedAt       time.Time
+	Busy, Failed, ReleaseConfirmedThisAttempt         bool
 }
 
 // Monitor observes one serial release scheduler. Raw errors never enter its snapshot.
@@ -72,6 +72,8 @@ func (m *Monitor) release(r Release) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.status.Latest = r.Tag
+	m.status.ReleaseConfirmedAt = m.now()
+	m.status.ReleaseConfirmedThisAttempt = true
 	m.status.ReleaseURL = m.link(r.Tag)
 	text := []rune(strings.TrimSpace(r.Body))
 	if len(text) > 1200 {
@@ -83,7 +85,7 @@ func (m *Monitor) release(r Release) {
 // Attempt records timing and the outcome, leaving retry and restart policy to Schedule.
 func (m *Monitor) Attempt(ctx context.Context, apply func(context.Context) (Result, error)) (Result, error) {
 	m.mu.Lock()
-	m.status = Status{Current: m.status.Current, Started: m.now(), Busy: true, Phase: "更新設定を確認中", Advice: "設定と GitHub の認証方法を確認してください。", ReleaseURL: m.link(m.status.Current)}
+	m.status = Status{Current: m.status.Current, Latest: m.status.Latest, Notes: m.status.Notes, ReleaseURL: m.status.ReleaseURL, ReleaseConfirmedAt: m.status.ReleaseConfirmedAt, Started: m.now(), Busy: true, Phase: "更新設定を確認中", Advice: "設定と GitHub の認証方法を確認してください。"}
 	m.mu.Unlock()
 	result, err := apply(ctx)
 	m.mu.Lock()

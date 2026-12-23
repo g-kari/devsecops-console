@@ -18,18 +18,20 @@
       {{if and .Advice (not .Busy)}}<p class="{{if .Failed}}msg msg-error{{else}}field-hint{{end}}">{{.Advice}}</p>{{end}}
       <dl>
         <dt>実行中の版</dt><dd class="update-notes">{{.Current}}</dd>
-        <dt>確認した公開版</dt><dd class="update-notes">{{if .Latest}}{{.Latest}}{{else}}未確認{{end}}</dd>
-        {{if not .Started.IsZero}}<dt>確認開始</dt><dd>{{.Started.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
-        {{if not .Finished.IsZero}}<dt>確認終了</dt><dd>{{.Finished.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
+        <dt>最後に確認できた公開版</dt><dd class="update-notes">{{if .Latest}}{{.Latest}}{{else}}未確認{{end}}</dd>
+        {{if not .ReleaseConfirmedAt.IsZero}}<dt>公開版の確認日時</dt><dd>{{.ReleaseConfirmedAt.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
+        {{if and .Latest (not .ReleaseConfirmedThisAttempt) .Failed}}<dt>公開版の確認結果</dt><dd class="field-hint">今回の確認は失敗しました。表示は前回取得した情報です。</dd>{{else if and .Latest (not .ReleaseConfirmedThisAttempt) .Busy}}<dt>公開版の確認結果</dt><dd class="field-hint">今回の確認中です。表示は前回取得した情報です。</dd>{{end}}
+        {{if not .Started.IsZero}}<dt>今回の確認開始</dt><dd>{{.Started.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
+        {{if not .Finished.IsZero}}<dt>今回の確認終了</dt><dd>{{.Finished.Format "2006-01-02 15:04:05 -0700"}}</dd>{{end}}
         <dt>{{if .Failed}}再試行予定{{else}}次回確認予定{{end}}</dt>
         <dd>{{if not .Next.IsZero}}{{.Next.Format "2006-01-02 15:04:05 -0700"}}{{else if .Busy}}処理終了後に決まります{{else}}なし{{end}}</dd>
       </dl>
     </section>
     <section class="card" aria-labelledby="update-changes">
       <h2 id="update-changes">変更内容</h2>
-      {{if .Notes}}<p class="field-hint">確認した公開版のリリースノート（先頭1,200文字まで）</p><p class="update-notes">{{.Notes}}</p>
+      {{if .Notes}}<p class="field-hint">最後に確認できた公開版のリリースノート（先頭1,200文字まで）</p><p class="update-notes">{{.Notes}}</p>
       {{else}}<p>この起動中に取得したリリースノートはありません。</p>{{end}}
-      {{if .ReleaseURL}}<a href="{{.ReleaseURL}}" target="_blank" rel="noopener noreferrer">{{if .Latest}}確認した公開版{{else}}実行中の版{{end}}を GitHub で見る（別タブ）</a>{{end}}
+      {{if .ReleaseURL}}<a href="{{.ReleaseURL}}" target="_blank" rel="noopener noreferrer">{{if .Latest}}最後に確認できた公開版{{else}}実行中の版{{end}}を GitHub で見る（別タブ）</a>{{end}}
     </section>
   </div>
 </div>

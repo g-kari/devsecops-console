@@ -22,16 +22,19 @@ func TestMonitorReportsOnlyValidatedReleasesAndRetries(t *testing.T) {
 	if err == nil || !s.Failed || s.Busy || !strings.Contains(s.Phase, "配布ファイル") || !s.Next.Equal(now.Add(time.Hour)) || len([]rune(s.Notes)) != 1201 || s.ReleaseURL != "https://github.com/org/repo/releases/tag/v1.1.0" || f.downloads != 0 {
 		t.Fatal("missing assets or status")
 	}
+	confirmed := s.ReleaseConfirmedAt
+	now = now.Add(time.Hour)
 	f.release.Draft = true
-	if _, err = m.Attempt(t.Context(), u.Apply); err == nil || m.Snapshot().Notes != "" || m.Snapshot().Latest != "" {
-		t.Fatal("unpublished notes")
+	f.release.Body = "unpublished"
+	if _, err = m.Attempt(t.Context(), u.Apply); err == nil || m.Snapshot().Notes != s.Notes || m.Snapshot().Latest != s.Latest || !m.Snapshot().ReleaseConfirmedAt.Equal(confirmed) || m.Snapshot().ReleaseConfirmedThisAttempt {
+		t.Fatal("unpublished notes must not replace historical validated information")
 	}
 	f.release = Release{Tag: "v1.0.0"}
-	if _, err = m.Attempt(t.Context(), u.Apply); err != nil || m.Snapshot().Failed || m.Snapshot().Phase != "更新の必要なし" {
+	if _, err = m.Attempt(t.Context(), u.Apply); err != nil || m.Snapshot().Failed || m.Snapshot().Phase != "更新の必要なし" || !m.Snapshot().ReleaseConfirmedThisAttempt || !m.Snapshot().ReleaseConfirmedAt.Equal(now) || m.Snapshot().Notes != "" || m.Snapshot().Latest != "v1.0.0" {
 		t.Fatal("recovery")
 	}
 	_, err = m.Attempt(t.Context(), func(context.Context) (Result, error) {
-		if !m.Snapshot().Busy || !m.Snapshot().Next.IsZero() {
+		if !m.Snapshot().Busy || !m.Snapshot().Next.IsZero() || m.Snapshot().Latest != "v1.0.0" || m.Snapshot().ReleaseConfirmedThisAttempt {
 			t.Fatal("not busy")
 		}
 		now = now.Add(time.Minute)
