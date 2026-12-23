@@ -121,10 +121,15 @@ func (s *Store) QueryAssetsPage(ctx context.Context, limit, offset int) (AssetPa
 	}
 	defer func() { _ = tx.Rollback() }()
 	page := AssetPage{Limit: limit, Offset: offset}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets`).Scan(&page.Total); err != nil {
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return AssetPage{}, fmt.Errorf("scope asset page: %w", err)
+	}
+	where, args := consoleAssetWhere(ConsoleAssetQuery{}, scope)
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets a`+where, args...).Scan(&page.Total); err != nil {
 		return AssetPage{}, fmt.Errorf("count asset page: %w", err)
 	}
-	page.Items, err = readSecurityPageItems[model.Asset](ctx, tx, `SELECT body_json FROM assets ORDER BY id ASC LIMIT ? OFFSET ?`, limit, offset)
+	page.Items, err = readSecurityPageItems[model.Asset](ctx, tx, `SELECT a.body_json FROM assets a`+where+` ORDER BY a.id ASC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return AssetPage{}, fmt.Errorf("read asset page: %w", err)
 	}

@@ -13,6 +13,23 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
 
+func TestSettingsSaveReturnsToSection(t *testing.T) {
+	for _, section := range []string{"poll-settings", "notification-settings", "slack-settings", "discord-settings", "cli-paths", "ai-evaluation", "sandbox-settings", "settings-all", "settings-save", "", "//example.org"} {
+		srv, _, _ := newTestServer(t)
+		req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(url.Values{"settings_section": {section}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		want := "/settings?saved=1"
+		if section != "" && section != "//example.org" {
+			want += "#" + section
+		}
+		if w.Code != 303 || w.Header().Get("Location") != want {
+			t.Errorf("section %s: %d %s", section, w.Code, w.Header().Get("Location"))
+		}
+	}
+}
+
 func TestSettingsSlackApproverRows(t *testing.T) {
 	for _, tc := range []struct {
 		name string

@@ -79,7 +79,8 @@ func (s *Store) QuerySecurityOverview(ctx context.Context, asOf time.Time) (Secu
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("count overview findings: %w", err)
 	}
-	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(NOT EXISTS(SELECT 1 FROM `+scope.table+` f WHERE f.asset_id=a.id)),0) FROM assets a`, scope.args...).Scan(&view.Assets, &view.AssetsWithoutFindings)
+	where, assetArgs := consoleAssetWhere(ConsoleAssetQuery{}, scope)
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(NOT EXISTS(SELECT 1 FROM `+scope.table+` f WHERE f.asset_id=a.id)),0) FROM assets a`+where, append(scope.args, assetArgs...)...).Scan(&view.Assets, &view.AssetsWithoutFindings)
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("count overview assets: %w", err)
 	}
@@ -178,7 +179,10 @@ func ValidateConsoleAssetQuery(query ConsoleAssetQuery) error {
 
 func consoleAssetWhere(query ConsoleAssetQuery, scope findingReadScope) (string, []any) {
 	var clauses []string
-	var args []any
+	condition, args := scope.assetFilter()
+	if condition != "" {
+		clauses = append(clauses, condition)
+	}
 	for _, filter := range []struct{ column, value string }{{"provider", query.Provider}, {"account", query.Account}, {"region", query.Region}, {"environment", query.Environment}, {"criticality", query.Criticality}} {
 		if filter.value != "" {
 			clauses = append(clauses, "a."+filter.column+"=?")

@@ -24,7 +24,7 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "test"})
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
-		if w.Code != http.StatusSeeOther {
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings#observed-repos" {
 			t.Fatalf("%s status=%d, want 303", operation, w.Code)
 		}
 	}
@@ -40,7 +40,23 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 	if got := page(); got.Total != 2 {
 		t.Fatalf("before exclusion: %+v", got)
 	}
+	checkAssets := func(excluded bool) {
+		t.Helper()
+		for _, path := range []string{"/assets", "/api/v1/assets"} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s status %d", path, w.Code)
+			}
+			body := w.Body.String()
+			if strings.Contains(body, "example/excluded") == excluded || !strings.Contains(body, "example/kept") {
+				t.Errorf("%s: wrong inventory after exclusion=%t", path, excluded)
+			}
+		}
+	}
+	checkAssets(false)
 	change("exclude")
+	checkAssets(true)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		req := httptest.NewRequest(method, "/settings/finding-context/"+hide, strings.NewReader("csrf_token=test&operation=save&environment=test&revision=0"))
 		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "test"})
@@ -89,6 +105,7 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		t.Error("related page lost the original list filters")
 	}
 	change("include")
+	checkAssets(false)
 	if strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide, http.StatusOK), "監視対象外の保存履歴") {
 		t.Error("restored repository still shown as historical")
 	}

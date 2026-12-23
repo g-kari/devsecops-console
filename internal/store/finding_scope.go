@@ -25,9 +25,10 @@ func WithFindingTargets(ctx context.Context, targets []config.Target) context.Co
 }
 
 type findingReadScope struct {
-	blocked map[string]bool
-	table   string
-	args    []any
+	blocked        map[string]bool
+	excludedAssets string
+	table          string
+	args           []any
 }
 
 // A repository can also carry findings from unrelated sources. Restrict only
@@ -56,7 +57,15 @@ func readFindingScope(ctx context.Context, tx *sql.Tx) (findingReadScope, error)
 	}
 	defer func() { _ = rows.Close() }()
 	monitored := policy.MonitoringMatcher(targets)
-	var blocked []string
+	var blocked, excluded []string
+	explicit := make(map[string]bool)
+	for _, target := range targets {
+		for _, name := range target.Excludes {
+			if policy.Matches(target, target.Owner, name) {
+				explicit[policy.NormalizeRepo(target.Owner, name)] = true
+			}
+		}
+	}
 	for rows.Next() {
 		if err := ctx.Err(); err != nil {
 			return scope, fmt.Errorf("check monitored repositories: %w", err)
@@ -68,6 +77,9 @@ func readFindingScope(ctx context.Context, tx *sql.Tx) (findingReadScope, error)
 		owner, repo, ok := strings.Cut(nativeID, "/")
 		if ok && !monitored(owner, repo) {
 			blocked = append(blocked, id)
+			if explicit[policy.NormalizeRepo(owner, repo)] {
+				excluded = append(excluded, id)
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -75,6 +87,13 @@ func readFindingScope(ctx context.Context, tx *sql.Tx) (findingReadScope, error)
 	}
 	if len(blocked) == 0 {
 		return scope, nil
+	}
+	if len(excluded) > 0 {
+		data, err := json.Marshal(excluded)
+		if err != nil {
+			return scope, fmt.Errorf("encode excluded assets: %w", err)
+		}
+		scope.excludedAssets = string(data)
 	}
 	encoded, err := json.Marshal(blocked)
 	if err != nil {
@@ -88,6 +107,16 @@ func readFindingScope(ctx context.Context, tx *sql.Tx) (findingReadScope, error)
 		WHERE retained.asset_id NOT IN (SELECT value FROM json_each(?)) OR ` + nonDependabot + ")"
 	scope.args = []any{string(encoded)}
 	return scope, nil
+}
+
+// Keep an excluded repository visible only when another source still needs it.
+// Apply before pagination, leaving historical records intact.
+func (scope findingReadScope) assetFilter() (string, []any) {
+	if scope.excludedAssets == "" {
+		return "", nil
+	}
+	return `(a.id NOT IN (SELECT value FROM json_each(?)) OR EXISTS (
+ SELECT 1 FROM findings retained WHERE retained.asset_id=a.id AND ` + nonDependabot + `))`, []any{scope.excludedAssets}
 }
 
 // Per-asset summaries already know the asset ID. Do not reparse the full
