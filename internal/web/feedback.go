@@ -25,7 +25,7 @@ type FeedbackSubmission struct {
 
 // FeedbackSender is the boundary for a configured, authorized project.
 // Implementations must reconcile uncertain outcomes using RequestID, must
-// never retry an ambiguous submission automatically, and return a verified task reference.
+// never retry an ambiguous submission automatically, and return a verified request reference.
 type FeedbackSender interface {
 	SubmitFeedback(context.Context, FeedbackSubmission) (string, error)
 }
@@ -50,6 +50,7 @@ type feedbackPage struct {
 	Preview     bool
 	Message     string
 	Received    string
+	Uncertain   bool
 	Data        FeedbackSubmission
 }
 
@@ -73,6 +74,11 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	page := feedbackPage{}
 	s.feedback.mu.Lock()
+	for id, draft := range s.feedback.drafts {
+		if !time.Now().Before(draft.expires) {
+			delete(s.feedback.drafts, id)
+		}
+	}
 	page.Destination = s.feedback.destination
 	page.Enabled = s.feedback.sender != nil && page.Destination != ""
 	generation := s.feedback.generation
@@ -133,6 +139,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil || strings.TrimSpace(ref) == "" || utf8.RuneCountInString(ref) > 128 {
 			page.Message = "登録結果を確認できませんでした。二重登録を防ぐため自動再送しません。Seederの登録状況を確認してください。"
+			page.Uncertain = true
 			render(502)
 			return
 		}

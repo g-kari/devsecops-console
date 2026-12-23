@@ -3,12 +3,13 @@
 <a href="/settings">設定に戻る</a>
 <header class="finding-page-heading"><div><h1>ご意見・改善提案</h1><p>使い勝手を評価し、具体的な改善のためのタスクにします。</p></div></header>
 {{if .Message}}<p role="alert" class="msg msg-error">{{.Message}}</p>{{end}}
-{{if .Received}}<p role="status" class="msg msg-success">Seederへの登録を確認しました。タスク参照：{{.Received}}</p>{{end}}
+{{if .Received}}<p role="status" class="msg msg-success">Seederへの登録を確認しました。依頼参照：{{.Received}}</p>{{end}}
 <section class="card">
 <h2>送信先</h2>
 {{if .Enabled}}<p>Seeder：{{.Destination}}</p>{{else}}<p>Seeder連携未設定。内容の確認のみ可能です。送信されません。</p>{{end}}
 <p>登録後は担当者が内容を確認し、対応の優先度を判断します。登録だけで修正済みにはなりません。</p>
 </section>
+{{if .Uncertain}}<section class="card"><h2>登録状況の照合</h2><p>確認ID：<code>{{.Data.RequestID}}</code></p><p>Seederの依頼受付をこの確認IDで検索し、登録状況を確かめてください。照合が済むまでは新しい送信を行わないでください。</p><dl><dt>件名</dt><dd class="update-notes">{{.Data.Title}}</dd><dt>詳細</dt><dd class="update-notes">{{.Data.Description}}</dd></dl></section>{{end}}
 {{if .Preview}}
 <section class="card"><h2>送信内容を確認</h2>
 <dl><dt>分類</dt><dd>{{if eq .Data.Category "ux"}}使い勝手{{else if eq .Data.Category "bug"}}不具合{{else if eq .Data.Category "feature"}}機能要望{{else}}その他{{end}}</dd>
@@ -16,7 +17,7 @@
 <p>画像はブラウザ内の確認のみです。送信対象には含まれません。添付対応は未確認です。</p>
 {{if .Enabled}}<form method="post" action="/feedback"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="request_id" value="{{.Data.RequestID}}"><input type="hidden" name="confirm" value="yes"><button type="submit" class="btn btn-primary">上の内容をSeederに送信</button></form>{{end}}
 </section>{{end}}
-<section class="card"><h2>{{if .Preview}}内容を修正{{else}}評価とご意見{{end}}</h2>
+{{if not .Uncertain}}<section class="card"><h2>{{if .Preview}}内容を修正{{else}}評価とご意見{{end}}</h2>
 <form method="post" action="/feedback">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
 <div class="field"><label for="category">分類</label><select id="category" name="category" required><option value="ux" {{if eq .Data.Category "ux"}}selected{{end}}>使い勝手</option><option value="bug" {{if eq .Data.Category "bug"}}selected{{end}}>不具合</option><option value="feature" {{if eq .Data.Category "feature"}}selected{{end}}>機能要望</option><option value="other" {{if eq .Data.Category "other"}}selected{{end}}>その他</option></select></div>
@@ -35,6 +36,7 @@
  async function show(file){
   reset(); const current=generation;
   if(!file)return;
+  try {
   const allowed=['image/png','image/jpeg','image/webp'];
   if(!allowed.includes(file.type)||file.size>5*1024*1024||file.size===0){status.textContent='PNG/JPEG/WebP、5 MiB以下の画像を1枚選んでください。';return;}
   const b=new Uint8Array(await file.slice(0,12).arrayBuffer()); if(current!==generation)return;
@@ -50,11 +52,12 @@
    context.drawImage(bitmap,0,0,img.width,img.height);
    img.hidden=false;clear.hidden=false;status.textContent='画像はこのブラウザ内だけで確認できます。Seederには送信しません。';
   } finally {bitmap.close();}
+  } catch { if(current===generation){reset();status.textContent='画像を読み込めませんでした。';} }
  }
- input.addEventListener('change',()=>{show(input.files[0]).catch(()=>{reset();status.textContent='画像を読み込めませんでした。';});});
- document.addEventListener('paste',e=>{const file=Array.from(e.clipboardData?.files||[]).find(f=>f.type.startsWith('image/'));if(file){e.preventDefault();show(file).catch(()=>{reset();status.textContent='画像を読み込めませんでした。';});}});
+ input.addEventListener('change',()=>{void show(input.files[0]);});
+ document.addEventListener('paste',e=>{const file=Array.from(e.clipboardData?.files||[]).find(f=>f.type.startsWith('image/'));if(file){e.preventDefault();void show(file);}});
  clear.addEventListener('click',()=>{reset();status.textContent='画像を外しました。';});
  window.addEventListener('pagehide',reset);
 })();
-</script>
+</script>{{end}}
 {{end}}

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 type feedbackFake struct {
@@ -66,7 +67,7 @@ func TestFeedbackExplicitPreviewSubmission(t *testing.T) {
 	}
 	form.Set("request_id", ids[1])
 	form.Set("title", "tampered after preview")
-	if w := post(form); w.Code != 200 || !strings.Contains(w.Body.String(), "TEST-001") || fake.calls != 1 {
+	if w := post(form); w.Code != 200 || !strings.Contains(w.Body.String(), "依頼参照：TEST-001") || fake.calls != 1 {
 		t.Fatalf("submit=%d calls=%d", w.Code, fake.calls)
 	}
 	if fake.submission.Title != "検索が難しい" || fake.submission.Rating != "2" || fake.submission.Description != "検索の導線を改善したい" {
@@ -84,7 +85,7 @@ func TestFeedbackExplicitPreviewSubmission(t *testing.T) {
 	form.Set("confirm", "yes")
 	form.Set("request_id", ids[1])
 	fake.err = errors.New("PRIVATE connector details")
-	if w := post(form); w.Code != 502 || strings.Contains(w.Body.String(), "PRIVATE connector details") || !strings.Contains(w.Body.String(), "検索の導線を改善したい") {
+	if w := post(form); w.Code != 502 || strings.Contains(w.Body.String(), "PRIVATE connector details") || !strings.Contains(w.Body.String(), "検索の導線を改善したい") || !strings.Contains(w.Body.String(), ids[1]) || strings.Contains(w.Body.String(), `action="/feedback"`) {
 		t.Fatalf("failure=%d", w.Code)
 	}
 }
@@ -123,7 +124,7 @@ func TestFeedbackDisabledAndImageNeverSubmitted(t *testing.T) {
 	if !strings.Contains(body, "連携未設定") || !strings.Contains(body, "画像は送信しません") || strings.Contains(body, `name="feedback-image"`) || strings.Contains(body, `enctype="multipart/form-data"`) {
 		t.Fatal("disabled state or image contract missing")
 	}
-	if !strings.Contains(body, "createImageBitmap(file)") || !strings.Contains(body, "context.drawImage(bitmap") || strings.Contains(body, "URL.createObjectURL") || strings.Contains(body, "img.src=") || strings.Contains(body, "FileReader") || strings.Contains(body, "readAsDataURL") {
+	if !strings.Contains(body, "createImageBitmap(file)") || !strings.Contains(body, "context.drawImage(bitmap") || strings.Contains(body, "URL.createObjectURL") || strings.Contains(body, "img.src=") || !strings.Contains(body, "if(current===generation)") || strings.Contains(body, "FileReader") || strings.Contains(body, "readAsDataURL") {
 		t.Fatal("image should stay in browser canvas without a URL assignment")
 	}
 }
@@ -160,5 +161,20 @@ func TestFeedbackSettingsNavigationAndResponsiveMarkup(t *testing.T) {
 	}
 	if !strings.Contains(page, `style="max-width:100%;max-height:400px;object-fit:contain"`) || !strings.Contains(page, `.update-notes { white-space: pre-wrap; overflow-wrap: anywhere;`) {
 		t.Fatal("responsive image/text constraints missing")
+	}
+}
+
+func TestFeedbackRoutineReadPrunesOnlyExpiredDrafts(t *testing.T) {
+	s, _ := newFindingsAPITestServer(t)
+	s.feedback.drafts = map[string]feedbackDraft{
+		"expired": {expires: time.Now().Add(-time.Minute)},
+		"active":  {expires: time.Now().Add(time.Minute)},
+	}
+	findingsAPIRequest(t, s, "GET", "/feedback", 200)
+	if _, ok := s.feedback.drafts["expired"]; ok {
+		t.Fatal("expired feedback retained")
+	}
+	if _, ok := s.feedback.drafts["active"]; !ok {
+		t.Fatal("active feedback removed")
 	}
 }
