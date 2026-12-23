@@ -131,6 +131,10 @@ func (s *Server) handleNativeOverview(w http.ResponseWriter, r *http.Request) {
 	if !s.nativeFindingsGET(w, r) {
 		return
 	}
+	if r.URL.Query().Has("today") {
+		s.handleToday(w, r)
+		return
+	}
 	if _, err := parseFindingsAPIValues(r.URL.RawQuery); err != nil {
 		s.nativeConsoleError(w, r, http.StatusBadRequest)
 		return
@@ -378,7 +382,7 @@ func consoleTemplateFuncs(page string) template.FuncMap {
 		funcs[key] = value
 	}
 	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations", "configured_coverage.html": "/integrations", "saved_findings.html": "/findings", "finding_actions.html": "/findings", "finding_context.html": "/findings", "finding_preview.html": "/findings", "ai_settings.html": "/settings"}[page]
-	if page == "security_trends.html" {
+	if page == "security_trends.html" || page == "today.html" {
 		current = "/security"
 	}
 	if page == "connector_inventory.html" {

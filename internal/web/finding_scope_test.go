@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
 func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	hide := seedConsoleDependabot(t, db, "excluded", 1, "CVE-2099-0001")
 	keep := seedConsoleDependabot(t, db, "kept", 2, "CVE-2099-0001")
-	before := nativeSnapshot(t, db)
+
 	handler := srv.Handler()
 	change := func(operation string) {
 		t.Helper()
@@ -54,9 +56,32 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 			}
 		}
 	}
+	at := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	for _, repo := range []string{"excluded", "kept"} {
+		run, err := db.StartIngestRun(t.Context(), "dependabot", "example/"+repo, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.FinishIngestRun(t.Context(), run.ID, "success", "full", "", at.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkStatus := func(excluded bool) {
+		t.Helper()
+		for _, path := range []string{"/api/v1/connectors/status", "/api/v2/connectors/status", "/integrations"} {
+			w := findingsAPIRequest(t, srv, http.MethodGet, path+"?source=dependabot&as_of=2026-12-17T01:00:00Z", 200)
+			body := w.Body.String()
+			if strings.Contains(body, "example/excluded") == excluded || !strings.Contains(body, "example/kept") {
+				t.Errorf("%s excluded=%t", path, excluded)
+			}
+		}
+	}
+	before := nativeSnapshot(t, db)
+	checkStatus(false)
 	checkAssets(false)
 	change("exclude")
 	checkAssets(true)
+	checkStatus(true)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		req := httptest.NewRequest(method, "/settings/finding-context/"+hide, strings.NewReader("csrf_token=test&operation=save&environment=test&revision=0"))
 		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "test"})
@@ -76,7 +101,7 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 	if got := page(); got.Total != 1 || len(got.Items) != 1 || got.Items[0].ID != keep {
 		t.Fatalf("after exclusion: %+v", got)
 	}
-	for _, path := range []string{"/findings", "/findings/actions", "/security"} {
+	for _, path := range []string{"/findings", "/findings/actions", "/security", "/security?today=1"} {
 		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
 		if strings.Contains(body, hide) || !strings.Contains(body, keep) {
 			t.Errorf("%s: expected only the monitored finding", path)
@@ -105,6 +130,7 @@ func TestRepositoryExclusionImmediatelyChangesExistingFindings(t *testing.T) {
 		t.Error("related page lost the original list filters")
 	}
 	change("include")
+	checkStatus(false)
 	checkAssets(false)
 	if strings.Contains(nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+hide, http.StatusOK), "監視対象外の保存履歴") {
 		t.Error("restored repository still shown as historical")
@@ -133,5 +159,27 @@ func TestFindingScopeCanceledWhileSavingConfiguration(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("monitoring snapshot ignored cancellation")
+	}
+}
+
+func TestTodayViewValidationAndPrivacy(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	id := seedConsoleDependabot(t, db, "repo", 1, "CVE-2099-1234")
+	at := srv.consoleTime()
+	_, err := db.RecordInvestigation(t.Context(), store.InvestigationChange{Action: "create", Name: "private-title", Owner: "private-owner", Reason: "private-reason", Actor: "private-user", Due: at.Add(time.Hour), Findings: []string{id}}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := nativeConsoleRequest(t, srv, "GET", "/security?today=1&owner=1", 200)
+	if !strings.Contains(body, id) || strings.Contains(body, "private-") || !strings.Contains(body, "本番影響未確認") {
+		t.Error("assignment, privacy, or uncertainty")
+	}
+	for _, q := range []string{"owner=0", "due=review", "due=overdue"} {
+		if strings.Contains(nativeConsoleRequest(t, srv, "GET", "/security?today=1&"+q, 200), id) {
+			t.Error(q)
+		}
+	}
+	for _, q := range []string{"owner=-1", "owner=1&owner=2", "due=bad", "today=2", "offset=-1"} {
+		findingsAPIRequest(t, srv, "GET", "/security?today=1&"+q, 400)
 	}
 }
