@@ -7,6 +7,35 @@
     <a class="btn btn-ghost interactive-scale" href="/settings#ai-evaluation">AI 評価の設定へ戻る</a>
   </div>
   <p>和訳・要約に使う接続先から、モデル一覧だけを取得します。原文や検出記録は送りません。</p>
+  <section class="card" aria-labelledby="saved-heading">
+    <h2 id="saved-heading">この端末の OpenAI 互換設定</h2>
+    {{if .Notice}}<p class="msg msg-success" role="status">{{.Notice}}</p>{{end}}
+    {{if .Problem}}<p class="msg msg-error" role="alert">{{.Problem}}</p>{{end}}
+    <form method="post" action="/settings/ai">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button class="btn btn-ghost interactive-scale" name="action" value="show">保存した設定を表示</button>
+      <button class="btn btn-primary interactive-scale" name="action" value="test">保存先の接続テスト</button>
+      <p class="field-hint">テストは保存済みの設定を使います。入力中の変更は先に保存してください。</p>
+    </form>
+    <form method="post" action="/settings/ai" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <div class="field"><label for="ai-base">API ルート URL</label>
+        <input type="url" required id="ai-base" name="base" value="{{.Saved.Base}}" placeholder="https://api.openai.com/v1" maxlength="512" aria-describedby="ai-base-help">
+        <p class="field-hint" id="ai-base-help">キーを含まない HTTPS URL を入力します。ループバック IP に限り HTTP も使えます。</p></div>
+      <div class="field"><label for="ai-model">モデル ID</label>
+        <input type="text" required id="ai-model" name="model" value="{{.Saved.Model}}" maxlength="200" spellcheck="false"></div>
+      <div class="field"><label for="ai-key">API キー</label>
+        <input type="password" id="ai-key" name="key" autocomplete="new-password" maxlength="1024" aria-describedby="ai-key-help">
+        <p class="field-hint" id="ai-key-help">保存のたびに入力してください。ループバック IP では空欄でキーなしに設定できます。</p></div>
+      <button class="btn btn-primary interactive-scale" name="action" value="save">この端末に保存</button>
+      <p class="field-hint">OS の資格情報ストアに1件だけ保存し、前の設定を置き換えます。和訳・要約の CLI では <code>--provider saved</code> を指定します。自動評価と環境変数には影響しません。</p>
+    </form>
+    <details class="finding-context"><summary>この端末の設定を削除</summary>
+      <form method="post" action="/settings/ai"><input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <button class="btn btn-ghost interactive-scale" name="action" value="delete">URL・モデル・キーを削除する</button>
+      </form>
+    </details>
+  </section>
   {{if .Checked.ID}}
   <section class="card" aria-labelledby="models-heading">
     <h2 id="models-heading">{{.Checked.Name}}</h2>
@@ -49,7 +78,7 @@
     </ul>
   </section>
   <section class="card" aria-labelledby="setup-heading">
-    <h2 id="setup-heading">OpenAI 互換サービスを追加する</h2>
+    <h2 id="setup-heading">環境変数で接続先を追加する</h2>
     <p>本体を起動する環境で、接続先ごとに URL とキーを対で設定して本体を再起動してください。削除する場合は両方を解除します。</p>
     <p class="field-hint">URL は HTTPS の API ルートまで指定します。例 <code>https://provider.example/v1</code>。ループバック IP では HTTP とキーの省略が可能です。キーを画面に入力する必要はありません。</p>
     <details class="finding-context">
