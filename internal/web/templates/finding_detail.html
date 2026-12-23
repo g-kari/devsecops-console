@@ -59,9 +59,9 @@
     <div><dt>Region</dt><dd>{{findingOrUnknown .Detail.Asset.Region}}</dd></div>
     <div><dt>Environment</dt><dd>{{findingOrUnknown .Detail.Asset.Environment}}</dd></div>
     <div><dt>Criticality</dt><dd>{{findingOrUnknown .Detail.Asset.Criticality}}</dd></div>
-  </dl><p class="finding-section-note">Asset の属性は保存された値です。ここでは重要度やリスクスコアを推測しません。</p></section>
+  </dl>{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">Asset の属性は保存された値です。ここでは重要度やリスクスコアを推測しません。</p>{{if eq displaydetail "simple"}}</details>{{end}}</section>
 </div>
-<section aria-labelledby="finding-threat-heading"><div class="section-heading"><h2 id="finding-threat-heading">脅威情報の根拠</h2></div><p class="finding-section-note">EPSS と KEV の鮮度は独立です。Fresh は公開・観測がともに 72 時間以内。欠落は安全や非掲載の証拠ではありません。</p><div class="finding-detail-grid">{{template "nativeFindingSignal" .EPSS}}{{template "nativeFindingSignal" .KEV}}</div></section>
+<section aria-labelledby="finding-threat-heading"><div class="section-heading"><h2 id="finding-threat-heading">脅威情報の根拠</h2></div>{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">EPSS と KEV の鮮度は独立です。Fresh は公開・観測がともに 72 時間以内。欠落は安全や非掲載の証拠ではありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}<div class="finding-detail-grid">{{template "nativeFindingSignal" .EPSS}}{{template "nativeFindingSignal" .KEV}}</div></section>
 {{template "nativeRelated" .}}
 {{template "nativeObservations" .}}
 {{template "nativeEvents" .}}
@@ -87,7 +87,7 @@
 <p class="text-muted">{{if .Related.CVEID}}{{.Related.CVEID}} / 選択中の記録を除く {{.Related.Total}} 件。元の記録や履歴は個別に残ります。{{else}}明示的な CVE がないため関連付けしません。{{end}}</p>
 <nav class="finding-jumps" aria-label="関連記録の参照">{{if .Related.CVEID}}<a href="/findings/actions?cve={{.Related.CVEID}}">資産別の出典</a>{{end}}<a href="{{.RelatedURL}}">関連 JSON</a></nav>
 {{with .Anchor}}
-<p class="finding-section-note">各ページで選択中の記録と照合します。手入力の配備情報や参考パスは一致の根拠に使いません。片方の記録がなくても、未検出や解消とは判断できません。</p>
+{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">各ページで選択中の記録と照合します。手入力の配備情報や参考パスは一致の根拠に使いません。片方の記録がなくても、未検出や解消とは判断できません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
 {{template "findingProvenance" .}}
 {{end}}
 {{if .Rows}}{{template "nativeFindingRows" .Rows}}{{else}}<p class="finding-empty">このページに関連 Finding はありません。{{if and .Anchor (eq .Related.Total 0)}}比較不能　監視範囲内に他の記録がありません。検査の有無は不明です。{{end}}</p>{{end}}

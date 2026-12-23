@@ -1,6 +1,6 @@
 {{define "layout"}}
 <!DOCTYPE html>
-<html lang="ja" data-theme="{{consoleTheme}}">
+<html lang="ja" data-theme="{{consoleTheme}}" data-size="{{displaysize}}" data-density="{{displaydensity}}" data-detail="{{displaydetail}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1347,6 +1347,17 @@
       main > .card, main > section + section { margin-bottom: 1.5rem; }
       main .finding-filter-grid { gap: 1rem; }
     }
+    html[data-size="large"] { font-size: 115%; }
+    [data-density="compact"] main .table-wrap :is(td, th),
+    [data-density="compact"] main .finding-list .finding-item,
+    [data-density="compact"] main :is(.settings-entry, .console-metric, .log-entry, .finding-facts > div) { padding-block: .5rem; }
+    [data-density="compact"] main .card { padding: .875rem; margin-bottom: .875rem; }
+    .display-help { margin-block: .75rem; }
+    .display-help > summary { color: var(--color-link); cursor: pointer; text-decoration: underline; }
+    #page-progress:not(:empty) {
+      position: fixed; inset: .75rem auto auto 50%; transform: translateX(-50%); z-index: 1000;
+      padding: .5rem 1rem; border-radius: var(--radius); background: var(--color-text); color: var(--color-bg); pointer-events: none;
+    }
   </style>
 </head>
 <body class="{{block "bodyClass" .}}findings-console legacy-console{{end}}">
@@ -1371,6 +1382,29 @@
     {{template "content" .}}
   </main>
   {{block "liveUpdates" .}}
+  <div role="status" id="page-progress"></div>
+  <script data-cfasync="false">
+  (() => {
+    const status = document.getElementById('page-progress');
+    let timer;
+    function clear() {
+      clearTimeout(timer);
+      status.textContent = '';
+    }
+    window.addEventListener('pageshow', clear);
+    window.addEventListener('pagehide', clear);
+    window.navigation?.addEventListener('navigate', event => {
+      clear();
+      if (event.hashChange || event.downloadRequest != null || event.destination.sameDocument ||
+          new URL(event.destination.url).origin !== location.origin) return;
+      event.signal.addEventListener('abort', clear, { once: true });
+      timer = setTimeout(() => {
+        status.textContent = event.formData ? '更新中…' : '読み込み中…';
+        timer = setTimeout(clear, 15000);
+      }, 300);
+    });
+  })();
+  </script>
   <div id="toast-container"></div>
   <script data-cfasync="false">
   (function() {
