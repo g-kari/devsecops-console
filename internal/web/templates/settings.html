@@ -16,6 +16,21 @@
 </header>
 {{if .Error}}<div class="msg msg-error" role="alert">{{.Error}}</div>{{end}}
 {{if .Flash}}<div class="msg msg-success" role="status">{{.Flash}}</div>{{end}}
+<details class="finding-context" {{if not .Config.Targets}}open{{end}}>
+  <summary id="first-run-checklist">初回導入・運用チェックリスト</summary>
+  <p class="finding-section-note">この一覧は確認の順序を示します。接続テストや収集を自動実行せず、起動環境・実際の接続・取得成功はここでは判定しません。</p>
+  <ol>
+    <li><strong>起動環境と保存先</strong> <span class="badge badge-pending">未確認</span><p>意図した起動方法・設定ファイル・保存先で開いているか照合してください。保存済み検出が0件でも、別の保存先が選択されていないとは限りません。</p></li>
+    <li><strong>監視対象</strong>
+      {{if .Config.Targets}}<span class="badge badge-info">設定に記載あり・未検証</span>
+      {{else}}<span class="badge badge-warn">設定に対象なし</span>{{end}}
+      <p>組織全体の指定や除外も照合します。記載件数は実際に検査したリポジトリ数ではありません。<a href="#monitor-targets">監視対象の設定へ</a></p>
+    </li>
+    <li><strong>GitHub接続</strong> <span class="badge badge-pending">未検証</span><p>使用する認証方式と対象を確認します。<a href="#github-app">GitHub Appの設定へ</a> ／ <a href="/settings/connectivity">疎通テスト画面へ（手動実行）</a>。疎通成功だけでは全範囲の収集成功を証明しません。</p></li>
+    <li><strong>収集の記録</strong> <span class="badge badge-pending">未確認</span><p><a href="/integrations/coverage">設定対象と収集記録を確認</a>。全範囲の成功記録、記録なし、取得失敗、一部取得、古い記録を区別してください。失敗時は前回の成功のみで現在の取得成功とは判断しません。</p></li>
+    <li><strong>検出結果</strong> <span class="badge badge-pending">未確認</span><p><a href="/integrations/inventory">対象別の収集結果・範囲を確認</a>し、対象と時点の一致する正常・検出ゼロだけを0件確認として扱います。未設定・未取得・失敗・母数不明をゼロ件と扱いません。<a href="/findings">保存済み対応一覧へ</a></p></li>
+  </ol>
+</details>
 <div class="settings-workspace">
 <nav class="settings-directory" aria-label="設定項目">
   <div class="settings-search" hidden>
@@ -668,10 +683,12 @@ function initSettings(root, view) {
     showLinks(false);
   }
   let selectedSection = '';
+  let selectionInitialized = false;
   general.addEventListener('formdata', event => {
     if (selectedSection) event.formData.set('settings_section', selectedSection);
   });
   function select(id, focus) {
+    selectionInitialized = true;
     const panel = panels.find(item => item.id === id);
     const save = content.querySelector('#settings-save');
     const target = panel || (id === save.id ? save : content);
@@ -691,6 +708,19 @@ function initSettings(root, view) {
   }
   function fromLocation() {
     const id = view?.location.hash.slice(1);
+    const checklist = root.querySelector('#first-run-checklist');
+    if (id === 'first-run-checklist' && checklist?.parentElement) {
+      // The checklist is outside the settings panels. Reveal it without
+      // replacing the current settings selection or resetting unsaved inputs.
+      if (!selectionInitialized) {
+        clearSearch();
+        select('monitor-targets', false);
+      }
+      checklist.parentElement.open = true;
+      checklist.focus({ preventScroll: true });
+      checklist.scrollIntoView({ block: narrow.matches ? 'start' : 'nearest' });
+      return;
+    }
     clearSearch();
     const target = select(id || 'monitor-targets', Boolean(id));
     if (id) target.scrollIntoView({ block: narrow.matches ? 'start' : 'nearest' });
