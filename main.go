@@ -247,6 +247,9 @@ func runApplication() string {
 
 	// WebUIサーバー起動
 	webSrv := web.New(cfg, *configPath, s, m)
+	if err := webSrv.ConfigureSeederFeedbackFromEnvironment(); err != nil {
+		slog.Warn("Seeder feedback not configured")
+	}
 	webSrv.SetResolutionProofs(proofs)
 	notificationSettingsChanged := make(chan struct{}, 1)
 	webSrv.SetEvaluatorConfigChanged(func(next config.Config) {
