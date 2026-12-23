@@ -129,7 +129,9 @@ func (p ConnectorCoveragePage) MonitoringSummary(targets []config.Target) string
 	var groups []counts
 	allowed := policy.MonitoringMatcher(targets)
 	for _, item := range p.allTargets {
-		if item.Kind == "repository" {
+		// Only Dependabot has the current repository policy represented by targets.
+		// Other sources supply their own independent recorded inventory.
+		if p.Source == "dependabot" && item.Kind == "repository" {
 			owner, repo, ok := strings.Cut(item.Scope, "/")
 			if !ok || !allowed(owner, repo) {
 				continue
