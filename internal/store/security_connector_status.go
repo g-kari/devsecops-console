@@ -3,13 +3,16 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/awscollect"
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/policy"
 )
 
 // ErrInvalidConnectorSnapshot identifies retained metadata that cannot safely be
@@ -136,6 +139,26 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 	}
 	defer func() { _ = tx.Rollback() }()
 	where, args := connectorStatusWhere(query, includeFeeds)
+	// Retain owner-level receipts and independent connectors. Filter before
+	// both the count and the page read, including exact scope lookups.
+	if targets, ok := ctx.Value(findingTargetsKey{}).([]config.Target); ok && (query.Source == "" || query.Source == "dependabot") {
+		var blocked []string
+		for _, target := range targets {
+			for _, repo := range target.Excludes {
+				if policy.Matches(target, target.Owner, repo) {
+					blocked = append(blocked, policy.NormalizeRepo(target.Owner, repo))
+				}
+			}
+		}
+		if len(blocked) > 0 {
+			data, err := json.Marshal(blocked)
+			if err != nil {
+				return ConnectorStatusPage{}, fmt.Errorf("encode connector exclusions: %w", err)
+			}
+			where += " AND (connector<>'dependabot' OR lower(scope) NOT IN (SELECT value FROM json_each(?)))"
+			args = append(args, string(data))
+		}
+	}
 	page := ConnectorStatusPage{
 		AsOf: query.AsOf.UTC(), Limit: query.Limit, Offset: query.Offset, Items: []ConnectorStatus{},
 		Boundary: ConnectorCoverageBoundary{Basis: "recorded_source_scope_pairs", AttemptHistory: "unknown"},
