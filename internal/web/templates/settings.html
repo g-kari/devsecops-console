@@ -262,6 +262,7 @@
     <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field"><label for="rss-enabled">定期取得</label><select id="rss-enabled" name="enabled"><option value="true" {{if .Config.RSS.Enabled}}selected{{end}}>有効</option><option value="false" {{if not .Config.RSS.Enabled}}selected{{end}}>停止</option></select></div>
     <div class="field"><label for="rss-interval">更新間隔</label><input id="rss-interval" type="text" name="refresh_interval" value="{{.Config.RSS.RefreshInterval}}" required></div>
+    <div class="field"><label for="rss-timeout">取得タイムアウト</label><input id="rss-timeout" type="text" name="request_timeout" value="{{.Config.RSS.RequestTimeout}}" aria-describedby="rss-timeout-hint" required><span class="field-hint" id="rss-timeout-hint">1フィード単位（例: 10s、1m）</span></div>
     <div class="field"><label for="rss-max">最大件数 / フィード</label><input id="rss-max" type="number" name="max_items_per_feed" min="1" max="1000" value="{{.Config.RSS.MaxItemsPerFeed}}" required></div>
     <div class="field"><label for="rss-retention">保存期間（日）</label><input id="rss-retention" type="number" name="retention_days" min="1" max="3650" value="{{.Config.RSS.RetentionDays}}" required></div>
     <button class="btn btn-ghost" type="submit">取得設定を保存</button>
