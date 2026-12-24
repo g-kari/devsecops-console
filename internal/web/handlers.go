@@ -876,6 +876,19 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "設定が更新されています。再読み込みしてから保存してください", http.StatusConflict)
 		return
 	}
+	pollInterval := s.cfg.PollInterval
+	if rows, ok := r.Form["poll_interval"]; ok {
+		if len(rows) != 1 {
+			http.Error(w, "監視間隔は正の時間値を1件指定してください", http.StatusBadRequest)
+			return
+		}
+		d, err := time.ParseDuration(rows[0])
+		if err != nil || d <= 0 {
+			http.Error(w, "監視間隔は正の時間値を指定してください", http.StatusBadRequest)
+			return
+		}
+		pollInterval = d
+	}
 	approvers, err := slackApprovers(r, s.cfg.Slack.AllowedUserIDs)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -895,12 +908,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		s.cfg.NotificationInterval = interval
 	}
 
-	// poll_interval
-	if v := r.FormValue("poll_interval"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil {
-			s.cfg.PollInterval = d
-		}
-	}
+	s.cfg.PollInterval = pollInterval
 
 	// log_level
 	if v := r.FormValue("log_level"); v != "" {
