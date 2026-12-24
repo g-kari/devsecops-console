@@ -435,12 +435,12 @@
       "phase": "Phase 1",
       "status": "partial",
       "owner": "風見一姫（オフライン取り込みの検証）",
-      "lastCheckedAt": "2026-12-08T23:42:21Z",
-      "lastProgressAt": "2026-12-08T22:45:02Z",
-      "activityAt": "2026-12-08T22:45:02Z",
-      "latestAchievement": "来歴・ファイル検証を通った同じTrivy報告を取り込み口へ渡す処理をPR化。試験用DBで再送・ファイル不一致・空の報告による消去防止を検証し、最新headのCIも成功。",
-      "waitReason": "最新headの独立レビュー待ち。実CIからの取得や製品との接続は未実施。",
-      "nextAction": "同じheadの独立レビューと統合後CIを確認してから、取得元に接続する工程に分ける。",
+      "lastCheckedAt": "2026-12-22T17:46:13Z",
+      "lastProgressAt": "2026-12-18T04:19:00Z",
+      "activityAt": "2026-12-18T04:19:00Z",
+      "latestAchievement": "PR #175 と #239 を main d67b347 に統合。検証済みTrivy CI報告を既存CLIへ渡すオフライン経路と合成データでの再送を確認。#241 を main 3a0e221 に統合し、照合済み来歴を保存、内容不一致を拒否する処理を追加。いずれも v0.6.6 のソースタグの履歴に含まれる。#175統合後のCheck・Trialは成功。#241直後のCheckは取消、Trialは成功。現main 730d7118 のCheck・Trialは成功。",
+      "waitReason": "実CI成果物を使った受入、実環境での接続・定期運用・端末の実動作は未確認。正式タグの祖先確認は個々の配布ファイルの動作を証明しない。",
+      "nextAction": "許可済みの検証環境で実CI成果物と取り込み結果の一致を確認する工程と、運用接続の工程を分ける。",
       "dependencies": [],
       "evidence": [
         {
@@ -474,6 +474,42 @@
         {
           "label": "Trivy最新head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48179694009"
+        },
+        {
+          "label": "PR #239",
+          "url": "https://github.com/g-kari/devsecops-console/pull/239"
+        },
+        {
+          "label": "PR #241",
+          "url": "https://github.com/g-kari/devsecops-console/pull/241"
+        },
+        {
+          "label": "#175/#239 統合後Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50218301732"
+        },
+        {
+          "label": "#175/#239 統合後Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50218301950"
+        },
+        {
+          "label": "#241直後Check（取消）",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50223739186"
+        },
+        {
+          "label": "#241直後Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50223739387"
+        },
+        {
+          "label": "現main Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50977389431"
+        },
+        {
+          "label": "現main Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50977389623"
+        },
+        {
+          "label": "正式版 v0.6.6",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
         }
       ],
       "plannedStart": null,
@@ -555,12 +591,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-16T16:49:39Z",
-      "lastProgressAt": "2026-12-16T16:41:15Z",
-      "activityAt": null,
-      "latestAchievement": "PR #226 で実装し、統合前。監視範囲を既存の検出・集計に反映。設定項目の検索、端末限定の AI モデル確認、GitHub App 読み取りと Windows 起動手順。#224 で環境・配備情報の入力を統合。",
-      "waitReason": "実サービスの設定、スマートフォン実機、正式版への収録は未確認。",
-      "nextAction": "監視再開後の表示と端末への反映を確認する。",
+      "lastCheckedAt": "2026-12-22T17:46:13Z",
+      "lastProgressAt": "2026-12-16T17:00:35Z",
+      "activityAt": "2026-12-16T17:00:35Z",
+      "latestAchievement": "PR #226 を main a41e0e16 に統合。監視範囲を既存の検出・集計に反映し、設定項目の検索、端末限定のAIモデル一覧確認、明示したリポジトリのGitHub App読み取りとWindowsサインイン時起動の設定を整備。#224 で環境・配備情報の入力を統合。#226統合後Check・Trial・Designは成功し、v0.6.6のソースタグの履歴にも含まれる。",
+      "waitReason": "実サービスの設定、スマートフォン実機、利用端末での正式版の受入は未確認。",
+      "nextAction": "利用許可済みの検証環境で監視対象の再登録後の表示・集計を確認する。利用端末への反映は別工程。",
       "dependencies": [
         "K274"
       ],
@@ -632,6 +668,22 @@
         {
           "label": "現行mainの Design system",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/49704618826"
+        },
+        {
+          "label": "#226統合後Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414313"
+        },
+        {
+          "label": "#226統合後Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414644"
+        },
+        {
+          "label": "#226統合後Design",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/49853414579"
+        },
+        {
+          "label": "正式版 v0.6.6",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
         }
       ],
       "plannedStart": null,
@@ -1042,12 +1094,12 @@
       "phase": "Phase 2",
       "status": "partial",
       "owner": "風見一姫（OCSF取り込み前処理）",
-      "lastCheckedAt": "2026-12-09T00:46:01Z",
-      "lastProgressAt": "2026-12-08T23:41:39Z",
-      "activityAt": "2026-12-08T23:41:39Z",
-      "latestAchievement": "ASFF変換は統合済み。別形式のOCSF 1.6.0はInspectorの限定オフライン変換をPR化し、最終headのCheck・Trialが成功。",
-      "waitReason": "OCSFは独立レビュー待ちで未マージ。実AWS・GuardDuty直接取得・DBへの接続なし。",
-      "nextAction": "同じheadの独立レビューとマージ条件を確認。実AWSの形式確認・他形式・ページ間処理は別工程。",
+      "lastCheckedAt": "2026-12-22T17:46:13Z",
+      "lastProgressAt": "2026-12-18T10:57:41Z",
+      "activityAt": "2026-12-18T10:57:41Z",
+      "latestAchievement": "ASFF変換とOCSFの限定オフライン変換 #176 を統合。後続 #245 を main e2bf1fe0 に統合し、ASFF、OCSF（Inspector／GuardDuty）とGuardDutyの限定形式を、検出元・資産の出典を保った共通Findingに変換する処理を追加。合成検証を実施。#176、#245 とも統合後のCheck・Trialは成功し、v0.6.6 のソースタグの履歴にも含まれる。",
+      "waitReason": "実AWS応答・アカウント接続・継続収集、実データでのDB/UI受入、配布ファイルの実行は未確認。",
+      "nextAction": "許可済み検証環境でAWSの実形式と変換結果を照合する。実AWS接続の判断と継続収集は別工程。",
       "dependencies": [],
       "evidence": [
         {
@@ -1077,6 +1129,30 @@
         {
           "label": "OCSF最新head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/48189123205"
+        },
+        {
+          "label": "PR #245",
+          "url": "https://github.com/g-kari/devsecops-console/pull/245"
+        },
+        {
+          "label": "#176統合後Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50277132665"
+        },
+        {
+          "label": "#176統合後Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50277132592"
+        },
+        {
+          "label": "#245統合後Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50280928560"
+        },
+        {
+          "label": "#245統合後Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/50280928668"
+        },
+        {
+          "label": "正式版 v0.6.6",
+          "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.6"
         }
       ],
       "plannedStart": null,
