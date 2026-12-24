@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-24T17:45:40.000Z",
+  "checkedAt": "2026-12-24T19:38:55.974Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-24T16:51:36Z",
-  "lastSubstantiveProgressLabel": "設定UI・配備版観測モデル・保存済みSBOM表示の通常PRを作成（未統合）",
+  "lastSubstantiveProgressAt": "2026-12-24T18:47:50Z",
+  "lastSubstantiveProgressLabel": "監視間隔の入力検証 #298・SBOM観測来歴 #299 の通常PRを作成。該当headの対象CI成功、未統合",
   "lastCodeMergeAt": "2026-12-23T19:43:38Z",
   "mainSha": "06eade463f48fbb1d29884e6b6aa9ee200364952",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）は別工程。設定カバレッジの棚卸し #289 統合済み。設定UI #292・#293・#294、配備版観測モデル #295、保存済みSBOM表示 #296 の5件は未統合。#292〜#296 は該当headの対象CI成功（#296 はUI比較の初回失敗後、同一headの再試行で成功）。正式レビューと必要な保護条件、個別UI検証を確認してから統合する。配布や実環境検証は未実施。",
+  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）は別工程。設定カバレッジ棚卸し #289 統合済み。設定UI #292・#293・#294・#298、配備版観測モデル #295、SBOM表示 #296・保存済み観測来歴 #299 は未統合。7件の該当headで対象CI成功（#296 はUI比較の同一head再試行成功）。公開資料更新 #297 も未統合で、更新後headのCIを確認する。正式レビュー・必要な保護条件・接続/表示一連の受入、配布は未完。",
   "openPullRequests": [
     {
       "number": 165,
@@ -82,13 +82,37 @@
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/296"
+    },
+    {
+      "number": 297,
+      "title": "docs: 設定・配備版・SBOMの未統合候補とCIをロードマップに反映",
+      "headSha": "879bd98ff1cb03daf711512162d1d38174589ea3",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/297"
+    },
+    {
+      "number": 298,
+      "title": "fix: 監視間隔の不正入力を保存前に拒否する (KAZAMI-450)",
+      "headSha": "8487dbc11f21a5558a9950011e7fc512f720fa34",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/298"
+    },
+    {
+      "number": 299,
+      "title": "feat: SBOMの保存済み観測と来歴を区別して参照 (KAZAMI-452)",
+      "headSha": "1547f1072d9d4d73d6fe918101592f97ade80258",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/299"
     }
   ],
   "ci": {
     "status": "success",
     "label": "main 06eade463f：Check・Trial artifacts 成功。未統合の各PRの検証結果とは別。製品配備と実機動作は未確認。",
     "url": "https://github.com/g-kari/devsecops-console/actions/runs/51573131426",
-    "checkedAt": "2026-12-24T17:45:40.000Z"
+    "checkedAt": "2026-12-24T19:38:55.974Z"
   },
   "rows": [
     {
@@ -2032,12 +2056,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-24T17:45:40.000Z",
-      "lastProgressAt": "2026-12-24T14:44:11Z",
+      "lastCheckedAt": "2026-12-24T19:38:55.974Z",
+      "lastProgressAt": "2026-12-24T18:46:50Z",
       "activityAt": null,
-      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース上で確認、14行は編集導線未確認（統合済み基準）。追加候補は RSS取得タイムアウト #292、営業日カレンダー #293、既存AI要約接続先カード #294。#292〜#294の対象Check・Trial artifacts・UI screenshots・Design systemは該当headで成功。3件はすべて未統合。CLI・環境変数・別ストアの全網羅と設定の動的反映は未検証。",
-      "waitReason": "3件の独立確認、必要なブランチ保護・正式レビュー条件、対象フォームの個別ブラウザー受入は未完。#287初回導入UI等との変更重複を避ける。正式版には未収録。",
-      "nextAction": "該当headの検証結果を維持し、正規マージ条件を確認して順次統合・事後確認。設定元、保存値と実効値を分け、他設定のWeb対応を継続する。",
+      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース上で確認、14行は編集導線未確認（統合済み基準）。追加候補は RSS取得タイムアウト #292、営業日カレンダー #293、既存AI要約接続先カード #294。#292〜#294の対象Check・Trial artifacts・UI screenshots・Design systemは該当headで成功。3件はすべて未統合。CLI・環境変数・別ストアの全網羅と設定の動的反映は未検証。 #298 で監視間隔の空欄・不正・非正数・重複入力を保存前に拒否する候補を作成。対象Check・Trial artifacts・UI screenshots成功。計4件の設定候補が未統合。",
+      "waitReason": "4件の正式レビュー・必要なブランチ保護条件、対象フォームの個別ブラウザー受入と組合せ検証が未完。",
+      "nextAction": "4件を正規条件で統合・組合せ検証する。画面選択→入力→検証→保存→実効設定（再起動の有無・設定元）→次回収集の状態まで確認する。新規設定のWeb導線漏れを検査するCIを追加する。",
       "dependencies": [
         "K445",
         "K286"
@@ -2086,6 +2110,22 @@
         {
           "label": "#294 Check",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51607412162"
+        },
+        {
+          "label": "#298（未統合）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/298"
+        },
+        {
+          "label": "#298 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745199"
+        },
+        {
+          "label": "#298 Trial artifacts",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745077"
+        },
+        {
+          "label": "#298 UI screenshots",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745088"
         }
       ],
       "plannedStart": null,
@@ -2097,12 +2137,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-24T17:45:40.000Z",
+      "lastCheckedAt": "2026-12-24T19:38:55.974Z",
       "lastProgressAt": "2026-12-24T15:52:25Z",
       "activityAt": null,
       "latestAchievement": "未統合の #295 で、正規化済み配備メタデータを扱う限定モデルを追加。配備版とRelease版、配備時刻と観測時刻、前回成功と最新失敗、段階配備の全version・配分、版対応不明を区別。現headのCheck・Trial artifacts・UI screenshots成功。既存の検出単位の手入力は未変更。収集・DB・UIへの接続と実配備情報の取得は未実施。",
       "waitReason": "#295 の独立確認、必要なブランチ保護・正式レビュー条件が未完。データ移行、自動収集、地域・公開条件の確定、実際の環境照合は未実施。",
-      "nextAction": "限定モデルの統合条件を確認後、許可済み配備元メタデータの取得と保存、資産・配備先・環境の共有情報、Web表示へ接続する。手入力や旧観測の保持と不明表示を確認し、Release版を実配備版と混同しない。",
+      "nextAction": "限定モデルの統合条件を確認後、許可済み配備元メタデータの取得・保存と資産/配備先/環境の共有設定へ接続する。検出0件でも資産を設定でき、同一資産の複数Findingが共有情報を参照すること、旧手入力の衝突と不明を明示すること、配備版・成果物の識別子が自動照合できない場合は未確認となることを検証する。",
       "dependencies": [
         "K400",
         "K421",
@@ -2147,12 +2187,12 @@
       "phase": "運用",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-24T17:45:40.000Z",
-      "lastProgressAt": "2026-12-24T16:51:36Z",
+      "lastCheckedAt": "2026-12-24T19:38:55.974Z",
+      "lastProgressAt": "2026-12-24T18:47:50Z",
       "activityAt": null,
-      "latestAchievement": "未統合の #296 で、既存のCycloneDX報告から対象配布資産と保存済み情報が一致する場合にのみ、資産詳細へ文書・部品件数等と0件／欠落／部分／失敗／未確認を区別して表示する限定候補を作成。Check・Trial artifacts・Design system成功。UI screenshotsは変更前の比較段階で初回失敗したが、同一headの失敗ジョブの1回の再試行で成功。個別表示の実操作、自動取得・配備実績の証明・実検査は未実施。",
-      "waitReason": "#296 の個別表示の受入、独立確認、必要なブランチ保護・正式レビュー条件が未完。既存SBOMの継続取得・不足情報から設定へ戻る導線・実環境受入は未完。",
-      "nextAction": "該当headのCI成功を維持し、個別表示の受入と正式統合条件を満たす。次に設定済み格納元の参照、配備版/build/digestとの照合、不足時の設定導線と保存後の復帰を実装する。",
+      "latestAchievement": "未統合の #296 で、既存のCycloneDX報告から対象配布資産と保存済み情報が一致する場合にのみ、資産詳細へ文書・部品件数等と0件／欠落／部分／失敗／未確認を区別して表示する限定候補を作成。Check・Trial artifacts・Design system成功。UI screenshotsは変更前の比較段階で初回失敗したが、同一headの失敗ジョブの1回の再試行で成功。個別表示の実操作、自動取得・配備実績の証明・実検査は未実施。 #299 は同一の保存済み対象に対する最新受信・有効な最新試行・現在の有効証拠を分離する読取モデルを追加。対象Check・Trial artifacts・UI screenshots成功。#296画面との接続は未実施。",
+      "waitReason": "#296・#299は未統合。個別表示・来歴の結合受入、正式レビュー・必要なブランチ保護条件が未完。既存SBOMの継続取得、資産単位の設定と復帰、実配備照合は未実施。",
+      "nextAction": "2候補の統合条件確認後、検出が0件でも資産からSBOM格納元を指定→既存文書を取得→配備された成果物と照合→資産詳細・検出一覧に戻る一連の導線を作り、文書SHAと成果物SHA、明示0・未取得・旧版・失敗を分けて検証する。件数と来歴を同一の読み取り状態で表示する。",
       "dependencies": [
         "K284",
         "K287",
@@ -2187,6 +2227,22 @@
         {
           "label": "#296 UI screenshots（再試行成功）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51628666359"
+        },
+        {
+          "label": "#299（未統合）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/299"
+        },
+        {
+          "label": "#299 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646891837"
+        },
+        {
+          "label": "#299 Trial artifacts",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646891919"
+        },
+        {
+          "label": "#299 UI screenshots",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646891844"
         }
       ],
       "plannedStart": null,
@@ -2755,10 +2811,22 @@
   ],
   "updates": [
     {
-      "at": "2026-12-24T17:45:40.000Z",
+      "at": "2026-12-24T19:38:55.974Z",
       "type": "履歴アーカイブ",
-      "text": "表示上限により外した更新は直前の固定版からたどれます。従来のアーカイブも固定版に保持。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/06eade463f48fbb1d29884e6b6aa9ee200364952/docs/site-roadmap.json"
+      "text": "表示上限により外した履歴は直前の固定版（#297の更新前候補）からたどれます。従来のアーカイブも保持。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/879bd98ff1cb03daf711512162d1d38174589ea3/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-24T18:47:50Z",
+      "type": "候補作成",
+      "text": "#299 保存済みSBOMの受信・最新試行・有効証拠を分離する限定候補を作成。該当headの対象CI成功、UI接続・統合・実配備は未確認。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/299"
+    },
+    {
+      "at": "2026-12-24T18:46:50Z",
+      "type": "候補作成",
+      "text": "#298 監視間隔不正入力の保存前拒否候補を作成。該当headの対象CI成功、保存後の実効反映と組合せ検証は未完。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/298"
     },
     {
       "at": "2026-12-24T16:51:36Z",
@@ -2809,12 +2877,6 @@
       "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/devsecops-roadmap.md"
     },
     {
-      "at": "2026-12-24T07:49:23.308Z",
-      "type": "履歴アーカイブ",
-      "text": "上限により外した過去の更新記録は、直前の固定版からすべてたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/site-roadmap.json"
-    },
-    {
       "at": "2026-12-24T04:38:02Z",
       "type": "公開資料統合",
       "text": "#266をmainに統合。Trivy・AWS形式変換・資産UIの3行を訂正。統合後Check6・Trial9成功。",
@@ -2825,12 +2887,6 @@
       "type": "正式版",
       "text": "v0.6.9を公開。配布物13件を確認、端末適用は未確認。",
       "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.9"
-    },
-    {
-      "at": "2026-12-22T02:39:56Z",
-      "type": "履歴アーカイブ",
-      "text": "表示上限で外した履歴と従来のアーカイブは、更新前の固定版からたどれます。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/cff6e2ed63cc4ebad01c570e341f8f89fa6433de/docs/site-roadmap.json"
     },
     {
       "at": "2026-12-22T01:26:17Z",
