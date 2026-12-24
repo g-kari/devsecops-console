@@ -110,7 +110,11 @@ func TestPollRuntimeWebSaveChangesNextCollection(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := store.New()
-		defer s.Close()
+		defer func() {
+			if err := s.Close(); err != nil {
+				t.Errorf("close fixture store: %v", err)
+			}
+		}()
 		srv := web.New(cfg, path, s, nil)
 		var evaluatorChanges int
 		notifications, changed := bindSettingsChangeSignals(srv, func(config.Config) { evaluatorChanges++ })
