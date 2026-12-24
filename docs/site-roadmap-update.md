@@ -19,6 +19,8 @@
 
 ## 表示に収まる根拠リンク
 
+公開Siteは証拠リンク・更新履歴・CIリンクを、正規の `https://github.com/` URL または既存の `https://devsecops-console.0g0.workers.dev/` に限定する。外部公式資料はリポジトリ内の[参照文書](roadmap-external-references.md)に出典を保存し、そのGitHub URLを工程の根拠にする。単にHTTPSであるだけでは表示できない。 `TestPublicRoadmapLinkPolicy` がデータのリンク制約を検査する。
+
 工程（`rows` の各行）の `evidence` は30件以内にする。同じURLは意味を残したラベル1件にまとめる。上限に収まらない異なる根拠は、消さずに固定コミットの保存版からたどれるようにする。`TestPublicRoadmapEvidenceLimit` が上限を検査する。
 
 ## 更新履歴の上限
