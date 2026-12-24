@@ -2047,7 +2047,7 @@
         },
         {
           "label": "Cloudflare Worker deployments",
-          "url": "https://developers.cloudflare.com/api/workers/deployments/methods/list/"
+          "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/roadmap-external-references.md#cloudflare-worker-deployments"
         }
       ],
       "plannedStart": null,
@@ -2112,7 +2112,7 @@
         },
         {
           "label": "Trivy公式Client/Server",
-          "url": "https://trivy.dev/docs/latest/guide/references/modes/client-server/"
+          "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/roadmap-external-references.md#trivy-client-server"
         }
       ],
       "plannedStart": null,
