@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-24T08:45:13.206Z",
+  "checkedAt": "2026-12-24T10:48:43.334Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-24T04:38:02Z",
-  "lastSubstantiveProgressLabel": "#266を統合し、Trivy・AWS形式変換・資産UIの公開工程を訂正",
+  "lastSubstantiveProgressAt": "2026-12-24T10:36:22Z",
+  "lastSubstantiveProgressLabel": "設定カバレッジの棚卸しと公開ロードマップのリンク規則修正を統合",
   "lastCodeMergeAt": "2026-12-23T19:43:38Z",
-  "mainSha": "3277036fda385a481ad3096a948777d0e823a190",
+  "mainSha": "e51114a409917c355374f6c864183de116018c94",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）を公開。修正証拠・担当別対応一覧・Seederご意見機能のコードを含む。利用端末・実サービス接続・画像転送は未確認。#287初回導入チェックリストはCI成功、#286監視範囲修正はブラウザー受入の通信監査失敗でHOLD。両方未統合。 全設定の画面化、配備先情報の自動収集、既存SBOMの参照、独立したTrivy検査、隔離ローカル受入の5工程を追加計画（未実装）。",
+  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）は別工程。#289で設定YAMLの61行を棚卸し、37行の既存Web導線をソースで確認したが設定UI追加は未完。#290の修正で公開ロードマップは35→44工程の表示を復旧。#287初回導入チェックリストは未統合、#286監視範囲修正は検証保留。次は通常のアプリ設定項目を段階的にWeb対応する。",
   "openPullRequests": [
     {
       "number": 165,
@@ -45,10 +45,10 @@
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "main 3277036f：Check 6、Trial 9の計15ジョブ成功。Windows x64・macOS arm64 smokeを含む。正式版・利用者端末の動作確認とは別。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/51510718511",
-    "checkedAt": "2026-12-24T08:45:13.206Z"
+    "status": "pending",
+    "label": "main e51114a4：Check 成功、Trial artifacts 実行中。#289・#290のPR時Check/Trial/UI screenshotsは成功。製品配備や実機の動作確認とは別",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/51567023905",
+    "checkedAt": "2026-12-24T10:48:43.334Z"
   },
   "rows": [
     {
@@ -1990,14 +1990,14 @@
       "id": "K450",
       "title": "全設定のWeb UI化・プロバイダー選択",
       "phase": "画面",
-      "status": "planned",
+      "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
-      "lastProgressAt": null,
+      "lastCheckedAt": "2026-12-24T10:48:43.334Z",
+      "lastProgressAt": "2026-12-24T10:35:28Z",
       "activityAt": null,
-      "latestAchievement": "管理画面で設定を完結させる追加計画。現行の設定UIと設定APIを照合し、カード選択から設定・接続確認への統一を検討。",
-      "waitReason": "設定項目ごとの対応表、未対応範囲、実装は未完。",
-      "nextAction": "設定スキーマ・CLI・環境変数を照合し、共通画面、秘密非表示、保存と再起動の区別、回帰試験を段階実装する。",
+      "latestAchievement": "PR #289を統合。YAMLの61行を分類し、一般画面27行・専用導線10行をソース上で確認、14行は編集導線未確認。CLI・環境変数・別ストアの全網羅と設定の動的反映は未検証。",
+      "waitReason": "設定UIの追加、入力検証・保存・再起動後の確認、プロバイダー選択カードは未完。#287初回導入UIとの変更重複を避ける。",
+      "nextAction": "既存の安全な保存・入力検証を再利用し、通常のアプリ設定項目を小分けでWeb対応する。設定元、保存値と実効値を分ける。",
       "dependencies": [
         "K445",
         "K286"
@@ -2014,6 +2014,14 @@
         {
           "label": "初回導入 PR #287",
           "url": "https://github.com/g-kari/devsecops-console/pull/287"
+        },
+        {
+          "label": "設定カバレッジの棚卸し（#289）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/289"
+        },
+        {
+          "label": "統合済み設定カバレッジ",
+          "url": "https://github.com/g-kari/devsecops-console/blob/e51114a409917c355374f6c864183de116018c94/docs/settings-web-coverage.md"
         }
       ],
       "plannedStart": null,
@@ -2647,6 +2655,24 @@
   ],
   "updates": [
     {
+      "at": "2026-12-24T10:48:43.334Z",
+      "type": "履歴アーカイブ",
+      "text": "表示上限により外した更新は直前の固定版からたどれます。従来のアーカイブも固定版に保持。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/e51114a409917c355374f6c864183de116018c94/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-24T10:36:22Z",
+      "type": "公開表示復旧",
+      "text": "PR #290を統合。一次資料リンクをリポジトリ内参照文書に集約し既存の表示条件を維持。公開画面と手動再取得で44工程表示を確認。Site再配備なし。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/290"
+    },
+    {
+      "at": "2026-12-24T10:35:28Z",
+      "type": "設定棚卸し統合",
+      "text": "PR #289を統合。YAMLの61行を分類、27一般フォーム・10専用導線、14編集未確認などを明示。製品の設定UI追加・動的受入は未完。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/289"
+    },
+    {
       "at": "2026-12-24T08:45:13.206Z",
       "type": "計画追加",
       "text": "設定画面・資産配備情報・SBOM・Trivy検査・ローカル受入の5工程を計画に追加。コード実装・配布・実環境受入は未完。",
@@ -3227,24 +3253,6 @@
       "type": "検証",
       "text": "PR #101初回Trialは4 native/build job成功。PRイベントではmain-push限定readyは対象外で1 logical job skip。統合後の6 readyや新たな6配布ZIP確認とは分ける。",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43627602734/attempts/1"
-    },
-    {
-      "at": "2026-11-14T18:43:32Z",
-      "type": "起動診断観測",
-      "text": "PR #101初回Check全6job成功。実startupはfull/増分2296bytes、getVersion write51bytesのlocal処理5ms/first byte847ms/応答848msを収集。Node v24.22.2、Chrome157.0.8103.50のCDP/NetLog version一致、NetLog revision invalid/null。32ケース/10フロー/29 PNG、TCPキー0/record0/省略0を確認。旧PR100起動失敗のChrome版は不明で、正常run収集を失敗再現・根因修復とは扱わない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43627602737/attempts/1"
-    },
-    {
-      "at": "2026-11-14T17:36:20Z",
-      "type": "公開同期",
-      "text": "PR #100の正本・raw・候補全文一致、既存公開Siteの33工程、K305/K309詳細、実測ガント、検索/filter/reset・手動更新を確認済み。公開表示は16:15:08観測/15:51:18診断成果の歴史snapshot。Site再配備と新モバイルQAはしていない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/100"
-    },
-    {
-      "at": "2026-11-14T17:23:51Z",
-      "type": "検証",
-      "text": "PR #100統合後Trial全10job/6 readyはattempt 1成功。同一SHAの6実ZIPでCRC/digest/checksum/source-tree-run-attempt/manifestと全inner bytesを確認。4 native smokeと2 cross-compileを分け、配布UI/runtime・実機・署名公証・実loginは未検証、正式v0.5.0不変。Intel timeout根因修復ではない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43619220804/attempts/1"
     }
   ],
   "updateMode": "public-json",
