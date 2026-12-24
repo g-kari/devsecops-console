@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-24T07:49:23.308Z",
+  "checkedAt": "2026-12-24T08:45:13.206Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
   "lastSubstantiveProgressAt": "2026-12-24T04:38:02Z",
   "lastSubstantiveProgressLabel": "#266を統合し、Trivy・AWS形式変換・資産UIの公開工程を訂正",
@@ -9,7 +9,7 @@
   "mainSha": "3277036fda385a481ad3096a948777d0e823a190",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）を公開。修正証拠・担当別対応一覧・Seederご意見機能のコードを含む。利用端末・実サービス接続・画像転送は未確認。#287初回導入チェックリストはCI成功、#286監視範囲修正はブラウザー受入の通信監査失敗でHOLD。両方未統合。",
+  "currentFocus": "正式版 v0.6.9（配布物13件、タグ97b3642a）を公開。修正証拠・担当別対応一覧・Seederご意見機能のコードを含む。利用端末・実サービス接続・画像転送は未確認。#287初回導入チェックリストはCI成功、#286監視範囲修正はブラウザー受入の通信監査失敗でHOLD。両方未統合。 全設定の画面化、配備先情報の自動収集、既存SBOMの参照、独立したTrivy検査、隔離ローカル受入の5工程を追加計画（未実装）。",
   "openPullRequests": [
     {
       "number": 165,
@@ -48,7 +48,7 @@
     "status": "success",
     "label": "main 3277036f：Check 6、Trial 9の計15ジョブ成功。Windows x64・macOS arm64 smokeを含む。正式版・利用者端末の動作確認とは別。",
     "url": "https://github.com/g-kari/devsecops-console/actions/runs/51510718511",
-    "checkedAt": "2026-12-24T07:49:23.308Z"
+    "checkedAt": "2026-12-24T08:45:13.206Z"
   },
   "rows": [
     {
@@ -1985,6 +1985,162 @@
       ],
       "plannedStart": null,
       "plannedEnd": null
+    },
+    {
+      "id": "K450",
+      "title": "全設定のWeb UI化・プロバイダー選択",
+      "phase": "画面",
+      "status": "planned",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "管理画面で設定を完結させる追加計画。現行の設定UIと設定APIを照合し、カード選択から設定・接続確認への統一を検討。",
+      "waitReason": "設定項目ごとの対応表、未対応範囲、実装は未完。",
+      "nextAction": "設定スキーマ・CLI・環境変数を照合し、共通画面、秘密非表示、保存と再起動の区別、回帰試験を段階実装する。",
+      "dependencies": [
+        "K445",
+        "K286"
+      ],
+      "evidence": [
+        {
+          "label": "現行の設定説明",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/README.md"
+        },
+        {
+          "label": "既存AI設定",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/internal/web/ai_settings.go"
+        },
+        {
+          "label": "初回導入 PR #287",
+          "url": "https://github.com/g-kari/devsecops-console/pull/287"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
+      "id": "K451",
+      "title": "資産・環境・実配備版の共有と自動取得",
+      "phase": "画面",
+      "status": "planned",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "現行の手入力配備情報は検出単位。資産・配備先・環境ごとの共通情報に改め、Release・配備実績・地域・公開条件を取得する追加計画。",
+      "waitReason": "実際の収集設定、データ移行、版照合、露出判定の実装は未完。",
+      "nextAction": "既存の個別観測を保持し、設定済みの配備先の読み取りメタデータを根拠に共通化。複数版の配分、旧版、地域不明、公開条件未確認を分ける。",
+      "dependencies": [
+        "K400",
+        "K421",
+        "K450"
+      ],
+      "evidence": [
+        {
+          "label": "現行の配備情報仕様",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/findings-ui-spec.md"
+        },
+        {
+          "label": "配備証拠 PR #279",
+          "url": "https://github.com/g-kari/devsecops-console/pull/279"
+        },
+        {
+          "label": "Cloudflare Worker deployments",
+          "url": "https://developers.cloudflare.com/api/workers/deployments/methods/list/"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
+      "id": "K452",
+      "title": "不足情報の設定導線・既存SBOM参照",
+      "phase": "運用",
+      "status": "planned",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "既存のCycloneDX報告取込を利用し、不足情報の設定導線と配備対象に対応するSBOMの参照を追加する計画。",
+      "waitReason": "既存SBOMの自動参照・継続取得、Web導線、実環境受入は未完。",
+      "nextAction": "設定済みの格納元を調べ、配備版/build/digestを検証。未設定・未取得・失敗・旧版を区別し、設定後に元画面へ戻す。",
+      "dependencies": [
+        "K284",
+        "K287",
+        "K450",
+        "K451"
+      ],
+      "evidence": [
+        {
+          "label": "SBOM取込仕様",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/cyclonedx-sbom.md"
+        },
+        {
+          "label": "現行SBOM保存",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/internal/store/security_sbom.go"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
+      "id": "K453",
+      "title": "アプリ内Trivy依存パッケージ検査",
+      "phase": "Phase 3",
+      "status": "planned",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "現在のTrivy経路は報告取込が中心。設定済みの自分の成果物を対象とする独立した静的脆弱性検査を管理画面から扱う計画。",
+      "waitReason": "アプリからの実行管理・実環境接続・定期運用は未実装。",
+      "nextAction": "明示設定済みのローカル/CI成果物とSBOMを使った合成試験から開始し、既存取込・検査結果・未検査・失敗を分けて表示する。",
+      "dependencies": [
+        "K272",
+        "K450",
+        "K452"
+      ],
+      "evidence": [
+        {
+          "label": "現行Trivy取込CLI",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/cmd/import-trivy/main.go"
+        },
+        {
+          "label": "既存CI報告の検証",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/trivy-ci-replay.md"
+        },
+        {
+          "label": "Trivy公式Client/Server",
+          "url": "https://trivy.dev/docs/latest/guide/references/modes/client-server/"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
+    },
+    {
+      "id": "K454",
+      "title": "隔離ローカル環境での継続検証",
+      "phase": "運用",
+      "status": "planned",
+      "owner": "風見一姫（DevSecOps）",
+      "lastCheckedAt": "2026-12-24T08:45:13.206Z",
+      "lastProgressAt": null,
+      "activityAt": null,
+      "latestAchievement": "ローカルの合成データと通常の静的検査・単体/画面/回帰テストを中心とした追加検証計画。",
+      "waitReason": "選定ツールの適合性と対象版の検証は未確認。",
+      "nextAction": "機能の変更単位で設定・資産・依存関係・境界条件の検証を追加し、対象SHA・結果・未確認事項を記録する。",
+      "dependencies": [
+        "K286"
+      ],
+      "evidence": [
+        {
+          "label": "既存の画面受入仕様",
+          "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/findings-ui-spec.md"
+        }
+      ],
+      "plannedStart": null,
+      "plannedEnd": null
     }
   ],
   "milestones": [
@@ -2490,6 +2646,12 @@
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-24T08:45:13.206Z",
+      "type": "計画追加",
+      "text": "設定画面・資産配備情報・SBOM・Trivy検査・ローカル受入の5工程を計画に追加。コード実装・配布・実環境受入は未完。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/3277036fda385a481ad3096a948777d0e823a190/docs/devsecops-roadmap.md"
+    },
     {
       "at": "2026-12-24T07:49:23.308Z",
       "type": "履歴アーカイブ",
@@ -3083,12 +3245,6 @@
       "type": "検証",
       "text": "PR #100統合後Trial全10job/6 readyはattempt 1成功。同一SHAの6実ZIPでCRC/digest/checksum/source-tree-run-attempt/manifestと全inner bytesを確認。4 native smokeと2 cross-compileを分け、配布UI/runtime・実機・署名公証・実loginは未検証、正式v0.5.0不変。Intel timeout根因修復ではない。",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43619220804/attempts/1"
-    },
-    {
-      "at": "2026-11-14T17:12:15Z",
-      "type": "検証",
-      "text": "PR #100統合後Check全6jobはattempt 1成功。32ケース/10フロー/29 PNG、未完TCPキー0/record0/省略0、旧違反0、store不変・外部action0・残PID0を当時の実artifactで確認。初回失敗の取消や根因修復とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43619220847/attempts/1"
     }
   ],
   "updateMode": "public-json",
