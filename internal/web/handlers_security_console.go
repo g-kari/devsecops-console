@@ -33,6 +33,7 @@ type nativeAssetsPage struct {
 type nativeAssetPage struct {
 	Title                                      string
 	Detail                                     store.ConsoleAssetDetail
+	SBOM                                       assetSBOMView
 	Query                                      store.FindingQuery
 	Rows                                       []nativeFindingRow
 	PreviousURL, NextURL, FindingsURL, BackURL string
@@ -284,6 +285,7 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := nativeAssetPage{Title: "Asset 詳細", Detail: detail, Query: query, Rows: nativeFindingRows(detail.Findings), BackURL: back}
+	data.SBOM = assetSBOMSummary(r.Context(), id, detail.Asset, s.store.QuerySBOMCurrent)
 	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
 		s.nativeFindingReadError(w, r, "asset_context", err)
 		return
