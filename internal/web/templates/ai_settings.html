@@ -7,10 +7,75 @@
     <a class="btn btn-ghost interactive-scale" href="/settings#ai-evaluation">AI 評価の設定へ戻る</a>
   </div>
   <p>和訳・要約に使う接続先から、モデル一覧だけを取得します。原文や検出記録は送りません。</p>
+  {{if .Notice}}<p class="msg msg-success" role="status">{{.Notice}}</p>{{end}}
+  {{if .Problem}}<p class="msg msg-error" role="alert">{{.Problem}}</p>{{end}}
+  <section class="card" aria-labelledby="profiles-heading">
+    <h2 id="profiles-heading">和訳・要約の接続先を選ぶ</h2>
+    <p class="field-hint">URL の設定有無とモデル一覧の取得結果は別です。モデル一覧を取得しただけでは文章の生成可否は確認できません。カードを表示しても接続・保存は行いません。自動評価の接続設定とは独立しています。</p>
+    <div class="ai-provider-grid">
+      <article class="ai-provider-card" aria-labelledby="ai-profile-saved-heading" id="ai-profile-saved">
+        <h3 id="ai-profile-saved-heading">この端末の OpenAI 互換設定</h3>
+        <p class="field-hint">OS の資格情報ストアに保存する接続先。保存情報の表示・接続テスト・設定変更は専用フォームから個別に操作します。</p>
+        <a class="btn btn-primary interactive-scale" href="#saved-heading">端末の接続設定を開く</a>
+      </article>
+      {{range .Profiles}}
+      <article class="ai-provider-card" aria-labelledby="ai-profile-{{.ID}}-heading" id="ai-profile-{{.ID}}">
+        <h3 id="ai-profile-{{.ID}}-heading">{{.Name}}</h3>
+        <p>
+          {{if .BaseVariable}}
+          <span class="badge {{if .Configured}}badge-info{{else}}badge-pending{{end}}">{{if .Configured}}URL 設定あり{{else}}未設定{{end}}</span>
+          {{else}}
+          <span class="badge badge-info">既定の接続先</span>
+          {{end}}
+          {{if eq .ID $.Checked.ID}}
+            {{if $.Failed}}<span class="badge badge-error">今回取得失敗</span>{{else}}<span class="badge badge-info">今回取得成功</span>{{end}}
+          {{else}}
+          <span class="badge badge-pending">未確認</span>
+          {{end}}
+          {{if and (eq .ID $.Last) (or (ne .ID $.Checked.ID) $.Failed)}}<span class="badge badge-info">前回取得</span>{{end}}
+        </p>
+        {{if .BaseVariable}}
+          <p class="field-hint">環境変数 <code>{{.BaseVariable}}</code> と <code>{{.KeyVariable}}</code> で設定します。</p>
+        {{else}}
+          <p class="field-hint">この端末の既定のプロキシ ｜ 127.0.0.1:8645</p>
+        {{end}}
+        {{if .Configured}}
+          <form method="post" action="/settings/ai">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <button type="submit" class="btn btn-ghost interactive-scale" name="profile" value="{{.ID}}" aria-label="{{.Name}} のモデル一覧を取得">モデル一覧を取得</button>
+          </form>
+        {{else}}
+          <a class="btn btn-ghost interactive-scale" href="#setup-heading" aria-label="{{.Name}} の設定方法を確認">設定方法を確認</a>
+        {{end}}
+      </article>
+      {{end}}
+    </div>
+    <p class="field-hint">直近で取得できた接続先の番号だけをこのブラウザーに記憶します。「前回取得」は現在の接続状態を証明するものではありません。自動評価や CLI の設定は変わりません。</p>
+  </section>
+  {{if .Checked.ID}}
+  <section class="card" aria-labelledby="models-heading">
+    <h2 id="models-heading">{{.Checked.Name}}</h2>
+    {{if .Failed}}
+      <p class="msg msg-error" role="alert">一覧を取得できませんでした。接続先の起動状態、URL、認証設定とモデル一覧へのアクセス権を確認してください。</p>
+    {{else}}
+      <p role="status">モデルを {{.ModelCount}} 件取得しました。生成可否は未確認です。</p>
+      <h3>モデルを選んで実行手順を見る{{if gt .ModelCount 100}}（先頭100件）{{end}}</h3>
+      <p>開くだけでは生成しません。公開を確認した資料だけを <code>public.json</code> に用意し、同じ接続設定の端末で実行してください。実行時は外部送信や料金が発生する場合があります。</p>
+      {{range .Models}}
+        <details class="finding-context model-choice">
+          <summary>{{.}}</summary>
+          <p>macOS・Linux</p>
+          <code>./dependabot-alert-notice ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json</code>
+          <p>Windows PowerShell</p>
+          <code>cmd.exe /d /c ".\dependabot-alert-notice.exe ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json"</code>
+        </details>
+      {{end}}
+      <p>一覧を端末で確認する場合は本体のコマンドに続けて <code>ai models --provider {{.Checked.ID}}</code> を指定します。資料の形式は docs/ai-summary.md を参照してください。</p>
+    {{end}}
+  </section>
+  {{end}}
   <section class="card" aria-labelledby="saved-heading">
     <h2 id="saved-heading">この端末の OpenAI 互換設定</h2>
-    {{if .Notice}}<p class="msg msg-success" role="status">{{.Notice}}</p>{{end}}
-    {{if .Problem}}<p class="msg msg-error" role="alert">{{.Problem}}</p>{{end}}
     <form method="post" action="/settings/ai">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <button class="btn btn-ghost interactive-scale" name="action" value="show">保存した設定を表示</button>
@@ -35,47 +100,6 @@
         <button class="btn btn-ghost interactive-scale" name="action" value="delete">URL・モデル・キーを削除する</button>
       </form>
     </details>
-  </section>
-  {{if .Checked.ID}}
-  <section class="card" aria-labelledby="models-heading">
-    <h2 id="models-heading">{{.Checked.Name}}</h2>
-    {{if .Failed}}
-      <p class="msg msg-error" role="alert">一覧を取得できませんでした。接続先の起動状態、URL、認証設定とモデル一覧へのアクセス権を確認してください。</p>
-    {{else}}
-      <p role="status">モデルを {{.ModelCount}} 件取得しました。生成可否は未確認です。</p>
-      <h3>モデルを選んで実行手順を見る{{if gt .ModelCount 100}}（先頭100件）{{end}}</h3>
-      <p>開くだけでは生成しません。公開を確認した資料だけを <code>public.json</code> に用意し、同じ接続設定の端末で実行してください。実行時は外部送信や料金が発生する場合があります。</p>
-      {{range .Models}}
-        <details class="finding-context model-choice">
-          <summary>{{.}}</summary>
-          <p>macOS・Linux</p>
-          <code>./dependabot-alert-notice ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json</code>
-          <p>Windows PowerShell</p>
-          <code>cmd.exe /d /c ".\dependabot-alert-notice.exe ai generate --provider {{$.Checked.ID}} --model {{.}} --public &lt; public.json"</code>
-        </details>
-      {{end}}
-      <p>一覧を端末で確認する場合は本体のコマンドに続けて <code>ai models --provider {{.Checked.ID}}</code> を指定します。資料の形式は docs/ai-summary.md を参照してください。</p>
-    {{end}}
-  </section>
-  {{end}}
-  <section class="card" aria-labelledby="profiles-heading">
-    <h2 id="profiles-heading">接続先を確認する</h2>
-    <p class="field-hint">直近で取得できた接続先の番号だけをこのブラウザーに記憶します。自動評価や CLI の設定は変わりません。</p>
-    <ul class="settings-list">
-      {{range .Profiles}}{{if .Configured}}
-      <li class="settings-entry">
-        <div>
-          <strong>{{.Name}}</strong>
-          {{if eq .ID $.Last}}<span class="badge badge-info">前回取得</span>{{end}}
-          <p class="field-hint">{{if .BaseVariable}}URL 設定あり ｜ <code>{{.BaseVariable}}</code>{{else}}この端末の既定のプロキシ ｜ 127.0.0.1:8645{{end}}</p>
-        </div>
-        <form method="post" action="/settings/ai">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <button type="submit" class="btn btn-ghost interactive-scale" name="profile" value="{{.ID}}" aria-label="{{.Name}} のモデル一覧を取得">モデル一覧を取得</button>
-        </form>
-      </li>
-      {{end}}{{end}}
-    </ul>
   </section>
   <section class="card" aria-labelledby="setup-heading">
     <h2 id="setup-heading">環境変数で接続先を追加する</h2>
