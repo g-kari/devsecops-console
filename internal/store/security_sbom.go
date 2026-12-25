@@ -73,14 +73,26 @@ func latestSBOMAttempt(ctx context.Context, tx *sql.Tx, scope, kind string) (ada
 // attempt nor a late replacement is evidence of a current inventory or feed.
 func latestSBOM(ctx context.Context, tx *sql.Tx, scope, kind string) (adapter.SBOMUpdate, error) {
 	current, err := latestSBOMAttempt(ctx, tx, scope, kind)
-	if err != nil || current.Version == 0 {
+	if err != nil {
 		return current, err
 	}
-	stale, err := staleSBOMRevision(ctx, tx, current)
-	if stale || errors.Is(err, ErrIngestConflict) {
+	if current.Version != 0 {
+		stale, err := staleSBOMRevision(ctx, tx, current)
+		if stale || errors.Is(err, ErrIngestConflict) {
+			return adapter.SBOMUpdate{SBOMRequest: adapter.SBOMRequest{Status: "unknown"}}, nil
+		}
+		if err != nil {
+			return current, err
+		}
+	}
+	// Legacy complete rows must not claim known membership or qualify as
+	// matching peers unless the required list is present. Explicit empty
+	// lists remain complete, and the original attempt stays in history.
+	if current.Status == "complete" && ((kind == "sbom" && current.Components == nil) ||
+		(kind == "feed" && current.Advisories == nil)) {
 		return adapter.SBOMUpdate{SBOMRequest: adapter.SBOMRequest{Status: "unknown"}}, nil
 	}
-	return current, err
+	return current, nil
 }
 
 // Rebuild the bounds from revision metadata, including late and partial
