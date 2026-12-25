@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-25T07:49:58.593Z",
+  "checkedAt": "2026-12-25T08:52:03.374Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-25T07:49:08Z",
-  "lastSubstantiveProgressLabel": "#295 Cloudflare公式応答の正規化アダプタ、独立レビュー2指摘修正、全体通常3988件成功。未統合。",
+  "lastSubstantiveProgressAt": "2026-12-25T08:52:03.374Z",
+  "lastSubstantiveProgressLabel": "#295 資産・環境・配備先の完全一致キーで観測結果をSQLiteに保存。空/失敗と最終成功を分離。全体通常4000件、同じCI版lint0指摘。未統合。",
   "lastCodeMergeAt": "2026-12-25T03:59:20Z",
   "mainSha": "d5d42e35bba8e7ccbb79399ec960eebec3bdb020",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜294、#296、#298〜300は対象CI成功・未統合。#295は明示的に束縛済みのCloudflare実配備・版別ビルド応答を取り込むアダプタを追加、正規化モデルと接続。独立レビュー2指摘の修正後、adapter/model race392件、全体通常3988件、vet/build成功。前head正式Check/UI/Trial成功、現head正式CI待ち。#301/302は別担当がmain統合、#302統合後CI成功。#286は旧headブラウザー監査失敗、原因未確定。正式保護・レビュー条件、全設定の実利用、実API取得・DB/UI接続、公開JSON反映と配布は未完。",
+  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜294、#296、#298〜300は対象CI成功・未統合。#295は明示的に束縛済みのCloudflare応答デコードに加え、資産・環境・配備先の観測永続化を実装。最新空/失敗と最終成功・それぞれの鮮度を分離。旧headのCheckはlint18指摘で失敗、同じ版のlintで0指摘に修正、全体通常4000件・4skip、vet/build成功。正式新head CI待ち。#286は旧headブラウザー監査失敗、原因未確定。正式保護・レビュー条件、実取得・共有設定UI、地域/露出、公開JSON反映・配布は未完。",
   "openPullRequests": [
     {
       "number": 300,
@@ -38,7 +38,7 @@
     {
       "number": 297,
       "title": "docs: 設定・配備版・SBOMの未統合候補とCIをロードマップに反映",
-      "headSha": "8f1c650f09c656bcaeab1a5598eb243efafd4f90",
+      "headSha": "1c34d2a3cd52a1fa38a4ed02376e40efe584f28d",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/297"
@@ -54,7 +54,7 @@
     {
       "number": 295,
       "title": "feat: 配備版とリリース版の観測モデルを分離 (KAZAMI-451)",
-      "headSha": "e5ad76c82ea62456c80b40a8a0bbe9a96fcb9fb8",
+      "headSha": "2216678e5daac71828643bec20ba9a7acf20530c",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/295"
@@ -120,7 +120,7 @@
     "status": "success",
     "label": "main d5d42e35：Check／Design system／Trial artifacts成功。製品配備の証明ではない。",
     "url": "https://github.com/g-kari/devsecops-console/actions/runs/51720932453",
-    "checkedAt": "2026-12-25T07:49:58.593Z"
+    "checkedAt": "2026-12-25T08:52:03.374Z"
   },
   "rows": [
     {
@@ -2201,12 +2201,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-25T07:49:58.593Z",
-      "lastProgressAt": "2026-12-25T07:49:08Z",
-      "activityAt": "2026-12-25T07:49:58.593Z",
-      "latestAchievement": "#295（未統合）にCloudflare公式List Worker Deploymentsとversion-keyed Builds応答の限定デコードを追加。活性配備先頭、厳密な配分、rollback、別資産・環境・Worker・repoの棄却、空/不完全/失敗の区別、機密ビルド変数の非保持。独立レビュー2指摘（ページ情報の矛盾、SHA型不正で有効ビルドを失う）を失敗テストから修正、再評価で追加ブロッカーなし。adapter/model race392（新規26）、全体通常3988件・4skip、vet/build成功。前head正式CI3種成功、現head正式CI待ち。実API・DB/UI・Finding変更なし。",
-      "waitReason": "現head正式CI・ブランチ保護・正式レビュー条件と統合未完。許可済みの実データ取得、最終成功/最新試行の保存、地域/露出理由、自動収集UIは未実施。",
-      "nextAction": "明示設定済みの資産・環境と配備先に限定する読取コネクタを共通化し、今回のAPI応答デコードへ接続。最終成功と最新試行の時刻・来歴を永続化し、共有資産/配備先/環境の設定画面から確認できるようにする。検出0件でも設定可、既存補足と衝突を区別。Findingの自動解消なし。",
+      "lastCheckedAt": "2026-12-25T08:52:03.374Z",
+      "lastProgressAt": "2026-12-25T08:52:03.374Z",
+      "activityAt": "2026-12-25T08:52:03.374Z",
+      "latestAchievement": "#295（未統合）でCloudflare応答の限定デコード後の保存境界を追加。既存資産とrepo/環境/provider/account/targetの完全一致キーで保存し、最新試行・明示的空・失敗・過去の成功とそれぞれの鮮度を区別。逆順/同時刻衝突・異なる対象・破損記録を拒否、同一観測再送は冪等、既存Finding・資産不変を合成SQLiteで検証。独立レビューの空観測鮮度指摘をRED→GREENで修正。旧head Checkのlint18指摘を修正し同版lint0指摘、全体通常4000件・4skip、vet/build成功。新head正式CI待ち。実API・本番DB・GUI・Finding変更なし。",
+      "waitReason": "旧head Checkはlint失敗（UI/Trial成功）、今回同版lint0指摘。現head正式CI・レビューと統合未完。保存は合成fixtureのみ、信頼された設定済み対象の収集・共有設定UI・リリース証拠の永続化・地域/露出理由は未実施。",
+      "nextAction": "管理者が明示設定する資産・環境・配備先の信頼済み束縛と読取コネクタを実装し、保存境界へ接続。共有設定/資産詳細から観測の最新試行・過去成功・鮮度とリリース証拠を表示。検出0件でも設定可、既存補足と衝突を区別。Finding自動解消なし。",
       "dependencies": [
         "K400",
         "K421",
@@ -2278,7 +2278,7 @@
           "url": "https://github.com/g-kari/devsecops-console/blob/e5ad76c82ea62456c80b40a8a0bbe9a96fcb9fb8/internal/adapter/cloudflare_deployment.go"
         },
         {
-          "label": "#295 現head Check",
+          "label": "旧head Check（lint失敗）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51750256928"
         },
         {
@@ -2288,6 +2288,26 @@
         {
           "label": "#295 現head Trial",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51750256872"
+        },
+        {
+          "label": "限定SQLite配備観測保存",
+          "url": "https://github.com/g-kari/devsecops-console/blob/2216678e5daac71828643bec20ba9a7acf20530c/internal/store/deployment_observation.go"
+        },
+        {
+          "label": "配備観測の合成検証",
+          "url": "https://github.com/g-kari/devsecops-console/blob/2216678e5daac71828643bec20ba9a7acf20530c/internal/store/deployment_observation_test.go"
+        },
+        {
+          "label": "現head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51758272666"
+        },
+        {
+          "label": "現head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51758272582"
+        },
+        {
+          "label": "現head UI",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51758272724"
         }
       ],
       "plannedStart": null,
@@ -2949,6 +2969,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-25T08:52:03.374Z",
+      "type": "履歴アーカイブ",
+      "text": "表示上限により外した履歴と旧head根拠は直前の固定保存版から追跡可能。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/1c34d2a3cd52a1fa38a4ed02376e40efe584f28d/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-25T08:52:03.374Z",
+      "type": "実装",
+      "text": "#295 配備観測を資産・環境・配備先の完全一致キーで永続化。空/失敗・過去成功を区別。旧CI lint修正、全体通常4000件、同版lint0指摘。実API/GUI/正式統合未完。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/2216678e5daac71828643bec20ba9a7acf20530c/internal/store/deployment_observation.go"
+    },
+    {
       "at": "2026-12-25T07:49:58.593Z",
       "type": "履歴アーカイブ",
       "text": "表示上限により外した履歴と旧head根拠は直前の固定保存版から追跡可能。",
@@ -3535,18 +3567,6 @@
       "type": "設計",
       "text": "K275のcurrent-status受入条件12項目、公開provider契約対応、7状態・18遷移・37否定シナリオのoffline設計を受入れ。設計の独立レビューは終了。実装・動的試験の合格ではなく、SessionSnapshot変換・runtimeはNO-GO。 実装の次担当は未割当。",
       "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/web-current-status-design.md"
-    },
-    {
-      "at": "2026-11-15T08:04:39Z",
-      "type": "検証",
-      "text": "統合後Trialはattempt 1でnative/build 4jobとready 6jobが成功。6実配布ZIPのCRC・hash・manifest、候補tarとの全bytes一致と4配布用ファイルのGit blob一致を独立検証。最終ready完了08:04:38 UTC、run更新08:04:39 UTCを事後成果の時刻として記録し、成果物照合・担当終了の時刻とは分ける。nativeはLinux amd64・Mac amd64/arm64・Windows amd64、Linux/Windows arm64はcross-compileのみ。画像の目視、配布UI/runtime・実機・署名公証・実ログインは未検証。正式v0.5.0は不変で、Trial成果物を正式Release収録とはしない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43691534049/attempts/1"
-    },
-    {
-      "at": "2026-11-15T07:53:25Z",
-      "type": "検証",
-      "text": "統合後Checkはattempt 1で全6job成功（07:53:25 UTC）。新13群・旧19群のテスト成功、32ケース/10フロー/29 PNGの実bytes・hash・寸法を独立検証。実browserはschema1/status0/pending0/records=[]で、pool owner・取消元・原ERR_ABORTEDの原因は捕捉していない。schema1/2 readerと負零を保持するparse契約・20ケースは受入済みだが、任意入力のJS/Python受理集合一致は主張しない。push lintは既存continue-on-errorで63 issuesが残り、CI成功はlint無警告を意味しない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43691533987/attempts/1"
     }
   ],
   "updateMode": "public-json",
