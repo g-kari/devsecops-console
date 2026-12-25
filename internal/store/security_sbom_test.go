@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -590,6 +591,49 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 	}
 }
 
+// Append a synthetic pre-existing legacy record. This fixture never rewrites
+// historical rows or disables the append-only safeguards.
+func appendLegacySBOMMissingMembership(t *testing.T, s *Store, req adapter.SBOMRequest, raw []byte, mode string) {
+	t.Helper()
+	ctx := t.Context()
+	u, err := adapter.ParseSBOMUpdate(req, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(SBOMRecord{SBOMResult{RunID: u.RunID}, u})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, path := "cyclonedx", "$.update.components"
+	if req.Kind == "feed" {
+		connector, path = "sbom_feed", "$.update.advisories"
+	}
+	run := model.IngestRun{ID: u.RunID, Connector: connector, Scope: u.Scope, StartedAt: u.ObservedAt, FinishedAt: &u.ObservedAt,
+		Result: model.IngestResultSuccess, Coverage: model.IngestCoveragePartial, Cursor: "sha256:" + u.Digest}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := insertIngestRun(ctx, tx, run); err != nil {
+		t.Fatal(err)
+	}
+	statement := `INSERT INTO sbom_updates(run_id,scope,kind,version,stale,body_json) VALUES(?,?,?,?,0,json_remove(?,?))`
+	switch mode {
+	case "null":
+		statement = `INSERT INTO sbom_updates(run_id,scope,kind,version,stale,body_json) VALUES(?,?,?,?,0,json_set(?,?,json('null')))`
+	case "missing":
+	default:
+		t.Fatalf("unsupported synthetic membership fixture %q", mode)
+	}
+	if _, err := tx.ExecContext(ctx, statement, u.RunID, u.Scope, u.Kind, u.Version, string(body), path); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
@@ -623,26 +667,12 @@ func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
 			inventory := applySBOM(t, s, req, document)
 			feed := applySBOM(t, s, sbomRequest("feed", 2), sbomFeed(1, tc.feedPkg))
 
-			invalidate := func(runID, path, mode string) {
-				if mode == "" {
-					return
-				}
-				// A synthetic legacy row has complete status but no membership.
-				// Retain the other receipt metadata and original findings.
-				statement := "UPDATE sbom_updates SET body_json=json_remove(body_json, ?) WHERE run_id=?"
-				if mode == "null" {
-					statement = "UPDATE sbom_updates SET body_json=json_set(body_json, ?, json('null')) WHERE run_id=?"
-				}
-				result, err := s.db.ExecContext(ctx, statement, path, runID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if n, err := result.RowsAffected(); err != nil || n != 1 {
-					t.Fatalf("synthetic fixture affected %d rows: %v", n, err)
-				}
+			if tc.badInventory != "" {
+				appendLegacySBOMMissingMembership(t, s, sbomRequest("sbom", 3), sbomDocument(t, 2, "1.0.0", true), tc.badInventory)
 			}
-			invalidate(inventory.RunID, "$.update.components", tc.badInventory)
-			invalidate(feed.RunID, "$.update.advisories", tc.badFeed)
+			if tc.badFeed != "" {
+				appendLegacySBOMMissingMembership(t, s, sbomRequest("feed", 4), sbomFeed(2, "1.0.0"), tc.badFeed)
+			}
 
 			before := journalSnapshot(t, s, false)
 			state, err := s.QuerySBOMCurrent(ctx, req.Target)
@@ -684,6 +714,47 @@ func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
 			}
 			checkCount("embedded matches", state.EmbeddedMatches, tc.wantEmbedded)
 			checkCount("feed matches", state.FeedMatches, tc.wantMatches)
+		})
+	}
+}
+
+func TestSBOMInvalidCompleteMembershipIsNotMatchingPeer(t *testing.T) {
+	for _, kind := range []string{"sbom", "feed"} {
+		t.Run(kind, func(t *testing.T) {
+			s := journalOwnedStore(t)
+			req := sbomRequest("sbom", 1)
+			applySBOM(t, s, req, sbomDocument(t, 1, "1.0.0", true))
+			applySBOM(t, s, sbomRequest("feed", 2), sbomFeed(1, "1.0.0"))
+			before, err := s.QueryFindings(t.Context())
+			if err != nil || len(before) != 2 {
+				t.Fatalf("expected two original positive candidates: %+v %v", before, err)
+			}
+
+			var result SBOMResult
+			wantObservations := 0
+			if kind == "sbom" {
+				appendLegacySBOMMissingMembership(t, s, sbomRequest("sbom", 3), sbomDocument(t, 2, "1.0.0", true), "null")
+				result = applySBOM(t, s, sbomRequest("feed", 4), sbomFeed(2, "1.0.0"))
+			} else {
+				appendLegacySBOMMissingMembership(t, s, sbomRequest("feed", 3), sbomFeed(2, "1.0.0"), "missing")
+				result = applySBOM(t, s, sbomRequest("sbom", 4), sbomDocument(t, 2, "1.0.0", true))
+				wantObservations = 1 // the document's own embedded advisory stays valid
+			}
+			if result.PeerRunID != "" || result.Observations != wantObservations {
+				t.Errorf("invalid complete record used as peer or independent evidence lost: %+v; want %d observations and no peer", result, wantObservations)
+			}
+			after, err := s.QueryFindings(t.Context())
+			if err != nil || len(after) != len(before) {
+				t.Fatalf("prior findings lost or spurious findings added: %+v %v", after, err)
+			}
+			for _, f := range after {
+				if f.SourceStatus != model.SourceStatusActive {
+					t.Errorf("unexpected finding status %q", f.SourceStatus)
+				}
+				if f.Source == "sbom_feed" && !f.LastSeen.Equal(sbomRequest("feed", 2).ObservedAt) {
+					t.Error("previous feed candidate was incorrectly refreshed")
+				}
+			}
 		})
 	}
 }
