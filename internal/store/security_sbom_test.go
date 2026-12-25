@@ -593,16 +593,16 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 
 func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
 	for _, tc := range []struct {
-		name            string
-		inventoryPkg    string
-		feedPkg         string
-		badInventory    string
-		badFeed         string
-		wantInventory   string
-		wantFeed        string
-		wantComponents  int
-		wantEmbedded    int
-		wantMatches     int
+		name           string
+		inventoryPkg   string
+		feedPkg        string
+		badInventory   string
+		badFeed        string
+		wantInventory  string
+		wantFeed       string
+		wantComponents int
+		wantEmbedded   int
+		wantMatches    int
 	}{
 		{"valid positive", "1.0.0", "1.0.0", "", "", "complete", "complete", 1, 1, 1},
 		{"explicit empty inventory", "", "1.0.0", "", "", "complete", "complete", 0, 0, 0},
