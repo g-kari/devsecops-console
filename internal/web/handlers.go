@@ -864,6 +864,22 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The new evaluation-limit field is a versioned, CSRF-protected body
+	// edit. Older partial settings clients may still omit this field.
+	if r.PostForm.Has("eval_max_per_poll") {
+		if len(r.PostForm["csrf_token"]) != 1 || r.URL.Query().Has("csrf_token") {
+			http.Error(w, "CSRF tokenが不正です", http.StatusForbidden)
+			return
+		}
+		if !validCSRF(w, r) {
+			return
+		}
+		if len(r.PostForm["revision"]) != 1 || r.PostForm.Get("revision") == "" || r.URL.Query().Has("revision") {
+			http.Error(w, "評価件数を保存するには設定の再読み込みが必要です", http.StatusBadRequest)
+			return
+		}
+	}
+
 	unlock, lockErr := s.repositoryPolicy.LockUpdate(r.Context())
 	if lockErr != nil {
 		http.Error(w, "設定変更の待機を中止しました", http.StatusRequestTimeout)
@@ -910,6 +926,30 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		autoEval = values[0] == "true"
+	}
+
+	maxEvalPerPoll := s.cfg.Evaluator.MaxEvalPerPoll
+	if values, present := r.PostForm["eval_max_per_poll"]; present {
+		if len(values) != 1 || r.URL.Query().Has("eval_max_per_poll") {
+			http.Error(w, "評価件数は1件指定してください", http.StatusBadRequest)
+			return
+		}
+		raw := values[0]
+		// A historical negative YAML value already falls back to 10. Do
+		// not change it during an unrelated full-form save; only the exact
+		// saved representation may be preserved, not newly chosen negatives.
+		if maxEvalPerPoll >= 0 || raw != strconv.Itoa(maxEvalPerPoll) {
+			if raw == "" || strings.IndexFunc(raw, func(c rune) bool { return c < '0' || c > '9' }) >= 0 {
+				http.Error(w, "評価件数は0以上の整数で指定してください", http.StatusBadRequest)
+				return
+			}
+			n, err := strconv.Atoi(raw)
+			if err != nil {
+				http.Error(w, "評価件数が整数の範囲を超えています", http.StatusBadRequest)
+				return
+			}
+			maxEvalPerPoll = n
+		}
 	}
 
 	if raw := r.FormValue("notification_interval"); raw != "" {
@@ -1005,6 +1045,9 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("eval_hermes_base_url") {
 		s.cfg.Evaluator.HermesBaseURL = strings.TrimSpace(r.FormValue("eval_hermes_base_url"))
 	}
+
+	// AI評価の対象候補件数上限（0以下は取得側の既存既定値）
+	s.cfg.Evaluator.MaxEvalPerPoll = maxEvalPerPoll
 
 	// AI評価最低重要度
 	if v := r.FormValue("eval_min_severity"); v == "critical" || v == "high" || v == "medium" || v == "low" {

@@ -281,6 +281,7 @@
 {{end}}
 <form method="POST" action="/settings" class="settings-general">
   <input type="hidden" name="revision" value="{{.Revision}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <div class="settings-scope">
     <span>監視間隔・ログ・通知・承認・CLI・AIはまとめて保存します。</span>
     <strong role="status" id="general-status"></strong>
@@ -561,6 +562,14 @@
               <span class="field-hint">この重要度未満のアラートはAI評価をスキップ</span>
             </div>
           </td>
+        </tr>
+        <tr>
+          <th><label for="eval_max_per_poll">1回の取得でのAI評価候補件数上限</label></th>
+          <td><div class="field">
+            <input type="text" id="eval_max_per_poll" name="eval_max_per_poll" value="{{.Config.Evaluator.MaxEvalPerPoll}}" inputmode="numeric" pattern="{{if lt .Config.Evaluator.MaxEvalPerPoll 0}}{{.Config.Evaluator.MaxEvalPerPoll}}|{{end}}[0-9]+" required aria-describedby="eval-max-per-poll-help{{if lt .Config.Evaluator.MaxEvalPerPoll 0}} eval-max-per-poll-legacy{{end}}">
+            <p id="eval-max-per-poll-help" class="field-hint">取得ターゲットごとに、1回の取得で評価候補とする最大件数です。0を指定すると10件（既定値）になります。自動評価を無効にする設定ではありません。保存後に開始する取得から適用されます。</p>
+            {{if lt .Config.Evaluator.MaxEvalPerPoll 0}}<p id="eval-max-per-poll-legacy" class="field-hint">保存済みの値: {{.Config.Evaluator.MaxEvalPerPoll}}、現行の実効値: 10件。変更しない場合は保存済みの値を維持します。変更する場合は0以上の整数を指定してください。</p>{{end}}
+          </div></td>
         </tr>
       </tbody>
     </table>

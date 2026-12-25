@@ -22,11 +22,13 @@
 
 ## 12/26 の YAML 分類ゲート
 
-確認基準: `0646fcbb4a3e601071807eb12bcd5c9d9bae5e61`（2026-12-26 JST）。初回棚卸しの3集合（GitHub認証・サービスプロファイル・CVE評価）を具体的な子キー43件に展開した。従来の58件の分類を維持し、現在の対応表は全101件（内部管理1、Webフォーム確認27、専用Web導線確認10、認証専用要整理7、起動時設定3、Web編集未確認53）。保留・未統合PRの実装を反映した件数ではない。
+確認基準: `0646fcbb4a3e601071807eb12bcd5c9d9bae5e61`（2026-12-26 JST）。初回棚卸しの3集合（GitHub認証・サービスプロファイル・CVE評価）を具体的な子キー43件に展開した。従来の58件の分類を維持し、当時の対応表は全101件（内部管理1、Webフォーム確認27、専用Web導線確認10、認証専用要整理7、起動時設定3、Web編集未確認53）。保留・未統合PRの実装を反映した件数ではない。
 
 [分類テスト](../internal/config/settings_web_coverage_test.go) は `Config` の各型に対し、現在の対応表のキー・カテゴリ・根拠または次の確認を静的に照合する。新規キー、削除された古い行、重複、未知のYAML構造や分類を検出する。旧来の集合行に子を隠さない。構造体の配列は `[]`、文字列キーのマップ中の構造体配列は `{}[]` で論理パスを表す。time.Time は日時スカラー、プリミティブ値の配列と文字列マップはフィールド単位で分類する（配列の個々の値・動的マップキー・型変更そのものを検証するものではない）。
 
 このゲートは設定値・資格情報を読み込まず、実際のWeb編集・保存・稼働反映・再起動・CLIフラグ・環境変数・独立ストアの網羅を保証しない。Web編集未確認や認証専用要整理は未検証のため残る工程。ソース上の旧来導線も実操作の合格扱いにしない。新しい設定では本表に具体的な導線または未確認時の次の確認を個別に記し、後続の実装・UI・保存テストで検証する。
+
+評価候補件数上限のWeb編集候補では、分類を1件だけ更新する（全101件: Webフォーム確認28、Web編集未確認52、その他は同数）。`/settings#ai-evaluation` の通常設定フォームで、0は既定の10件、正の整数は取得ターゲットごとの上限。既存の負値は実効10件のまま保持可能で、新しい負値は拒否する。該当フィールドのみ同一リビジョンとCSRFの確認を必須とし、保存後の次の取得ジョブは既存設定スナップショットから読む。自動評価のON/OFF・対象範囲・実行先は変更しない。該当のHTTP保存・合成キュー回帰テストを追加し、実際の評価実行や全体のWeb設定対応を意味するものではない。
 
 ## YAML設定の対応表
 
@@ -73,7 +75,7 @@
 |`evaluator.sandbox.memory_limit`|Webフォーム確認|`sandbox_memory` → `/settings`|
 |`evaluator.sandbox.cpu_limit`|Webフォーム確認|`sandbox_cpu` → `/settings`|
 |`evaluator.sandbox.timeout`|Webフォーム確認|`sandbox_timeout` → `/settings`|
-|`evaluator.max_eval_per_poll`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
+|`evaluator.max_eval_per_poll`|Webフォーム確認|`eval_max_per_poll` → `/settings#ai-evaluation`（0は既定10件、取得ターゲット単位、次の取得から反映）|
 |`notify_min_severity`|Webフォーム確認|`notify_min_severity` → `/settings`|
 |`fetch_min_severity`|Webフォーム確認|`fetch_min_severity` → `/settings`|
 |`active_months`|Webフォーム確認|`active_months` → `/settings`|
@@ -174,4 +176,4 @@
 - [AI接続先ハンドラー](../internal/web/ai_settings.go)、[AI接続先テンプレート](../internal/web/templates/ai_settings.html)、[更新状況](../internal/web/updates.go)
 - [README](../README.md)、[GitHub認証](github-auth-context.md)、[AI要約](ai-summary.md)、[Linear](linear.md)
 
-未実施: Go実行、保存や再起動の動的確認、設定画面の実ブラウザー受入、別パッケージの編集導線・独立ストア全体の網羅、製品UI実装。YAML型の分類のみを追加で照合する。既存PR #287、#286の製品ファイルを変更しない。
+初回棚卸しではGo実行、保存・再起動の動的確認、実ブラウザー受入、別構造体・独立ストア全体の網羅、製品UI拡張は未実施だった。YAML型の分類ゲートでは実画面の全体網羅を保証しない。追加した評価候補件数上限のWeb設定も、対象固有の受入試験と統合・配布はそれぞれ別に確認する。
