@@ -616,13 +616,15 @@ func TestSettings_SlackTokens_EnvOverrides(t *testing.T) {
 // TestSettings_AutoEval はAI自動評価のON/OFF設定が正しく保存されることを確認
 func TestSettings_AutoEval(t *testing.T) {
 	tests := []struct {
-		name     string
-		formVal  string
-		wantBool bool
+		name        string
+		formVal     string
+		initialBool bool
+		wantBool    bool
 	}{
-		{"ONに設定", "true", true},
-		{"OFFに設定", "false", false},
-		{"未送信=OFF", "", false},
+		{"ONに設定", "true", false, true},
+		{"OFFに設定", "false", true, false},
+		{"未送信=ONを維持", "", true, true},
+		{"未送信=OFFを維持", "", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -633,7 +635,7 @@ func TestSettings_AutoEval(t *testing.T) {
 				ClaudePath:   "claude",
 				GhPath:       "gh",
 				Evaluator: config.EvaluatorConfig{
-					AutoEval: !tt.wantBool, // 逆にセットして変化を確認
+					AutoEval: tt.initialBool,
 				},
 			}
 
