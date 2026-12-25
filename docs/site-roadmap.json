@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-25T06:45:07.075Z",
+  "checkedAt": "2026-12-25T07:49:58.593Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-25T06:43:24Z",
-  "lastSubstantiveProgressLabel": "#295 版別のCloudflareビルド情報と実配備を分離し、独立レビュー2件の修正・モデルraceを確認。未統合。",
+  "lastSubstantiveProgressAt": "2026-12-25T07:49:08Z",
+  "lastSubstantiveProgressLabel": "#295 Cloudflare公式応答の正規化アダプタ、独立レビュー2指摘修正、全体通常3988件成功。未統合。",
   "lastCodeMergeAt": "2026-12-25T03:59:20Z",
   "mainSha": "d5d42e35bba8e7ccbb79399ec960eebec3bdb020",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜294、#296、#298〜300は該当headの対象CI成功、未統合。#295はCloudflareの配備versionと厳密に紐付くビルド情報を、SHA・ビルド結果・実配備配分に分離。独立レビューで2件修正し再評価でブロッカーなし、モデルrace151件、vet/build成功。前head 7acd64c5 のCheck／UI／Trial成功、現head正式CIは実行中。#300の再同期後も対象CI成功。#301/302は別担当のStorybook設計・独自ドメイン案内がmain統合、#302統合後3種CI成功。#286は旧headブラウザー監査失敗、原因未確定。正式保護・レビュー条件、全設定の実利用、自動取得・DB/UI接続、公開JSON反映と正式配布は未完。",
+  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜294、#296、#298〜300は対象CI成功・未統合。#295は明示的に束縛済みのCloudflare実配備・版別ビルド応答を取り込むアダプタを追加、正規化モデルと接続。独立レビュー2指摘の修正後、adapter/model race392件、全体通常3988件、vet/build成功。前head正式Check/UI/Trial成功、現head正式CI待ち。#301/302は別担当がmain統合、#302統合後CI成功。#286は旧headブラウザー監査失敗、原因未確定。正式保護・レビュー条件、全設定の実利用、実API取得・DB/UI接続、公開JSON反映と配布は未完。",
   "openPullRequests": [
     {
       "number": 300,
@@ -38,7 +38,7 @@
     {
       "number": 297,
       "title": "docs: 設定・配備版・SBOMの未統合候補とCIをロードマップに反映",
-      "headSha": "000870a2699b4e8bdf9a3b73d51ef2a53c7ef798",
+      "headSha": "8f1c650f09c656bcaeab1a5598eb243efafd4f90",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/297"
@@ -54,7 +54,7 @@
     {
       "number": 295,
       "title": "feat: 配備版とリリース版の観測モデルを分離 (KAZAMI-451)",
-      "headSha": "dd448e1f6c0ef9482d60047fc7ce8a8515981304",
+      "headSha": "e5ad76c82ea62456c80b40a8a0bbe9a96fcb9fb8",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/295"
@@ -120,7 +120,7 @@
     "status": "success",
     "label": "main d5d42e35：Check／Design system／Trial artifacts成功。製品配備の証明ではない。",
     "url": "https://github.com/g-kari/devsecops-console/actions/runs/51720932453",
-    "checkedAt": "2026-12-25T06:45:07.075Z"
+    "checkedAt": "2026-12-25T07:49:58.593Z"
   },
   "rows": [
     {
@@ -2201,12 +2201,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-25T06:45:07.075Z",
-      "lastProgressAt": "2026-12-25T06:43:24Z",
-      "activityAt": "2026-12-25T06:45:07.075Z",
-      "latestAchievement": "未統合の #295 で正規化済み配備観測・Releaseタグ証拠モデルに加え、Cloudflareの配備版IDをキーにしたビルド情報を別扱いにする限定境界を実装。90/10配分、rollback、ビルド非成功/不明、別資産・環境・版の拒否、SHA欠損/不適合でも有効なビルド情報と配分を維持。独立レビュー2件を失敗テストから修正し再評価で追加ブロッカーなし。現headモデルrace151 PASS（Cloudflare関連21）、vet/build成功。前headの正式Check／UI／Trial成功、現head正式CI実行中。実API取得・DB/UI、Findingへの反映は未変更。",
-      "waitReason": "正式CI・ブランチ保護・正式レビュー条件と統合が未完。実データ収集、保存したビルド取得時刻と最終成功の履歴、地域/公開条件の判定、UI/実環境は未実施。",
-      "nextAction": "明示設定した配備元の読み取り用アダプタを合成データで作り、実配備の取得とBuildsの取得、版・環境の厳密な紐付けを確認。取得日時・前回成功を別々に保存し、共有資産/配備先/環境の設定と画面へ接続。検出0件でも設定可、同一資産の複数Findingが共有情報を参照し、旧手入力の衝突や不明、ロールバックを明示。",
+      "lastCheckedAt": "2026-12-25T07:49:58.593Z",
+      "lastProgressAt": "2026-12-25T07:49:08Z",
+      "activityAt": "2026-12-25T07:49:58.593Z",
+      "latestAchievement": "#295（未統合）にCloudflare公式List Worker Deploymentsとversion-keyed Builds応答の限定デコードを追加。活性配備先頭、厳密な配分、rollback、別資産・環境・Worker・repoの棄却、空/不完全/失敗の区別、機密ビルド変数の非保持。独立レビュー2指摘（ページ情報の矛盾、SHA型不正で有効ビルドを失う）を失敗テストから修正、再評価で追加ブロッカーなし。adapter/model race392（新規26）、全体通常3988件・4skip、vet/build成功。前head正式CI3種成功、現head正式CI待ち。実API・DB/UI・Finding変更なし。",
+      "waitReason": "現head正式CI・ブランチ保護・正式レビュー条件と統合未完。許可済みの実データ取得、最終成功/最新試行の保存、地域/露出理由、自動収集UIは未実施。",
+      "nextAction": "明示設定済みの資産・環境と配備先に限定する読取コネクタを共通化し、今回のAPI応答デコードへ接続。最終成功と最新試行の時刻・来歴を永続化し、共有資産/配備先/環境の設定画面から確認できるようにする。検出0件でも設定可、既存補足と衝突を区別。Findingの自動解消なし。",
       "dependencies": [
         "K400",
         "K421",
@@ -2262,16 +2262,32 @@
           "url": "https://github.com/g-kari/devsecops-console/blob/dd448e1f6c0ef9482d60047fc7ce8a8515981304/internal/model/cloudflare_build_evidence.go"
         },
         {
-          "label": "#295 現head Check",
+          "label": "#295 前head Check（成功）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51741676163"
         },
         {
-          "label": "#295 現head UI",
+          "label": "#295 前head UI（成功）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51741676230"
         },
         {
-          "label": "#295 現head Trial",
+          "label": "#295 前head Trial（成功）",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51741676245"
+        },
+        {
+          "label": "#295 Cloudflare実配備API応答アダプタ",
+          "url": "https://github.com/g-kari/devsecops-console/blob/e5ad76c82ea62456c80b40a8a0bbe9a96fcb9fb8/internal/adapter/cloudflare_deployment.go"
+        },
+        {
+          "label": "#295 現head Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51750256928"
+        },
+        {
+          "label": "#295 現head UI",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51750256905"
+        },
+        {
+          "label": "#295 現head Trial",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51750256872"
         }
       ],
       "plannedStart": null,
@@ -2933,6 +2949,18 @@
   ],
   "updates": [
     {
+      "at": "2026-12-25T07:49:58.593Z",
+      "type": "履歴アーカイブ",
+      "text": "表示上限により外した履歴と旧head根拠は直前の固定保存版から追跡可能。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/8f1c650f09c656bcaeab1a5598eb243efafd4f90/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-25T07:49:08Z",
+      "type": "実装",
+      "text": "#295 Cloudflare公式レスポンスの限定取り込み境界を追加、独立レビュー2件修正・全体通常3988件成功。正式CI・実取得・DB/UIは未完。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/e5ad76c82ea62456c80b40a8a0bbe9a96fcb9fb8/internal/adapter/cloudflare_deployment.go"
+    },
+    {
       "at": "2026-12-25T06:45:07.075Z",
       "type": "履歴アーカイブ",
       "text": "表示上限により外した履歴と旧head根拠は直前の固定保存版から追跡可能。",
@@ -3519,18 +3547,6 @@
       "type": "検証",
       "text": "統合後Checkはattempt 1で全6job成功（07:53:25 UTC）。新13群・旧19群のテスト成功、32ケース/10フロー/29 PNGの実bytes・hash・寸法を独立検証。実browserはschema1/status0/pending0/records=[]で、pool owner・取消元・原ERR_ABORTEDの原因は捕捉していない。schema1/2 readerと負零を保持するparse契約・20ケースは受入済みだが、任意入力のJS/Python受理集合一致は主張しない。push lintは既存continue-on-errorで63 issuesが残り、CI成功はlint無警告を意味しない。",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43691533987/attempts/1"
-    },
-    {
-      "at": "2026-11-15T07:47:42Z",
-      "type": "統合",
-      "text": "PR #107で上限付きpool owner補助診断をmain fcbe71e0へ統合。原因を修復した変更ではない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/107"
-    },
-    {
-      "at": "2026-11-15T05:15:58Z",
-      "type": "検証",
-      "text": "PR #106統合後Check 43678422746のattempt 1は旧未完TCP guardで失敗。非空lifecycle診断の上位CONNECT ENDにERR_ABORTED(-3)を観測したが、取消元・peer・child TCP結果・根因は不明。独立レビュー後、同一SHAの失敗jobのみ1回再実行しattempt 2のgo-checkは05:15:58 UTCに成功、他5jobは初回成功の再掲。再実行のschema1空診断は初回の観測を否定せず原因修復の証拠でもない。Trial 43678422724は初回全10job・6 ready成功（最終ready 05:04:54 UTC）、6実ZIPを検証済み。PR段階の初回Check起動timeoutとTrial Intel package 600.120秒timeout、それぞれの限定再実行も履歴として保持し、根因解消とはしない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43678422746/attempts/2"
     }
   ],
   "updateMode": "public-json",
