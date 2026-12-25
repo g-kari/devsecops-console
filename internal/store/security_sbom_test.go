@@ -589,3 +589,102 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 		})
 	}
 }
+
+
+func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		inventoryPkg    string
+		feedPkg         string
+		badInventory    string
+		badFeed         string
+		wantInventory   string
+		wantFeed        string
+		wantComponents  int
+		wantEmbedded    int
+		wantMatches     int
+	}{
+		{"valid positive", "1.0.0", "1.0.0", "", "", "complete", "complete", 1, 1, 1},
+		{"explicit empty inventory", "", "1.0.0", "", "", "complete", "complete", 0, 0, 0},
+		{"explicit empty feed", "1.0.0", "", "", "", "complete", "complete", 1, 1, 0},
+		{"null inventory", "1.0.0", "1.0.0", "null", "", "unknown", "complete", -1, -1, -1},
+		{"missing inventory", "1.0.0", "1.0.0", "missing", "", "unknown", "complete", -1, -1, -1},
+		{"null feed", "1.0.0", "1.0.0", "", "null", "complete", "unknown", 1, 1, -1},
+		{"missing feed", "1.0.0", "1.0.0", "", "missing", "complete", "unknown", 1, 1, -1},
+		{"both missing", "1.0.0", "1.0.0", "null", "missing", "unknown", "unknown", -1, -1, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := journalOwnedStore(t)
+			ctx := t.Context()
+			req := sbomRequest("sbom", 1)
+			document := sbomDocument(t, 1, tc.inventoryPkg, true)
+			if tc.inventoryPkg == "" {
+				document = append(document[:len(document)-1], `,"vulnerabilities":[]}`...)
+			}
+			inventory := applySBOM(t, s, req, document)
+			feed := applySBOM(t, s, sbomRequest("feed", 2), sbomFeed(1, tc.feedPkg))
+
+			invalidate := func(runID, path, mode string) {
+				if mode == "" {
+					return
+				}
+				// A synthetic legacy row has complete status but no membership.
+				// Retain the other receipt metadata and original findings.
+				statement := "UPDATE sbom_updates SET body_json=json_remove(body_json, ?) WHERE run_id=?"
+				if mode == "null" {
+					statement = "UPDATE sbom_updates SET body_json=json_set(body_json, ?, json('null')) WHERE run_id=?"
+				}
+				result, err := s.db.ExecContext(ctx, statement, path, runID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n, err := result.RowsAffected(); err != nil || n != 1 {
+					t.Fatalf("synthetic fixture affected %d rows: %v", n, err)
+				}
+			}
+			invalidate(inventory.RunID, "$.update.components", tc.badInventory)
+			invalidate(feed.RunID, "$.update.advisories", tc.badFeed)
+
+			before := journalSnapshot(t, s, false)
+			state, err := s.QuerySBOMCurrent(ctx, req.Target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after := journalSnapshot(t, s, false); after != before {
+				t.Fatal("SBOM current query changed storage")
+			}
+			if state.InventoryStatus != tc.wantInventory || state.FeedStatus != tc.wantFeed {
+				t.Errorf("statuses inventory=%q, feed=%q; want %q, %q", state.InventoryStatus, state.FeedStatus, tc.wantInventory, tc.wantFeed)
+			}
+			wantInventoryRunID, wantFeedRunID := inventory.RunID, feed.RunID
+			if tc.badInventory != "" {
+				wantInventoryRunID = ""
+			}
+			if tc.badFeed != "" {
+				wantFeedRunID = ""
+			}
+			if state.InventoryRunID != wantInventoryRunID || state.FeedRunID != wantFeedRunID {
+				t.Error("current receipt IDs do not distinguish unknown membership from the valid counterpart")
+			}
+			if tc.wantComponents < 0 {
+				if state.Components != nil {
+					t.Error("unknown component membership was reported as known")
+				}
+			} else if state.Components == nil || len(state.Components) != tc.wantComponents {
+				t.Errorf("components %v; want explicit list with %d entries", state.Components, tc.wantComponents)
+			}
+			checkCount := func(name string, got *int, want int) {
+				t.Helper()
+				if got == nil {
+					if want >= 0 {
+						t.Errorf("%s unknown; want %d", name, want)
+					}
+				} else if want < 0 || *got != want {
+					t.Errorf("%s=%d; want %d (-1 means unknown)", name, *got, want)
+				}
+			}
+			checkCount("embedded matches", state.EmbeddedMatches, tc.wantEmbedded)
+			checkCount("feed matches", state.FeedMatches, tc.wantMatches)
+		})
+	}
+}
