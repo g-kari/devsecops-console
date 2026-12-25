@@ -178,3 +178,61 @@ func TestAISettingsLocalVaultActionsAreExplicit(t *testing.T) {
 		t.Fatal("unexpected operations")
 	}
 }
+
+// Operational provider cards must keep externally managed configuration
+// instructions on the corresponding object, not send users to a generic list.
+func TestAISettingsProviderCatalogGroupsAndScopedSetup(t *testing.T) {
+	v := new(fakeAIVault)
+	calls := 0
+	h := new(Server).aiHandler(aiTestProfiles, func(_ context.Context, id string) ([]string, error) {
+		calls++
+		return []string{"example-model"}, nil
+	}, v)
+	get := httptest.NewRecorder()
+	h.ServeHTTP(get, aiRequest("GET", ""))
+	html := get.Body.String()
+	for _, marker := range []string{
+		`id="local-provider-heading"`,
+		`id="external-provider-heading"`,
+		`id="ai-setup-compatible"`,
+		`id="ai-setup-compatible-2"`,
+		`aria-label="OpenAI 互換 1 の環境変数設定方法"`,
+		`aria-label="OpenAI 互換 2 の環境変数設定方法"`,
+	} {
+		if !strings.Contains(html, marker) {
+			t.Errorf("catalog missing %s", marker)
+		}
+	}
+	start := strings.Index(html, `id="ai-profile-compatible"`)
+	end := strings.Index(html, `id="ai-profile-compatible-2"`)
+	if start < 0 || end <= start {
+		t.Fatal("missing or reordered external profiles")
+	}
+	first := html[start:end]
+	if !strings.Contains(first, "DEVSECOPS_AI_BASE_URL") ||
+		strings.Contains(first, "DEVSECOPS_AI_2_BASE_URL") ||
+		strings.Contains(first, `href="#setup-heading"`) ||
+		strings.Contains(first, `value="compatible"`) {
+		t.Fatal("unconfigured profile must offer scoped setup only")
+	}
+	if calls != 0 || v.saves != 0 || v.tests != 0 || v.reads != 0 || v.deletes != 0 {
+		t.Fatal("catalog GET must not inspect secrets, send requests or change settings")
+	}
+	post := httptest.NewRecorder()
+	h.ServeHTTP(post, aiRequest("POST", "csrf_token=test-token&profile=compatible-2"))
+	if post.Code != 200 || calls != 1 ||
+		!strings.Contains(providerCard(t, post.Body.String(), "compatible-2"), `aria-label="OpenAI 互換 2 の今回の取得結果を見る"`) ||
+		strings.Contains(providerCard(t, post.Body.String(), "hermes"), "今回の取得結果を見る") ||
+		strings.Contains(providerCard(t, post.Body.String(), "compatible"), "今回の取得結果を見る") ||
+		!strings.Contains(post.Body.String(), "example-model") ||
+		!strings.Contains(post.Body.String(), "生成可否は未確認") {
+		t.Fatal("current result must be reachable from precisely the checked card without claiming generation")
+	}
+	saved := httptest.NewRecorder()
+	h.ServeHTTP(saved, aiRequest("POST", "csrf_token=test-token&action=test"))
+	if saved.Code != 200 || calls != 1 || v.tests != 1 || v.saves != 0 ||
+		!strings.Contains(providerCard(t, saved.Body.String(), "saved"), `aria-label="この端末の今回の取得結果を見る"`) ||
+		strings.Contains(providerCard(t, saved.Body.String(), "compatible-2"), "今回の取得結果を見る") {
+		t.Fatal("saved-profile test result belongs only to the saved card")
+	}
+}

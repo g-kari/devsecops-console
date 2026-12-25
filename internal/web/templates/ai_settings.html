@@ -12,15 +12,26 @@
   <section class="card" aria-labelledby="profiles-heading">
     <h2 id="profiles-heading">和訳・要約の接続先を選ぶ</h2>
     <p class="field-hint">URL の設定有無とモデル一覧の取得結果は別です。モデル一覧を取得しただけでは文章の生成可否は確認できません。カードを表示しても接続・保存は行いません。自動評価の接続設定とは独立しています。</p>
-    <div class="ai-provider-grid">
+    {{range .ProviderGroups}}
+    <section class="ai-provider-group" aria-labelledby="{{.HeadingID}}">
+      {{if .Local}}
+      <h3 id="{{.HeadingID}}">端末保存・既定の接続先</h3>
+      {{else}}
+      <h3 id="{{.HeadingID}}">環境変数で管理する接続先</h3>
+      <p class="field-hint">この端末の起動環境で設定します。設定対象ごとの手順を開いてください。HTTPS の API ルート（ループバック IP に限り HTTP も可）を使用します。削除時は URL とキーの両方を解除して再起動します。</p>
+      {{end}}
+      <div class="ai-provider-grid">
+      {{if .Local}}
       <article class="ai-provider-card" aria-labelledby="ai-profile-saved-heading" id="ai-profile-saved">
-        <h3 id="ai-profile-saved-heading">この端末の OpenAI 互換設定</h3>
+        <h4 id="ai-profile-saved-heading">この端末の OpenAI 互換設定</h4>
         <p class="field-hint">OS の資格情報ストアに保存する接続先。保存情報の表示・接続テスト・設定変更は専用フォームから個別に操作します。</p>
         <a class="btn btn-primary interactive-scale" href="#saved-heading">端末の接続設定を開く</a>
+        {{if eq $.Checked.ID "saved"}}<a class="btn btn-ghost" href="#models-heading" aria-label="この端末の今回の取得結果を見る">今回の結果を見る</a>{{end}}
       </article>
+      {{end}}
       {{range .Profiles}}
       <article class="ai-provider-card" aria-labelledby="ai-profile-{{.ID}}-heading" id="ai-profile-{{.ID}}">
-        <h3 id="ai-profile-{{.ID}}-heading">{{.Name}}</h3>
+        <h4 id="ai-profile-{{.ID}}-heading">{{.Name}}</h4>
         <p>
           {{if .BaseVariable}}
           <span class="badge {{if .Configured}}badge-info{{else}}badge-pending{{end}}">{{if .Configured}}URL 設定あり{{else}}未設定{{end}}</span>
@@ -35,7 +46,14 @@
           {{if and (eq .ID $.Last) (or (ne .ID $.Checked.ID) $.Failed)}}<span class="badge badge-info">前回取得</span>{{end}}
         </p>
         {{if .BaseVariable}}
-          <p class="field-hint">環境変数 <code>{{.BaseVariable}}</code> と <code>{{.KeyVariable}}</code> で設定します。</p>
+          <details class="finding-context ai-provider-setup" id="ai-setup-{{.ID}}">
+            <summary aria-label="{{.Name}} の環境変数設定方法">環境変数の設定方法</summary>
+            <dl>
+              <div><dt>API ルート URL</dt><dd><code>{{.BaseVariable}}</code></dd></div>
+              <div><dt>API キー</dt><dd><code>{{.KeyVariable}}</code></dd></div>
+            </dl>
+            <p class="field-hint">起動端末でこの接続先の2項目を設定し、再起動します。URL・キーを画面から変更することはできません。</p>
+          </details>
         {{else}}
           <p class="field-hint">この端末の既定のプロキシ ｜ 127.0.0.1:8645</p>
         {{end}}
@@ -44,12 +62,13 @@
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
             <button type="submit" class="btn btn-ghost interactive-scale" name="profile" value="{{.ID}}" aria-label="{{.Name}} のモデル一覧を取得">モデル一覧を取得</button>
           </form>
-        {{else}}
-          <a class="btn btn-ghost interactive-scale" href="#setup-heading" aria-label="{{.Name}} の設定方法を確認">設定方法を確認</a>
         {{end}}
+        {{if eq .ID $.Checked.ID}}<a class="btn btn-ghost" href="#models-heading" aria-label="{{.Name}} の今回の取得結果を見る">今回の結果を見る</a>{{end}}
       </article>
       {{end}}
-    </div>
+      </div>
+    </section>
+    {{end}}
     <p class="field-hint">直近で取得できた接続先の番号だけをこのブラウザーに記憶します。「前回取得」は現在の接続状態を証明するものではありません。自動評価や CLI の設定は変わりません。</p>
   </section>
   {{if .Checked.ID}}
@@ -101,21 +120,6 @@
       </form>
     </details>
   </section>
-  <section class="card" aria-labelledby="setup-heading">
-    <h2 id="setup-heading">環境変数で接続先を追加する</h2>
-    <p>本体を起動する環境で、接続先ごとに URL とキーを対で設定して本体を再起動してください。削除する場合は両方を解除します。</p>
-    <p class="field-hint">URL は HTTPS の API ルートまで指定します。例 <code>https://provider.example/v1</code>。ループバック IP では HTTP とキーの省略が可能です。キーを画面に入力する必要はありません。</p>
-    <details class="finding-context">
-      <summary>接続先ごとの環境変数を表示</summary>
-      <ul class="settings-list">
-        {{range .Profiles}}{{if .BaseVariable}}
-        <li class="settings-entry">
-          <div><strong>{{.Name}}</strong> <span class="field-hint">{{if .Configured}}URL 設定あり{{else}}未設定{{end}}</span></div>
-          <div><code>{{.BaseVariable}}</code><code>{{.KeyVariable}}</code></div>
-        </li>
-        {{end}}{{end}}
-      </ul>
-    </details>
-  </section>
+
 </div>
 {{end}}

@@ -24,6 +24,29 @@ type aiSettingsPage struct {
 	Notice, Problem string
 }
 
+// ProviderGroups separates app/locally provided connections from externally
+// provisioned environment settings. It only groups existing display metadata.
+func (d aiSettingsPage) ProviderGroups() []aiProviderGroup {
+	groups := []aiProviderGroup{
+		{HeadingID: "local-provider-heading", Local: true},
+		{HeadingID: "external-provider-heading"},
+	}
+	for _, profile := range d.Profiles {
+		index := 0
+		if profile.BaseVariable != "" {
+			index = 1
+		}
+		groups[index].Profiles = append(groups[index].Profiles, profile)
+	}
+	return groups
+}
+
+type aiProviderGroup struct {
+	HeadingID string
+	Local     bool
+	Profiles  []summary.Profile
+}
+
 func (s *Server) registerAISettings(mux *http.ServeMux) {
 	handler := s.aiSettingsHandler(summary.Profiles, summary.ListModels)
 	mux.Handle("GET /settings/ai", handler)
