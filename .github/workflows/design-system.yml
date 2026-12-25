@@ -5,12 +5,14 @@ on:
     paths:
       - 'internal/web/templates/**'
       - 'design-system/**'
+      - 'DESIGN.md'
       - '.github/workflows/design-system.yml'
   push:
     branches: [main]
     paths:
       - 'internal/web/templates/**'
       - 'design-system/**'
+      - 'DESIGN.md'
       - '.github/workflows/design-system.yml'
 
 permissions:

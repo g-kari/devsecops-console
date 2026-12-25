@@ -1,5 +1,7 @@
 # DevSecOps Console デザインシステム
 
+[Storybook のデザインガイド](https://devsecops-console-design.0g0.xyz/?path=/story/guide--overview) から設計原則、文章、部品、画面例を参照できます。ガイド本文は [DESIGN.md](../DESIGN.md) と共有します。main の関連変更を Workers Builds でビルドし、storybook-static のみ配信します。
+
 Go の Web 画面と同じ CSS を読み込み、配色、文字、フォーム、一覧などを Storybook で確認できます。サンプルには架空のデータを使います。アプリの起動や外部サービスへの接続は不要です。
 
 ## Material Design 3 の適用

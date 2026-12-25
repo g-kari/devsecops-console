@@ -886,6 +886,32 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "設定の読み込みに失敗しました", http.StatusInternalServerError)
 		return
 	}
+	// Both fields are explicit selects: omission leaves the saved setting
+	// untouched, while an empty severity or "false" is a valid selection.
+	// Validate the body values before changing any configuration.
+	fetchMinSeverity := s.cfg.FetchMinSeverity
+	if values, present := r.PostForm["fetch_min_severity"]; present {
+		if len(values) != 1 {
+			http.Error(w, "取得する重要度は1件指定してください", http.StatusBadRequest)
+			return
+		}
+		switch values[0] {
+		case "", "low", "medium", "high", "critical":
+			fetchMinSeverity = values[0]
+		default:
+			http.Error(w, "取得する重要度が不正です", http.StatusBadRequest)
+			return
+		}
+	}
+	autoEval := s.cfg.Evaluator.AutoEval
+	if values, present := r.PostForm["auto_eval"]; present {
+		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+			http.Error(w, "AI自動評価は有効または無効を1件指定してください", http.StatusBadRequest)
+			return
+		}
+		autoEval = values[0] == "true"
+	}
+
 	if raw := r.FormValue("notification_interval"); raw != "" {
 		interval, err := time.ParseDuration(raw)
 		if err != nil || interval < 0 {
@@ -948,9 +974,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 取得最低重要度（空=全件取得）
-	if v := r.FormValue("fetch_min_severity"); v == "critical" || v == "high" || v == "medium" || v == "low" || v == "" {
-		s.cfg.FetchMinSeverity = v
-	}
+	s.cfg.FetchMinSeverity = fetchMinSeverity
 
 	// 通知最低重要度
 	if v := r.FormValue("notify_min_severity"); v == "critical" || v == "high" || v == "medium" || v == "low" {
@@ -965,7 +989,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// AI自動評価ON/OFF
-	s.cfg.Evaluator.AutoEval = r.FormValue("auto_eval") == "true"
+	s.cfg.Evaluator.AutoEval = autoEval
 	if v := r.FormValue("eval_provider"); v != "" {
 		s.cfg.Evaluator.Provider = v
 	}
