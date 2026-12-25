@@ -590,7 +590,6 @@ func TestSBOMAuditFailureDoesNotAdvanceRevision(t *testing.T) {
 	}
 }
 
-
 func TestSBOMCurrentUnknownMembershipDoesNotReportZero(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
