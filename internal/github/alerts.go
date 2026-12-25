@@ -181,13 +181,28 @@ func (c *ghClient) fetchContributorsMap(ctx context.Context, owner string, repoS
 
 // isRepoActive はリポジトリが指定された月数以内にpushがあったかを返す
 func isRepoActive(pushedAt time.Time, activeMonths int) bool {
+	return isRepoActiveAt(pushedAt, activeMonths, time.Now())
+}
+
+func isRepoActiveAt(pushedAt time.Time, activeMonths int, now time.Time) bool {
 	if activeMonths <= 0 {
 		return true // フィルタ無効
 	}
 	if pushedAt.IsZero() {
 		return false // pushedAt不明はスキップ
 	}
-	cutoff := time.Now().AddDate(0, -activeMonths, 0)
+
+	// GitHub supplies RFC3339 timestamps. Work in the calendar used by
+	// AddDate: if the nominal cutoff month is at least two months before
+	// the push month, even month-end normalization cannot reach the push.
+	// Otherwise the window is bounded by the calendar distance, so an
+	// extremely large configured month count never reaches AddDate.
+	localPush := pushedAt.In(now.Location())
+	monthsSincePush := (int64(now.Year())-int64(localPush.Year()))*12 + int64(now.Month()) - int64(localPush.Month())
+	if int64(activeMonths) > monthsSincePush+1 {
+		return true
+	}
+	cutoff := now.AddDate(0, -activeMonths, 0)
 	return pushedAt.After(cutoff)
 }
 
