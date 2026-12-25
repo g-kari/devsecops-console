@@ -696,7 +696,7 @@ Slack アプリに以下の設定が必要:
 
 ### デザインシステム
 
-[デザインガイド・部品・画面例を見る](https://devsecops-console-design.0g0.workers.dev/?path=/story/guide--overview)
+[デザインガイド・部品・画面例を見る](https://devsecops-console-design.0g0.xyz/?path=/story/guide--overview)
 
 [Storybook の起動と検証](design-system/README.md)では、本体の CSS と承認者入力処理を使い、端末幅・キーボード操作・配色を確認できます。Node.js はデザインシステムの開発用です。Go アプリの起動・配布には不要です。
 
