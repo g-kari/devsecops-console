@@ -331,6 +331,7 @@
             <div class="input-row">
               <select id="fetch_min_severity" name="fetch_min_severity">
                 <option value=""       {{if eq .Config.FetchMinSeverity ""       }}selected{{end}}>すべて（デフォルト）</option>
+                <option value="low"    {{if eq .Config.FetchMinSeverity "low"    }}selected{{end}}>low 以上</option>
                 <option value="medium" {{if eq .Config.FetchMinSeverity "medium" }}selected{{end}}>medium 以上</option>
                 <option value="high"   {{if eq .Config.FetchMinSeverity "high"   }}selected{{end}}>high 以上</option>
                 <option value="critical" {{if eq .Config.FetchMinSeverity "critical"}}selected{{end}}>critical のみ</option>

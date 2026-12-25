@@ -1,0 +1,12 @@
+{
+  "name": "devsecops-console-design",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "devsecops-console-design.0g0.xyz", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./storybook-static"
+  }
+}
