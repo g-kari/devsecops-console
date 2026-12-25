@@ -28,6 +28,7 @@ const (
 	DeploymentStateUnconfigured DeploymentState = "unconfigured"
 	DeploymentStateMissing      DeploymentState = "missing"
 	DeploymentStateFailed       DeploymentState = "failed"
+	DeploymentStateEmpty        DeploymentState = "empty"
 	DeploymentStateStale        DeploymentState = "stale"
 	DeploymentStateValid        DeploymentState = "valid"
 )
@@ -38,6 +39,7 @@ type DeploymentFetchResult string
 const (
 	DeploymentFetchSuccess DeploymentFetchResult = "success"
 	DeploymentFetchFailed  DeploymentFetchResult = "failed"
+	DeploymentFetchEmpty   DeploymentFetchResult = "empty"
 )
 
 // DeploymentFailureKind carries only a classified reason, never raw API errors.
@@ -129,6 +131,7 @@ type DeploymentProjection struct {
 	State                        DeploymentState              `json:"state"`
 	LastSuccessful               *DeploymentSnapshot          `json:"last_successful,omitempty"`
 	LatestFetch                  *DeploymentFetch             `json:"latest_fetch,omitempty"`
+	LatestFetchStale             bool                         `json:"latest_fetch_stale"`
 	LastSuccessStale             bool                         `json:"last_success_stale"`
 	LatestRelease                *DeploymentRelease           `json:"latest_release,omitempty"`
 	LastSuccessReleaseComparison *DeploymentReleaseComparison `json:"last_success_release_comparison,omitempty"`
@@ -210,6 +213,11 @@ func ProjectDeployment(id DeploymentIdentity, configured bool, snapshot *Deploym
 			return DeploymentProjection{}, errors.New("deployment projection: success lacks matching observation")
 		}
 		p.State = DeploymentStateValid
+	case DeploymentFetchEmpty:
+		if fetch.FailureKind != "" || (snapshot != nil && !fetch.FinishedAt.After(snapshot.ObservedAt)) {
+			return DeploymentProjection{}, errors.New("deployment projection: invalid empty observation")
+		}
+		p.State = DeploymentStateEmpty
 	case DeploymentFetchFailed:
 		switch fetch.FailureKind {
 		case "", DeploymentFailurePermission, DeploymentFailureRateLimited, DeploymentFailureTimeout, DeploymentFailureOther:
@@ -225,6 +233,7 @@ func ProjectDeployment(id DeploymentIdentity, configured bool, snapshot *Deploym
 	}
 	copyFetch := *fetch
 	p.LatestFetch = &copyFetch
+	p.LatestFetchStale = now.Sub(fetch.FinishedAt) > maxAge
 	if snapshot == nil {
 		return p, nil
 	}

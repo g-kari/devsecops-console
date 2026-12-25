@@ -54,7 +54,7 @@ func (p cfDeploymentPageInfo) consistent(n int, complete bool) bool {
 			return false
 		}
 	}
-	return p.TotalCount == nil || (*p.TotalCount >= n && (!(complete || n == 0) || *p.TotalCount == n))
+	return p.TotalCount == nil || (*p.TotalCount >= n && ((!complete && n != 0) || *p.TotalCount == n))
 }
 
 func decodeCFDeploymentEnvelope(body []byte) (cfDeploymentEnvelope, error) {
@@ -63,20 +63,20 @@ func decodeCFDeploymentEnvelope(body []byte) (cfDeploymentEnvelope, error) {
 	// decoder or provider errors in returned messages; they may contain
 	// arbitrary response content, including build-time variables.
 	if len(body) == 0 || len(body) > cloudflareDeploymentMaxBytes || json.Unmarshal(body, &e) != nil || !e.Success || len(e.Errors) != 0 || len(e.Result) == 0 || string(e.Result) == "null" {
-		return cfDeploymentEnvelope{}, errors.New("Cloudflare metadata: unsuccessful or malformed response")
+		return cfDeploymentEnvelope{}, errors.New("cloudflare metadata: unsuccessful or malformed response")
 	}
 	if e.ResultInfo.Page != nil && *e.ResultInfo.Page != 1 {
-		return cfDeploymentEnvelope{}, errors.New("Cloudflare metadata: expected first page")
+		return cfDeploymentEnvelope{}, errors.New("cloudflare metadata: expected first page")
 	}
 	return e, nil
 }
 
 func cfBoundDeployment(expected, source model.DeploymentIdentity, observedAt time.Time) error {
 	if expected != source || expected.Provider != "cloudflare" {
-		return errors.New("Cloudflare metadata: source binding mismatch")
+		return errors.New("cloudflare metadata: source binding mismatch")
 	}
 	if _, err := model.ProjectDeployment(expected, true, nil, nil, nil, observedAt, time.Minute); err != nil {
-		return fmt.Errorf("Cloudflare metadata binding: %w", err)
+		return fmt.Errorf("cloudflare metadata binding: %w", err)
 	}
 	return nil
 }
@@ -100,10 +100,10 @@ func DecodeCloudflareActiveDeployment(expected, source model.DeploymentIdentity,
 		Deployments []jsontext.Value `json:"deployments"`
 	}
 	if json.Unmarshal(env.Result, &result) != nil || result.Deployments == nil {
-		return nil, errors.New("Cloudflare deployment list: missing or malformed deployments")
+		return nil, errors.New("cloudflare deployment list: missing or malformed deployments")
 	}
 	if !env.ResultInfo.consistent(len(result.Deployments), false) {
-		return nil, errors.New("Cloudflare deployment list: inconsistent pagination")
+		return nil, errors.New("cloudflare deployment list: inconsistent pagination")
 	}
 	if len(result.Deployments) == 0 {
 		return nil, nil
@@ -118,20 +118,20 @@ func DecodeCloudflareActiveDeployment(expected, source model.DeploymentIdentity,
 		} `json:"versions"`
 	}
 	if json.Unmarshal(result.Deployments[0], &active) != nil || !cloudflareUUID.MatchString(active.ID) || active.Strategy != "percentage" || len(active.Versions) == 0 || len(active.Versions) > cloudflareVersionQueryLimit {
-		return nil, errors.New("Cloudflare deployment list: malformed active deployment")
+		return nil, errors.New("cloudflare deployment list: malformed active deployment")
 	}
 	snapshot := model.DeploymentSnapshot{Identity: expected, DeploymentID: active.ID, EvidenceID: active.ID, DeployedAt: active.Created, ObservedAt: observedAt, Versions: make([]model.DeployedVersion, 0, len(active.Versions))}
 	for _, v := range active.Versions {
 		points, ok := cfTrafficPoints(string(v.Percentage))
 		if !ok || !cloudflareUUID.MatchString(v.ID) {
-			return nil, errors.New("Cloudflare deployment list: invalid version or allocation")
+			return nil, errors.New("cloudflare deployment list: invalid version or allocation")
 		}
 		snapshot.Versions = append(snapshot.Versions, model.DeployedVersion{VersionID: v.ID, TrafficBasisPoints: &points})
 	}
 	fetch := model.DeploymentFetch{Identity: expected, FinishedAt: observedAt, Result: model.DeploymentFetchSuccess}
 	p, err := model.ProjectDeployment(expected, true, &snapshot, &fetch, nil, observedAt, time.Minute)
 	if err != nil {
-		return nil, fmt.Errorf("Cloudflare active deployment: %w", err)
+		return nil, fmt.Errorf("cloudflare active deployment: %w", err)
 	}
 	return p.LastSuccessful, nil
 }
@@ -204,23 +204,23 @@ func DecodeCloudflareVersionBuilds(expected, source model.DeploymentIdentity, wo
 		return nil, err
 	}
 	if !cloudflareWorkerTag.MatchString(workerTag) || snapshot == nil || snapshot.Identity != expected || observedAt.Before(snapshot.ObservedAt) || len(queriedVersionIDs) == 0 || len(queriedVersionIDs) > cloudflareVersionQueryLimit || len(queriedVersionIDs) != len(snapshot.Versions) {
-		return nil, errors.New("Cloudflare build lookup: invalid snapshot or query binding")
+		return nil, errors.New("cloudflare build lookup: invalid snapshot or query binding")
 	}
 	fetch := model.DeploymentFetch{Identity: expected, FinishedAt: snapshot.ObservedAt, Result: model.DeploymentFetchSuccess}
 	if _, err := model.ProjectDeployment(expected, true, snapshot, &fetch, nil, observedAt, time.Minute); err != nil {
-		return nil, fmt.Errorf("Cloudflare build lookup snapshot: %w", err)
+		return nil, fmt.Errorf("cloudflare build lookup snapshot: %w", err)
 	}
 	live := make(map[string]bool, len(snapshot.Versions))
 	for _, v := range snapshot.Versions {
 		if !cloudflareUUID.MatchString(v.VersionID) || v.CommitEvidence != nil {
-			return nil, errors.New("Cloudflare build lookup: invalid active version")
+			return nil, errors.New("cloudflare build lookup: invalid active version")
 		}
 		live[v.VersionID] = true
 	}
 	queried := make(map[string]bool, len(queriedVersionIDs))
 	for _, v := range queriedVersionIDs {
 		if !live[v] || queried[v] {
-			return nil, errors.New("Cloudflare build lookup: query differs from active versions")
+			return nil, errors.New("cloudflare build lookup: query differs from active versions")
 		}
 		queried[v] = true
 	}
@@ -232,18 +232,18 @@ func DecodeCloudflareVersionBuilds(expected, source model.DeploymentIdentity, wo
 		Builds map[string]jsontext.Value `json:"builds"`
 	}
 	if json.Unmarshal(env.Result, &result) != nil || result.Builds == nil {
-		return nil, errors.New("Cloudflare build lookup: missing or malformed build map")
+		return nil, errors.New("cloudflare build lookup: missing or malformed build map")
 	}
 	if !env.ResultInfo.consistent(len(result.Builds), true) {
-		return nil, errors.New("Cloudflare build lookup: incomplete or inconsistent pagination")
+		return nil, errors.New("cloudflare build lookup: incomplete or inconsistent pagination")
 	}
 	lookup := model.CloudflareBuildLookup{State: model.CloudflareBuildLookupSuccess, Records: make(map[string]model.CloudflareVersionBuild, len(result.Builds))}
 	for version, raw := range result.Builds {
 		if !queried[version] {
-			return nil, errors.New("Cloudflare build lookup: unrequested version")
+			return nil, errors.New("cloudflare build lookup: unrequested version")
 		}
 		var record cfVersionBuildRecord
-		if json.Unmarshal(raw, &record) != nil || !cloudflareUUID.MatchString(record.BuildID) || record.Trigger.WorkerTag != workerTag || !record.Metadata.cfBuildRepository.matches(expected.Repository) || !record.Trigger.Repository.matches(expected.Repository) {
+		if json.Unmarshal(raw, &record) != nil || !cloudflareUUID.MatchString(record.BuildID) || record.Trigger.WorkerTag != workerTag || !record.Metadata.matches(expected.Repository) || !record.Trigger.Repository.matches(expected.Repository) {
 			lookup.Records[version] = model.CloudflareVersionBuild{}
 			continue
 		}
