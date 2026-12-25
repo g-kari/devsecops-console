@@ -3,7 +3,9 @@
   "extends": [
     "config:recommended"
   ],
-  "platformAutomerge": true,
+  "platformAutomerge": false,
+  "ignoreTests": false,
+  "automergeType": "pr",
   "packageRules": [
     {
       "description": "Keep screenshot comparisons compatible with the browser QA runtime of both revisions",
