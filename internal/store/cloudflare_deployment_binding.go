@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -205,13 +207,42 @@ func (s *Store) ListCloudflareDeploymentBindings(ctx context.Context, assetID st
 // but is not a substitute for collection's own enabled-revision recheck.
 // Future collection must never use a stale registry snapshot as authorization.
 func (s *Store) SaveCloudflareDeploymentBinding(ctx context.Context, candidate CloudflareDeploymentBinding, recheck func(context.Context, model.DeploymentIdentity) error) (CloudflareDeploymentBinding, error) {
+	return s.saveCloudflareDeploymentBinding(ctx, candidate, recheck, nil)
+}
+
+// DeploymentBindingPauseAudit records the protected local reduction of an
+// already configured scope. It is not an authorization source for collection,
+// reactivation, or creation of additional scopes.
+type DeploymentBindingPauseAudit struct {
+	DecisionID, ActorDigest string
+	Recheck                 func(context.Context, model.DeploymentIdentity) (time.Time, error)
+}
+
+// PauseAuditedCloudflareDeploymentBinding commits a versioned pause and its
+// append-only audit receipt atomically. Scope/target/tag are retained.
+func (s *Store) PauseAuditedCloudflareDeploymentBinding(ctx context.Context, candidate CloudflareDeploymentBinding, audit DeploymentBindingPauseAudit) (CloudflareDeploymentBinding, error) {
+	if candidate.Enabled || candidate.Revision <= 0 || !securityDigest(audit.DecisionID) || !securityDigest(audit.ActorDigest) || audit.Recheck == nil {
+		return CloudflareDeploymentBinding{}, ErrInvalidDeploymentBinding
+	}
+	return s.saveCloudflareDeploymentBinding(ctx, candidate, func(ctx context.Context, id model.DeploymentIdentity) error {
+		at, err := audit.Recheck(ctx, id)
+		if err == nil && at.IsZero() {
+			return ErrDeploymentBindingUnauthorized
+		}
+		return err
+	}, &audit)
+}
+
+func (s *Store) saveCloudflareDeploymentBinding(ctx context.Context, candidate CloudflareDeploymentBinding, recheck func(context.Context, model.DeploymentIdentity) error, audit *DeploymentBindingPauseAudit) (CloudflareDeploymentBinding, error) {
 	if err := validateCloudflareBinding(candidate); err != nil || (!candidate.Enabled && candidate.Revision == 0) {
 		return CloudflareDeploymentBinding{}, ErrInvalidDeploymentBinding
 	}
 	if recheck == nil {
 		return CloudflareDeploymentBinding{}, ErrDeploymentBindingUnauthorized
 	}
-	s.mu.Lock()
+	if err := s.lockDeploymentBindingWrite(ctx); err != nil {
+		return CloudflareDeploymentBinding{}, fmt.Errorf("wait for deployment binding write: %w", err)
+	}
 	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -220,6 +251,9 @@ func (s *Store) SaveCloudflareDeploymentBinding(ctx context.Context, candidate C
 	defer func() { _ = tx.Rollback() }()
 	id := candidate.Identity
 	if err := recheck(ctx, id); err != nil {
+		if audit != nil {
+			return CloudflareDeploymentBinding{}, fmt.Errorf("%w: %w", ErrDeploymentBindingUnauthorized, err)
+		}
 		return CloudflareDeploymentBinding{}, ErrDeploymentBindingUnauthorized
 	}
 	if err := ctx.Err(); err != nil {
@@ -233,6 +267,9 @@ func (s *Store) SaveCloudflareDeploymentBinding(ctx context.Context, candidate C
 		return CloudflareDeploymentBinding{}, err
 	}
 	if (old == nil && candidate.Revision != 0) || (old != nil && old.Revision != candidate.Revision) {
+		return CloudflareDeploymentBinding{}, ErrDeploymentBindingConflict
+	}
+	if audit != nil && (old == nil || !old.Enabled || old.Identity != id || old.WorkerTag != candidate.WorkerTag) {
 		return CloudflareDeploymentBinding{}, ErrDeploymentBindingConflict
 	}
 	if old != nil && old.Identity != id {
@@ -282,8 +319,60 @@ func (s *Store) SaveCloudflareDeploymentBinding(ctx context.Context, candidate C
 	if candidate.Revision <= 0 {
 		return CloudflareDeploymentBinding{}, errors.New("deployment binding: missing saved revision")
 	}
+	if audit != nil {
+		if err := audit.appendReceipt(ctx, tx, candidate, old.Revision); err != nil {
+			return CloudflareDeploymentBinding{}, fmt.Errorf("audit deployment binding pause: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return CloudflareDeploymentBinding{}, fmt.Errorf("commit deployment binding: %w", err)
 	}
 	return candidate, nil
+}
+
+// Waiting for a reader must not outlive the HTTP request deadline. The
+// transaction still rechecks the active scope after acquiring this same lock.
+func (s *Store) lockDeploymentBindingWrite(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.mu.TryLock() {
+		return nil
+	}
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if s.mu.TryLock() {
+				return nil
+			}
+		}
+	}
+}
+
+func (a DeploymentBindingPauseAudit) appendReceipt(ctx context.Context, tx *sql.Tx, candidate CloudflareDeploymentBinding, before int64) error {
+	at, err := a.Recheck(ctx, candidate.Identity)
+	if err != nil {
+		return err
+	}
+	if at.IsZero() {
+		return ErrDeploymentBindingUnauthorized
+	}
+	e := model.Event{ID: a.DecisionID, EntityID: candidate.Identity.AssetID, EventType: "asset.deployment_binding_paused", Actor: "web:" + a.ActorDigest,
+		Timestamp: at.UTC(), BeforeRef: deploymentBindingReceiptRef(candidate.Identity, before), AfterRef: deploymentBindingReceiptRef(candidate.Identity, candidate.Revision)}
+	body, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	return changeFindingContext(ctx, tx, `INSERT INTO events(id,entity_id,event_type,actor,timestamp,before_ref,after_ref,body_json)
+  VALUES(?,?,?,?,?,?,?,?)`, e.ID, e.EntityID, e.EventType, e.Actor, e.Timestamp.Format(time.RFC3339Nano), e.BeforeRef, e.AfterRef, string(body))
+}
+
+// This reference remains associated with the exact environment after a
+// later revision replaces its stored target. Avoid publishing raw labels.
+func deploymentBindingReceiptRef(id model.DeploymentIdentity, revision int64) string {
+	return fmt.Sprintf("deployment-binding:%x:%d", sha256.Sum256([]byte(id.AssetID+"\x00"+id.Environment)), revision)
 }

@@ -37,6 +37,7 @@ type nativeAssetPage struct {
 	Rows                                       []nativeFindingRow
 	PreviousURL, NextURL, FindingsURL, BackURL string
 	DeploymentEvidence                         assetDeploymentEvidenceListView
+	DeploymentSettingsURL                      string
 }
 type nativeIntegrationsPage struct {
 	Title                        string
@@ -306,6 +307,7 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
 	data.DeploymentEvidence = s.readAssetDeploymentEvidence(r.Context(), id)
+	data.DeploymentSettingsURL = assetDeploymentSettingsURL(r, detail.Asset.ID)
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }
 
@@ -384,6 +386,9 @@ func consoleTemplateFuncs(page string) template.FuncMap {
 		funcs[key] = value
 	}
 	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations", "configured_coverage.html": "/integrations", "saved_findings.html": "/findings", "finding_actions.html": "/findings", "finding_context.html": "/findings", "finding_preview.html": "/findings", "ai_settings.html": "/settings"}[page]
+	if page == "asset_deployment_settings.html" {
+		current = "/assets"
+	}
 	if page == "feedback.html" {
 		current = "/settings"
 	}
