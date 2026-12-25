@@ -118,8 +118,7 @@ const settingsCoverageHeading = "## YAML設定の対応表"
 func settingsCoverageCategoryKnown(category string) bool {
 	switch category {
 	case "内部管理", "Webフォーム確認", "専用Web導線確認", "認証専用要整理",
-		"起動時設定", "Web編集未確認", "Web表示確認", "外部管理",
-		"構造体の追加棚卸し": // Historical aggregate rows do not satisfy the exact leaf check.
+		"起動時設定", "Web編集未確認", "Web表示確認", "外部管理":
 		return true
 	default:
 		return false
@@ -319,6 +318,7 @@ func TestSettingsCoverageTableRejectsIncompleteOrAmbiguousRows(t *testing.T) {
 		{"duplicate key", prefix + good + good},
 		{"duplicate heading", prefix + good + "\n## next\n" + prefix + good},
 		{"unknown category", prefix + "|`poll_interval`|done|settings form|\n"},
+		{"aggregate category", prefix + "|`poll_interval`|構造体の追加棚卸し|settings form|\n"},
 		{"missing evidence", prefix + "|`poll_interval`|Web編集未確認||\n"},
 		{"malformed key", prefix + "|poll_interval|Webフォーム確認|settings form|\n"},
 		{"malformed row", prefix + "|`poll_interval`|Webフォーム確認|\n"},
