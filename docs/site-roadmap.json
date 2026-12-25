@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-25T02:39:10.845Z",
+  "checkedAt": "2026-12-25T03:40:55.278Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-25T02:10:44Z",
-  "lastSubstantiveProgressLabel": "#294の個別接続先設定を追加し、現headの全対象CI成功（未統合）",
-  "lastCodeMergeAt": "2026-12-23T19:43:38Z",
-  "mainSha": "06eade463f48fbb1d29884e6b6aa9ee200364952",
+  "lastSubstantiveProgressAt": "2026-12-25T03:18:08Z",
+  "lastSubstantiveProgressLabel": "設計原則・Storybookガイド #301 がmainに統合。#300の正式対象CIも成功を確認。",
+  "lastCodeMergeAt": "2026-12-25T03:18:08Z",
+  "mainSha": "01b3cc343903fba6a062b49d8b96f017f595dccb",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜#296、#298、#299の7候補は各該当headの対象CI成功、未統合。#294はAI要約用の端末管理8枠を個別に選択・保存・確認・削除、保存版のモデル一覧を表示。#298は監視間隔の保存・稼働反映・起動時検証・TUI対応の最終head CI成功。#297の直前候補も対象CI成功。AI自動評価の切替・個別設定、全設定の網羅、正式レビュー・保護条件・個別実ブラウザー・正式配布は未完。",
+  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#289統合済み。#292〜#296、#298〜#300の8候補はいずれも該当headの対象CI成功、未統合。#300は選択中の評価エンジンに対応する既存入力欄を保存前に表示、保存は一度。#294はAI要約の端末管理8枠を個別に設定。#298は監視間隔の入力・保存・稼働反映。#297直前候補もCI成功。認証・隔離設定の選択中／保存済み状態の区別、全設定の網羅、正式レビュー・保護条件・実接続・正式配布は未完。 #301の設計ガイド・Storybook構成はmain統合済み。独自ドメイン案内 #302 は別担当の候補でCI中。",
   "openPullRequests": [
     {
       "number": 165,
@@ -86,7 +86,7 @@
     {
       "number": 297,
       "title": "docs: 設定・配備版・SBOMの未統合候補とCIをロードマップに反映",
-      "headSha": "9093232202d2beebb29c7e0f4a6aac64a5947d4b",
+      "headSha": "7756192d75e8058ccf5ec7c602ce7e5db7f0f4c9",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/297"
@@ -106,13 +106,29 @@
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/299"
+    },
+    {
+      "number": 300,
+      "title": "fix: 評価エンジンを選択してから設定を一度で保存する (KAZAMI-450)",
+      "headSha": "9aa041b6630c773400a6c094fea3d0604f0f12d4",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/300"
+    },
+    {
+      "number": 302,
+      "title": "Storybook の独自ドメインを案内と Workers 設定に反映",
+      "headSha": "652e8ab68431bb60fad7354d1c06b5fdafe3ef38",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/302"
     }
   ],
   "ci": {
-    "status": "success",
-    "label": "main 06eade463f：Check・Trial artifacts 成功。未統合の各PRの検証結果とは別。製品配備と実機動作は未確認。",
-    "url": "https://github.com/g-kari/devsecops-console/actions/runs/51573131426",
-    "checkedAt": "2026-12-25T02:39:10.845Z"
+    "status": "in_progress",
+    "label": "main 01b3cc3439：Check／Design system成功、Trial artifacts実行中。製品配備の証明ではない。",
+    "url": "https://github.com/g-kari/devsecops-console/actions/runs/51715852886",
+    "checkedAt": "2026-12-25T03:40:55.278Z"
   },
   "rows": [
     {
@@ -2056,12 +2072,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-25T02:39:10.845Z",
-      "lastProgressAt": "2026-12-25T02:10:44Z",
-      "activityAt": "2026-12-25T02:39:10.845Z",
-      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース確認、14行は編集導線未確認（統合済み基準）。#292 RSSタイムアウト、#293営業日、#294 AI要約接続先、#298監視間隔の4候補はいずれも現headの対象CI成功、未統合。#294は端末のOS資格情報ストアを使う8枠を選択・個別入力・保存・保存済みモデル一覧確認・削除できる候補。保存と確認を別にし、古い保存版の結果やキー再表示を防止。全Goテスト3864 PASSイベント（4skip）、限定race・vet/build成功、正式CIのCheck/Design/UI/Trial成功。#298は監視間隔の入力・保存・稼働反映とTUI表示を修正、最終headのCheck/Trial/UI成功。",
-      "waitReason": "正式レビュー・保護条件、全設定の網羅、個別操作の実ブラウザー、実OS資格情報ストア・実接続・実生成／実評価は未確認。自動評価エンジンを選択して未保存のまま専用入力欄を編集する導線は未完。",
-      "nextAction": "4候補の通常統合条件を満たす。自動評価と手動要約の設定を独立させ、保存前のエンジン切替・個別入力・保存の一貫性を模擬検証。実効設定・接続結果・未確認を分離し、新規設定のWeb導線漏れを検査するCIを検討。",
+      "lastCheckedAt": "2026-12-25T03:40:55.278Z",
+      "lastProgressAt": "2026-12-25T02:45:20Z",
+      "activityAt": "2026-12-25T03:40:55.278Z",
+      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース確認、14行は編集導線未確認（統合済み基準）。#292 RSSタイムアウト、#293営業日、#294 AI要約接続先、#298監視間隔の4候補はいずれも現headの対象CI成功、未統合。#294は端末のOS資格情報ストアを使う8枠を選択・個別入力・保存・保存済みモデル一覧確認・削除できる候補。保存と確認を別にし、古い保存版の結果やキー再表示を防止。全Goテスト3864 PASSイベント（4skip）、限定race・vet/build成功、正式CIのCheck/Design/UI/Trial成功。#298は監視間隔の入力・保存・稼働反映とTUI表示を修正、最終headのCheck/Trial/UI成功。 #300では、評価エンジンを選択し、対応するモデル・既存の接続先・CLIパスを保存前に編集。未選択の入力は送信されず、選択を戻すと入力途中の値を保持。Go 3859 PASS（4 skip）、Node 3/3、正式Check/Design/UI/Trial成功。",
+      "waitReason": "正式レビュー・保護条件、全設定の網羅、選択と保存済みの認証／隔離設定の整合、個別操作の実ブラウザー、実OS資格情報ストア、実接続・生成・評価は未確認。",
+      "nextAction": "5候補の通常統合条件を確認。選択中の入力と保存済みの認証・隔離状態を区別し、選択だけで適用されないことを検証。実効設定・接続結果・未確認を分離し、新規設定のWeb導線漏れを検査するCIを検討。",
       "dependencies": [
         "K445",
         "K286"
@@ -2116,42 +2132,6 @@
           "url": "https://github.com/g-kari/devsecops-console/pull/298"
         },
         {
-          "label": "#298 Check（旧head）",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745199"
-        },
-        {
-          "label": "#298 Trial artifacts（旧head）",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745077"
-        },
-        {
-          "label": "#298 UI screenshots（旧head）",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51646745088"
-        },
-        {
-          "label": "#298旧head Check",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51680974418"
-        },
-        {
-          "label": "#298旧head UI成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51680974399"
-        },
-        {
-          "label": "#298旧head Trial失敗（fixture）",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51680974401"
-        },
-        {
-          "label": "#298 旧head Check（lint失敗）",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51682550548"
-        },
-        {
-          "label": "#298 旧head Trial成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51682550579"
-        },
-        {
-          "label": "#298 旧head UI成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51682550520"
-        },
-        {
           "label": "#298 最終head Check",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51687768082"
         },
@@ -2178,6 +2158,30 @@
         {
           "label": "#294 現head Trial artifacts",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51704807750"
+        },
+        {
+          "label": "旧headの検証根拠（固定保存版）",
+          "url": "https://github.com/g-kari/devsecops-console/blob/7756192d75e8058ccf5ec7c602ce7e5db7f0f4c9/docs/site-roadmap.json"
+        },
+        {
+          "label": "評価エンジン選択 PR #300（未統合）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/300"
+        },
+        {
+          "label": "#300 UI screenshots",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51711687242"
+        },
+        {
+          "label": "#300 Design system",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51711687453"
+        },
+        {
+          "label": "#300 Check",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51711687270"
+        },
+        {
+          "label": "#300 Trial artifacts",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51711687308"
         }
       ],
       "plannedStart": null,
@@ -2189,12 +2193,12 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-24T22:49:11.924Z",
+      "lastCheckedAt": "2026-12-25T03:40:55.278Z",
       "lastProgressAt": "2026-12-24T15:52:25Z",
-      "activityAt": null,
+      "activityAt": "2026-12-25T03:40:55.278Z",
       "latestAchievement": "未統合の #295 で、正規化済み配備メタデータを扱う限定モデルを追加。配備版とRelease版、配備時刻と観測時刻、前回成功と最新失敗、段階配備の全version・配分、版対応不明を区別。現headのCheck・Trial artifacts・UI screenshots成功。既存の検出単位の手入力は未変更。収集・DB・UIへの接続と実配備情報の取得は未実施。",
       "waitReason": "#295 の独立確認、必要なブランチ保護・正式レビュー条件が未完。データ移行、自動収集、地域・公開条件の確定、実際の環境照合は未実施。",
-      "nextAction": "限定モデルの統合条件を確認後、許可済み配備元メタデータの取得・保存と資産/配備先/環境の共有設定へ接続する。検出0件でも資産を設定でき、同一資産の複数Findingが共有情報を参照すること、旧手入力の衝突と不明を明示すること、配備版・成果物の識別子が自動照合できない場合は未確認となることを検証する。 同じcommitから作成した異なる成果物を90/10で配備する合成fixtureで、対応証拠のある版だけを明示し、100%へのロールバックで現在観測に追従することを確認。",
+      "nextAction": "限定モデルの統合条件を確認後、許可済み配備元メタデータの取得・保存と資産/配備先/環境の共有設定へ接続する。検出0件でも資産を設定でき、同一資産の複数Findingが共有情報を参照すること、旧手入力の衝突と不明を明示すること、配備版・成果物の識別子が自動照合できない場合は未確認となることを検証する。 同じcommitから作成した異なる成果物を90/10で配備する合成fixtureで、対応証拠のある版だけを明示し、100%へのロールバックで現在観測に追従することを確認。 取得・合成では、配備配分と補足のリリース／コミット証拠を分離。短縮・欠損・別リポジトリのSHAを不明とし、有効な90/10配分を保持。配備100%と停止済みビルドを別表示し、タグ解決失敗や配備取得失敗を未確認・古い観測として扱う。",
       "dependencies": [
         "K400",
         "K421",
@@ -2859,9 +2863,40 @@
           "url": "https://github.com/g-kari/devsecops-console/pull/285"
         }
       ]
+    },
+    {
+      "id": "console-pr-301",
+      "title": "feat: Storybook に設計原則・文章・画面例を集約し Workers 向けに構成",
+      "start": "2026-12-25T02:52:23Z",
+      "end": "2026-12-25T03:18:08Z",
+      "basis": "PR の作成から統合までの観測期間。連続作業時間ではない。",
+      "evidence": [
+        {
+          "label": "PR #301",
+          "url": "https://github.com/g-kari/devsecops-console/pull/301"
+        }
+      ]
     }
   ],
   "updates": [
+    {
+      "at": "2026-12-25T03:40:55.278Z",
+      "type": "履歴アーカイブ",
+      "text": "表示上限により外した履歴および旧head根拠は直前の固定保存版からたどれます。従来のアーカイブも保持。",
+      "url": "https://github.com/g-kari/devsecops-console/blob/7756192d75e8058ccf5ec7c602ce7e5db7f0f4c9/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-25T03:18:08Z",
+      "type": "統合",
+      "text": "別担当の#301がmainに統合。Storybook設計ガイド追加。main Check・Design成功、Trial確認中。#302は独自ドメイン案内の別候補、製品本体の配備や配布とは別。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/301"
+    },
+    {
+      "at": "2026-12-25T02:45:20Z",
+      "type": "候補更新",
+      "text": "#300で評価エンジンを選択後に対応する入力欄を編集し一度で保存できる候補を追加。Go3859・Node3成功、該当headの対象CI成功確認、未統合。認証・隔離設定の選択中／保存済み状態の区別は次工程。",
+      "url": "https://github.com/g-kari/devsecops-console/pull/300"
+    },
     {
       "at": "2026-12-25T02:39:10.845Z",
       "type": "履歴アーカイブ",
@@ -3443,24 +3478,6 @@
       "type": "検証",
       "text": "PR #104統合後Trialは初回全10job・6 ready成功。6実ZIPのsource・checksum・候補との一致を確認。native 4対象、cross-compileのみ2対象。実画面・実機・実ログインの確認ではなく、正式v0.5.0は不変。",
       "url": "https://github.com/g-kari/devsecops-console/actions/runs/43662759117/attempts/1"
-    },
-    {
-      "at": "2026-11-15T01:22:00Z",
-      "type": "統合",
-      "text": "PR #104の公開JSON更新を統合。後続の照合で候補・正本・公開raw全文一致を確認した。既存Site実画面は未確認であり、表示確認作業は完了扱いにしない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/104"
-    },
-    {
-      "at": "2026-11-15T00:40:44Z",
-      "type": "検証",
-      "text": "統合後Trial attempt 1は全10job/6 ready成功。6実ZIPのdigest/checksum/provenanceと全inner bytesを照合済み。native smoke 4対象とcrosscompile-only 2対象を区別し、配布UI/runtime・実機・署名公証・実loginは未検証。正式v0.5.0は不変。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43657793156/attempts/1"
-    },
-    {
-      "at": "2026-11-15T00:28:05Z",
-      "type": "検証",
-      "text": "PR #103で既存TCP監査に1-hop lifecycle診断を追加し、main 2cf3c138へ通常統合。変更は4 scriptsのみで、Go/workflow・既存guard・timeout/retryは不変。統合後Check attempt 1は全6job成功、32ケース/10フロー/29 PNG、Chrome157.0.8103.50/getVersion7754ms、旧違反0・合成store不変・残PID0。新診断status=0/pending=0/records=[]、root増分263bytes・checks75087bytesの空診断であり、原因の実recordは未捕捉。画像の目視レビューは未了。 push lintは既存continue-on-errorで63 issues。CI成功はlint無警告ではない。",
-      "url": "https://github.com/g-kari/devsecops-console/actions/runs/43657793180/attempts/1"
     }
   ],
   "updateMode": "public-json",
