@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync/atomic"
 	"testing"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
 
 type connectivityCountRunner struct {
 	repositoryList string
 	outputs        map[string]string
+	repoListCalls  *atomic.Int32
 }
 
 func (r connectivityCountRunner) Description() string { return "synthetic count fixture" }
@@ -19,6 +23,9 @@ func (r connectivityCountRunner) Identity(context.Context) (string, error) {
 
 func (r connectivityCountRunner) Output(_ context.Context, args ...string) ([]byte, error) {
 	if len(args) >= 2 && args[0] == "repo" && args[1] == "list" {
+		if r.repoListCalls != nil {
+			r.repoListCalls.Add(1)
+		}
 		return []byte(r.repositoryList), nil
 	}
 	if len(args) >= 2 && args[0] == "api" {
@@ -99,6 +106,44 @@ func TestConnectivityAggregateRejectsUnknownAndOverflowingCounts(t *testing.T) {
 			if result.OK != tc.wantOK || result.Count != tc.count || result.Message == "" {
 				t.Errorf("outputs=(%q, %q): OK=%v count=%d messagePresent=%v; want OK=%v count=%d",
 					tc.first, tc.second, result.OK, result.Count, result.Message != "", tc.wantOK, tc.count)
+			}
+		})
+	}
+}
+
+func TestConnectivityOrgCountValidationDoesNotBroadenFallback(t *testing.T) {
+	const orgEndpoint = "/orgs/example/dependabot/alerts?state=open"
+	const repoEndpoint = "/repos/example/sample/dependabot/alerts?state=open"
+	for _, tc := range []struct {
+		name     string
+		reported bool
+		output   string
+		wantOK   bool
+		count    int
+		calls    int32
+	}{
+		{"valid zero", true, "0", true, 0, 0},
+		{"invalid count", true, "invalid", false, 0, 0},
+		{"original command failure", false, "", true, 4, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			outputs := map[string]string{repoEndpoint: "4"}
+			if tc.reported {
+				outputs[orgEndpoint] = tc.output
+			}
+			gh := connectivityGitHub{runner: connectivityCountRunner{
+				repositoryList: "sample\n",
+				outputs:        outputs,
+				repoListCalls:  &calls,
+			}}
+			results := testTargets(t.Context(), gh, []config.Target{{Owner: "example"}})
+			if len(results) != 1 {
+				t.Fatalf("expected one target, got %d", len(results))
+			}
+			if result := results[0]; result.OK != tc.wantOK || result.Count != tc.count || calls.Load() != tc.calls {
+				t.Errorf("OK=%v count=%d fallbackCalls=%d; want OK=%v count=%d fallbackCalls=%d",
+					result.OK, result.Count, calls.Load(), tc.wantOK, tc.count, tc.calls)
 			}
 		})
 	}
