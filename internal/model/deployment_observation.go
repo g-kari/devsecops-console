@@ -265,8 +265,7 @@ func validatedDeploymentSnapshot(id DeploymentIdentity, snapshot *DeploymentSnap
 		seen[version.VersionID] = true
 		version.TrafficBasisPoints = &points
 		if evidence := version.CommitEvidence; evidence != nil {
-			if evidence.Identity != id || evidence.VersionID != version.VersionID || !validDeploymentSHA(evidence.SHA) ||
-				!deploymentRecordID.MatchString(evidence.EvidenceID) || !observedDeploymentTime(evidence.ObservedAt, now) {
+			if !validDeploymentCommitEvidence(id, version.VersionID, evidence, now) {
 				return nil, errors.New("deployment projection: invalid version commit evidence")
 			}
 			copyEvidence := *evidence
@@ -281,6 +280,11 @@ func validatedDeploymentSnapshot(id DeploymentIdentity, snapshot *DeploymentSnap
 		return strings.Compare(a.VersionID, b.VersionID)
 	})
 	return &copy, nil
+}
+
+func validDeploymentCommitEvidence(id DeploymentIdentity, versionID string, evidence *DeploymentCommitEvidence, now time.Time) bool {
+	return evidence != nil && evidence.Identity == id && evidence.VersionID == versionID && validDeploymentSHA(evidence.SHA) &&
+		deploymentRecordID.MatchString(evidence.EvidenceID) && observedDeploymentTime(evidence.ObservedAt, now)
 }
 
 func compareDeploymentRelease(versions []DeployedVersion, sha string) *DeploymentReleaseComparison {
