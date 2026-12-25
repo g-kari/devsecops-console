@@ -9,9 +9,95 @@
   <p>和訳・要約に使う接続先から、モデル一覧だけを取得します。原文や検出記録は送りません。</p>
   {{if .Notice}}<p class="msg msg-success" role="status">{{.Notice}}</p>{{end}}
   {{if .Problem}}<p class="msg msg-error" role="alert">{{.Problem}}</p>{{end}}
+  {{if .ManagedSelected}}
+  <section class="card" aria-labelledby="managed-selection-heading">
+    <div class="section-heading">
+      <h2 id="managed-selection-heading">{{.ManagedName}} の接続設定</h2>
+      <a href="/settings/ai" class="btn btn-ghost">接続先一覧へ戻る</a>
+    </div>
+    <p class="field-hint">端末の OS 資格情報ストアに、この接続先だけを保存します。既存の端末保存・環境変数・自動評価には反映しません。</p>
+    {{if .ManagedReady}}
+    <form method="post" action="/settings/ai" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="slot" value="{{.ManagedSelected}}">
+      <input type="hidden" name="revision" value="{{.ManagedInfo.Revision}}">
+      <div class="field"><label for="managed-base">API ルート URL</label><input type="url" id="managed-base" name="base" required maxlength="512" value="{{.ManagedInfo.Base}}" placeholder="https://provider.example/v1"></div>
+      <div class="field"><label for="managed-model">モデル ID</label><input type="text" id="managed-model" name="model" required maxlength="200" spellcheck="false" value="{{.ManagedInfo.Model}}"></div>
+      <div class="field"><label for="managed-key">API キー</label><input type="password" id="managed-key" name="key" autocomplete="new-password" maxlength="1024" aria-describedby="managed-key-help"><p id="managed-key-help" class="field-hint">保存のたびに入力します。ループバック IP の場合は空欄にできます。キーは再表示しません。</p></div>
+      <button class="btn btn-primary" name="action" value="managed-save">この接続先に保存</button>
+      <a class="btn btn-ghost" href="/settings/ai">変更をやめる</a>
+    </form>
+    {{if .ManagedInfo.Revision}}
+    <form method="post" action="/settings/ai" class="ai-managed-check">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="slot" value="{{.ManagedSelected}}">
+      <input type="hidden" name="revision" value="{{.ManagedInfo.Revision}}">
+      <p class="field-hint">保存済みの版だけを確認します。編集途中の値は送信しません。</p>
+      <button class="btn btn-ghost" name="action" value="managed-test">保存した接続先のモデル一覧を取得</button>
+    </form>
+    <details class="finding-context">
+      <summary>この接続先の設定を削除</summary>
+      <p class="field-hint">この接続先の URL・モデル・キーだけを削除します。他の設定には影響しません。</p>
+      <form method="post" action="/settings/ai">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="slot" value="{{.ManagedSelected}}">
+        <input type="hidden" name="revision" value="{{.ManagedInfo.Revision}}">
+        <button class="btn btn-reject" name="action" value="managed-delete">この接続先を削除する</button>
+      </form>
+    </details>
+    {{end}}
+    {{else}}
+    <form method="post" action="/settings/ai">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="slot" value="{{.ManagedSelected}}">
+      <button class="btn btn-ghost" name="action" value="managed-show">保存情報を開き直す</button>
+    </form>
+    {{end}}
+    {{if .ManagedModels}}
+    <div class="ai-managed-result" aria-labelledby="managed-result-heading">
+      <h3 id="managed-result-heading">この保存版の取得結果</h3>
+      <p role="status">{{.ManagedModelCount}} 件。生成可否は未確認です。{{if gt .ManagedModelCount 100}}先頭100件を表示。{{end}}</p>
+      <p>CLI で公開を確認した資料だけを扱う場合は、モデルを選んで手順を開いてください。ここでは生成を実行しません。実行時に料金がかかる場合があります。</p>
+      {{range .ManagedModels}}
+        <details class="finding-context model-choice">
+          <summary>{{.}}</summary>
+          <p>macOS・Linux</p>
+          <code>./dependabot-alert-notice ai generate --provider {{$.ManagedSelected}} --model {{.}} --public &lt; public.json</code>
+          <p>Windows PowerShell</p>
+          <code>cmd.exe /d /c ".\dependabot-alert-notice.exe ai generate --provider {{$.ManagedSelected}} --model {{.}} --public &lt; public.json"</code>
+        </details>
+      {{end}}
+    </div>
+    {{end}}
+  </section>
+  {{end}}
   <section class="card" aria-labelledby="profiles-heading">
     <h2 id="profiles-heading">和訳・要約の接続先を選ぶ</h2>
     <p class="field-hint">URL の設定有無とモデル一覧の取得結果は別です。モデル一覧を取得しただけでは文章の生成可否は確認できません。カードを表示しても接続・保存は行いません。自動評価の接続設定とは独立しています。</p>
+    {{if .ManagedIDs}}
+    <section class="ai-provider-group" aria-labelledby="managed-provider-heading">
+      <h3 id="managed-provider-heading">アプリから個別設定する接続先</h3>
+      <p class="field-hint">カードを選んで保存情報を開きます。ここでは保存状態と接続状態を確認していません。</p>
+      <div class="ai-provider-grid">
+      {{range .ManagedCards}}
+      <article class="ai-provider-card" id="ai-profile-{{.ID}}" aria-labelledby="ai-profile-{{.ID}}-heading">
+        <h4 id="ai-profile-{{.ID}}-heading">{{.Name}}</h4>
+        {{if eq .ID $.ManagedSelected}}
+          <span class="badge badge-info">選択中</span>
+          {{if $.ManagedInfo.Revision}}<span class="badge badge-info">保存情報取得済み</span>{{end}}
+          {{if $.ManagedCheckFailed}}<span class="badge badge-pending">今回取得失敗</span>{{else if $.ManagedModels}}<span class="badge badge-info">今回取得成功</span>{{else}}<span class="badge badge-pending">接続未確認</span>{{end}}
+        {{else}}<span class="badge badge-pending">未確認</span>{{end}}
+        <form method="post" action="/settings/ai">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="slot" value="{{.ID}}">
+          <button type="submit" class="btn btn-ghost" name="action" value="managed-show" aria-label="{{.Name}} の設定を開く">設定を開く</button>
+        </form>
+        {{if and (eq .ID $.ManagedSelected) $.ManagedModels}}<a href="#managed-result-heading" class="btn btn-ghost">今回の結果を見る</a>{{end}}
+      </article>
+      {{end}}
+      </div>
+    </section>
+    {{end}}
     {{range .ProviderGroups}}
     <section class="ai-provider-group" aria-labelledby="{{.HeadingID}}">
       {{if .Local}}
