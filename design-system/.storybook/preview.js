@@ -21,6 +21,8 @@ function consolePreview(Story, { globals }) {
     html.removeAttribute('data-theme');
   }
   document.body.classList.add('findings-console', 'legacy-console');
+  html.dataset.size = globals.size === 'large' ? 'large' : 'normal';
+  html.dataset.density = globals.density === 'compact' ? 'compact' : 'normal';
   const content = Story();
   const main = document.createElement('main');
   main.className = 'container';
@@ -38,6 +40,12 @@ function viewport(name, type, width, height) {
 export default {
   decorators: [consolePreview],
   globalTypes: {
+    size: { toolbar: { icon: 'paragraph', dynamicTitle: true, items: [
+      { value: 'normal', title: '標準文字' }, { value: 'large', title: '大きな文字' },
+    ] } },
+    density: { toolbar: { icon: 'list', dynamicTitle: true, items: [
+      { value: 'normal', title: '標準の余白' }, { value: 'compact', title: 'コンパクト' },
+    ] } },
     theme: {
       description: 'コンソールの配色',
       toolbar: {
@@ -51,12 +59,12 @@ export default {
       },
     },
   },
-  initialGlobals: { theme: 'system' },
+  initialGlobals: { theme: 'system', size: 'normal', density: 'normal' },
   parameters: {
     layout: 'fullscreen',
     backgrounds: { disable: true },
     a11y: { context: '#main-content', test: 'error' },
-    options: { storySort: { order: ['基礎', '部品', '画面例'] } },
+    options: { storySort: { order: ['はじめに', '基礎', '部品', '画面例'] } },
     viewport: {
       options: {
         narrow: viewport('スマホ 320px', 'mobile', 320, 640),
