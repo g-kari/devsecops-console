@@ -747,13 +747,32 @@ func TestSBOMInvalidCompleteMembershipIsNotMatchingPeer(t *testing.T) {
 			if err != nil || len(after) != len(before) {
 				t.Fatalf("prior findings lost or spurious findings added: %+v %v", after, err)
 			}
+			feedCount, embeddedCount := 0, 0
 			for _, f := range after {
 				if f.SourceStatus != model.SourceStatusActive {
 					t.Errorf("unexpected finding status %q", f.SourceStatus)
 				}
-				if f.Source == "sbom_feed" && !f.LastSeen.Equal(sbomRequest("feed", 2).ObservedAt) {
-					t.Error("previous feed candidate was incorrectly refreshed")
+				observations, err := s.QueryObservations(t.Context(), f.ID)
+				if err != nil || len(observations) == 0 {
+					t.Fatalf("finding has no source observations: %+v %v", observations, err)
 				}
+				switch observations[0].Source {
+				case "sbom_feed":
+					feedCount++
+					if len(observations) != 1 || !f.LastSeen.Equal(sbomRequest("feed", 2).ObservedAt) {
+						t.Error("previous feed candidate was incorrectly refreshed")
+					}
+				case "cyclonedx":
+					embeddedCount++
+					if len(observations) != 1+wantObservations {
+						t.Error("independent embedded candidate was not preserved")
+					}
+				default:
+					t.Errorf("unexpected source %q", observations[0].Source)
+				}
+			}
+			if feedCount != 1 || embeddedCount != 1 {
+				t.Errorf("original source distinctions lost: feed=%d embedded=%d", feedCount, embeddedCount)
 			}
 		})
 	}
