@@ -343,14 +343,15 @@
           <th><label for="active_months">直近活動フィルタ</label></th>
           <td>
             <div class="input-row">
-              <select id="active_months" name="active_months">
-                <option value="0"  {{if eq .Config.ActiveMonths 0 }}selected{{end}}>無効（すべて対象）</option>
-                <option value="3"  {{if eq .Config.ActiveMonths 3 }}selected{{end}}>直近3か月</option>
-                <option value="6"  {{if eq .Config.ActiveMonths 6 }}selected{{end}}>直近6か月</option>
-                <option value="12" {{if eq .Config.ActiveMonths 12}}selected{{end}}>直近12か月</option>
-                <option value="24" {{if eq .Config.ActiveMonths 24}}selected{{end}}>直近24か月</option>
-              </select>
-              <span class="field-hint">設定した期間内にpushがないリポジトリのアラートを取得しません</span>
+              <input type="text" id="active_months" name="active_months" value="{{.Config.ActiveMonths}}" inputmode="numeric" pattern="[0-9]+" list="active-months-presets" aria-describedby="active-months-hint" required>
+              <datalist id="active-months-presets">
+                <option value="0" label="無効（すべて対象）"></option>
+                <option value="3" label="直近3か月"></option>
+                <option value="6" label="直近6か月"></option>
+                <option value="12" label="直近12か月"></option>
+                <option value="24" label="直近24か月"></option>
+              </datalist>
+              <span id="active-months-hint" class="field-hint">0以上の整数（月）。0はフィルタ無効。指定期間内にpushがないリポジトリのアラートを取得しません。</span>
             </div>
           </td>
         </tr>

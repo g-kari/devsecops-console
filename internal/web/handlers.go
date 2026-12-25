@@ -886,6 +886,19 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "設定の読み込みに失敗しました", http.StatusInternalServerError)
 		return
 	}
+	activeMonths := s.cfg.ActiveMonths
+	if values, present := r.PostForm["active_months"]; present {
+		if len(values) != 1 {
+			http.Error(w, "直近活動月数は0以上の整数を1件指定してください", http.StatusBadRequest)
+			return
+		}
+		months, err := strconv.Atoi(values[0])
+		if err != nil || months < 0 {
+			http.Error(w, "直近活動月数は0以上の整数を指定してください", http.StatusBadRequest)
+			return
+		}
+		activeMonths = months
+	}
 	// Both fields are explicit selects: omission leaves the saved setting
 	// untouched, while an empty severity or "false" is a valid selection.
 	// Validate the body values before changing any configuration.
@@ -982,11 +995,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 直近活動フィルタ（Nか月以内にpushがあったリポのみ対象）
-	if v := r.FormValue("active_months"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			s.cfg.ActiveMonths = n
-		}
-	}
+	s.cfg.ActiveMonths = activeMonths
 
 	// AI自動評価ON/OFF
 	s.cfg.Evaluator.AutoEval = autoEval
