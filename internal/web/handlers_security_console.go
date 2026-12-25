@@ -36,6 +36,7 @@ type nativeAssetPage struct {
 	Query                                      store.FindingQuery
 	Rows                                       []nativeFindingRow
 	PreviousURL, NextURL, FindingsURL, BackURL string
+	DeploymentEvidence                         assetDeploymentEvidenceListView
 }
 type nativeIntegrationsPage struct {
 	Title                        string
@@ -304,6 +305,7 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		paging.Set("assets_query", backQuery)
 	}
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+	data.DeploymentEvidence = s.readAssetDeploymentEvidence(r.Context(), id)
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }
 

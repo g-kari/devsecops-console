@@ -84,12 +84,42 @@ func deploymentRowBytes(row deploymentObservationRow) ([]byte, error) {
 	return body, nil
 }
 
-// RecordDeploymentObservation records a completed attempt for precisely one
-// existing asset and configured environment/target. Empty and failed attempts
-// keep the previous snapshot as historical evidence, never as current. Exact
-// replays are idempotent, and older/conflicting results cannot replace a newer
-// outcome. Neither the asset nor any finding or risk state is changed.
+// RecordDeploymentObservation imports already normalized offline evidence.
+// It does not establish collection authorization. Live configured collection
+// must use RecordConfiguredCloudflareDeploymentObservation; the raw import
+// remains for historical records and fixtures. Neither changes findings.
 func (s *Store) RecordDeploymentObservation(ctx context.Context, id model.DeploymentIdentity, fetch model.DeploymentFetch, snapshot *model.DeploymentSnapshot, now time.Time) error {
+	return s.recordDeploymentObservation(ctx, id, fetch, snapshot, now, nil)
+}
+
+// RecordConfiguredCloudflareDeploymentObservation records one completed attempt
+// for an enabled, exact configuration revision. The revision and destination
+// are checked in the same transaction and write lock as the observation;
+// revocation, retargeting or disable/re-enable invalidates stale attempts even
+// if their metadata timestamp is newer than the replacement configuration.
+func (s *Store) RecordConfiguredCloudflareDeploymentObservation(ctx context.Context, expected CloudflareDeploymentBinding, fetch model.DeploymentFetch, snapshot *model.DeploymentSnapshot, now time.Time) error {
+	if fetch.FinishedAt.Before(expected.ConfiguredAt) {
+		return ErrDeploymentBindingConflict
+	}
+	return s.recordDeploymentObservation(ctx, expected.Identity, fetch, snapshot, now, &expected)
+}
+
+func verifyConfiguredDeploymentBinding(ctx context.Context, tx *sql.Tx, expected CloudflareDeploymentBinding) error {
+	if !expected.Enabled || expected.Revision <= 0 || expected.ConfiguredAt.IsZero() || validateCloudflareBinding(expected) != nil {
+		return ErrDeploymentBindingConflict
+	}
+	current, err := readCloudflareBinding(ctx, tx, expected.Identity.AssetID, expected.Identity.Environment)
+	if err != nil {
+		return err
+	}
+	if current == nil || !current.Enabled || current.Identity != expected.Identity || current.WorkerTag != expected.WorkerTag ||
+		current.Revision != expected.Revision || !current.ConfiguredAt.Equal(expected.ConfiguredAt) {
+		return ErrDeploymentBindingConflict
+	}
+	return nil
+}
+
+func (s *Store) recordDeploymentObservation(ctx context.Context, id model.DeploymentIdentity, fetch model.DeploymentFetch, snapshot *model.DeploymentSnapshot, now time.Time, expected *CloudflareDeploymentBinding) error {
 	if fetch.Result != model.DeploymentFetchSuccess && snapshot != nil {
 		return errors.New("deployment observation: only success supplies a snapshot")
 	}
@@ -109,6 +139,11 @@ func (s *Store) RecordDeploymentObservation(ctx context.Context, id model.Deploy
 	defer func() { _ = tx.Rollback() }()
 	if err := ensureDeploymentAsset(ctx, tx, id); err != nil {
 		return err
+	}
+	if expected != nil {
+		if err := verifyConfiguredDeploymentBinding(ctx, tx, *expected); err != nil {
+			return err
+		}
 	}
 	old, err := readDeploymentObservation(ctx, tx, id)
 	if err != nil {
@@ -159,15 +194,32 @@ func (s *Store) RecordDeploymentObservation(ctx context.Context, id model.Deploy
 	return tx.Commit()
 }
 
-// QueryDeploymentObservation reads one exact configured target, including a
+// QueryDeploymentObservation reads one exact historical target, including a
 // missing observation. It cannot fall back to another target, environment,
-// or repository, and performs no collection or writes.
+// or repository. It is not a collection authorization check.
 func (s *Store) QueryDeploymentObservation(ctx context.Context, id model.DeploymentIdentity, now time.Time, maxAge time.Duration) (model.DeploymentProjection, error) {
+	return s.queryDeploymentObservation(ctx, id, now, maxAge, nil)
+}
+
+// QueryConfiguredCloudflareDeploymentObservation reads the exact target only
+// while its expected configuration revision is still enabled. The read
+// transaction never authorizes a future write; configured writes independently
+// repeat the check under their own transaction.
+func (s *Store) QueryConfiguredCloudflareDeploymentObservation(ctx context.Context, expected CloudflareDeploymentBinding, now time.Time, maxAge time.Duration) (model.DeploymentProjection, error) {
+	if now.Before(expected.ConfiguredAt) {
+		return model.DeploymentProjection{}, ErrDeploymentBindingConflict
+	}
+	return s.queryDeploymentObservation(ctx, expected.Identity, now, maxAge, &expected)
+}
+
+func (s *Store) queryDeploymentObservation(ctx context.Context, id model.DeploymentIdentity, now time.Time, maxAge time.Duration, expected *CloudflareDeploymentBinding) (model.DeploymentProjection, error) {
 	missing, err := model.ProjectDeployment(id, true, nil, nil, nil, now, maxAge)
 	if err != nil {
 		return model.DeploymentProjection{}, err
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return model.DeploymentProjection{}, err
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -176,6 +228,11 @@ func (s *Store) QueryDeploymentObservation(ctx context.Context, id model.Deploym
 	defer func() { _ = tx.Rollback() }()
 	if err := ensureDeploymentAsset(ctx, tx, id); err != nil {
 		return model.DeploymentProjection{}, err
+	}
+	if expected != nil {
+		if err := verifyConfiguredDeploymentBinding(ctx, tx, *expected); err != nil {
+			return model.DeploymentProjection{}, err
+		}
 	}
 	row, err := readDeploymentObservation(ctx, tx, id)
 	if err != nil {
