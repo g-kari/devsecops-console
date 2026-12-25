@@ -108,3 +108,34 @@ for (const mode of ['light', 'dark']) {
     }
   }
 }
+test('DESIGN.md tokens match both themes, spacing and corners', () => {
+  const doc = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8');
+  const header = doc.replaceAll('\r\n', '\n').split('---\n')[1];
+  // The guide uses only flat groups of scalar values. Fail on unsupported syntax.
+  const groups = {};
+  let group;
+  for (const line of header.trim().split('\n').slice(2)) {
+    if (/^[a-z]+:$/.test(line)) {
+      group = line.slice(0, -1);
+      assert.ok(!Object.hasOwn(groups, group));
+      groups[group] = {};
+      continue;
+    }
+    const [_, key, value] = line.match(/^  ([a-z-]+): ("#[a-f0-9]{6}"|[0-9.]+(?:px|rem))$/);
+    assert.ok(!Object.hasOwn(groups[group], key));
+    groups[group][key] = value.replaceAll('"', '');
+  }
+  const colors = {};
+  for (const mode of ['light', 'dark']) {
+    for (const role of ['primary', 'surface', 'surface-container-low', 'on-surface', 'secondary-container', 'error', 'focus']) {
+      colors[(mode === 'dark' ? 'dark-' : '') + role] = color(role === 'focus' ? 'color-focus' : 'md-sys-color-' + role, mode);
+    }
+  }
+  assert.deepEqual(groups, {
+    colors,
+    spacing: { xs: light.get('space-1'), sm: light.get('space-2'), md: light.get('space-3'),
+      lg: light.get('space-4'), xl: light.get('space-6'), xxl: light.get('space-8') },
+    rounded: { sm: light.get('radius-sm'), md: light.get('radius'),
+      lg: light.get('md-sys-shape-corner-large'), full: light.get('md-sys-shape-corner-full') },
+  });
+});
