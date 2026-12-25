@@ -273,3 +273,32 @@ func TestSecurityPageQueriesPropagateContextAndStorageErrors(t *testing.T) {
 		t.Errorf("closed detail store error=%v, want a storage error, not missing finding", err)
 	}
 }
+
+func TestFindingProjectionKeepsAssetLabelsOutOfAPI(t *testing.T) {
+	s := newSecurityQueryTestStore(t)
+	at := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+	insertSecurityQueryAsset(t, s, "asset-a", "example/alpha")
+	if _, err := s.db.Exec(`UPDATE assets SET environment='staging',body_json=json_set(body_json,'$.environment','staging') WHERE id='asset-a'`); err != nil {
+		t.Fatal(err)
+	}
+	insertSecurityQueryFinding(t, s, "finding-a", "asset-a", "high", "active", at, nil)
+	check := func(source string) {
+		t.Helper()
+		page, err := s.QueryFindingsPage(context.Background(), FindingQuery{Source: source, Limit: 50})
+		if err != nil || page.Total != 1 || len(page.Items) != 1 {
+			t.Fatalf("source=%q page=%+v err=%v", source, page, err)
+		}
+		row := page.Items[0]
+		if row.AssetNativeID != "example/alpha" || row.AssetEnvironment != "staging" || row.Source != source {
+			t.Errorf("source=%q row=%+v", source, row)
+		}
+		if body := securityQueryTestJSON(t, page); strings.Contains(body, "example/alpha") || strings.Contains(body, "staging") {
+			t.Errorf("source=%q projected asset labels changed the API response", source)
+		}
+	}
+	check("") // Even a finding with no observation retains the asset label.
+	insertSecurityQueryObservation(t, s, "finding-a", "dependabot", 1, at)
+	insertSecurityQueryObservation(t, s, "finding-a", "trivy", 2, at.Add(time.Second))
+	check("dependabot")
+	check("trivy")
+}

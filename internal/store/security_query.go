@@ -29,6 +29,7 @@ var ErrFindingNotFound = errors.New("finding not found")
 // FindingQuery selects a bounded page of normalized findings. Search is a
 // literal substring, and an empty filter retains all source lifecycle states.
 type FindingQuery struct {
+	CaseOrder    string // Native console only. Empty keeps last-seen order.
 	CVEID        string
 	Search       string
 	Source       string
@@ -44,6 +45,10 @@ type FindingView struct {
 	model.Finding
 	Source          string `json:"source,omitempty"`
 	SourceFindingID string `json:"source_finding_id,omitempty"`
+	// Display-only labels, read in the same snapshot as the source record.
+	AssetNativeID    string             `json:"-"`
+	AssetEnvironment string             `json:"-"`
+	Assignment       *FindingAssignment `json:"-"`
 }
 
 // FindingPage contains filtered findings and the matching total before paging.
@@ -82,7 +87,9 @@ func (s *Store) QueryFindingsPage(ctx context.Context, query FindingQuery) (Find
 	if err := validateFindingQuery(query); err != nil {
 		return FindingPage{}, fmt.Errorf("validate finding query: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return FindingPage{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -104,7 +111,9 @@ func (s *Store) QueryAssetsPage(ctx context.Context, limit, offset int) (AssetPa
 	if err := validateSecurityPagination(limit, offset); err != nil {
 		return AssetPage{}, fmt.Errorf("validate asset query: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return AssetPage{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -112,10 +121,15 @@ func (s *Store) QueryAssetsPage(ctx context.Context, limit, offset int) (AssetPa
 	}
 	defer func() { _ = tx.Rollback() }()
 	page := AssetPage{Limit: limit, Offset: offset}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets`).Scan(&page.Total); err != nil {
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return AssetPage{}, fmt.Errorf("scope asset page: %w", err)
+	}
+	where, args := consoleAssetWhere(ConsoleAssetQuery{}, scope)
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets a`+where, args...).Scan(&page.Total); err != nil {
 		return AssetPage{}, fmt.Errorf("count asset page: %w", err)
 	}
-	page.Items, err = readSecurityPageItems[model.Asset](ctx, tx, `SELECT body_json FROM assets ORDER BY id ASC LIMIT ? OFFSET ?`, limit, offset)
+	page.Items, err = readSecurityPageItems[model.Asset](ctx, tx, `SELECT a.body_json FROM assets a`+where+` ORDER BY a.id ASC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return AssetPage{}, fmt.Errorf("read asset page: %w", err)
 	}
@@ -131,13 +145,26 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	if id == "" || !validSecurityQueryText(id, 128) {
 		return FindingDetail{}, fmt.Errorf("get finding detail: %w", ErrFindingNotFound)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return FindingDetail{}, fmt.Errorf("wait for finding read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return FindingDetail{}, fmt.Errorf("begin finding detail: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	detail, err := readFindingDetail(ctx, tx, id)
+	if err != nil {
+		return FindingDetail{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return FindingDetail{}, fmt.Errorf("finish finding detail: %w", err)
+	}
+	return detail, nil
+}
+
+func readFindingDetail(ctx context.Context, tx *sql.Tx, id string) (FindingDetail, error) {
 	var findingBody, assetBody string
 	if err := tx.QueryRowContext(ctx, `SELECT f.body_json,a.body_json FROM findings AS f JOIN assets AS a ON a.id=f.asset_id WHERE f.id=?`, id).Scan(&findingBody, &assetBody); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -150,10 +177,11 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	if err := json.Unmarshal([]byte(findingBody), &finding); err != nil {
 		return FindingDetail{}, fmt.Errorf("decode finding detail: %w", err)
 	}
-	detail.Finding, err = projectFinding(ctx, tx, finding, "")
+	view, err := projectFinding(ctx, tx, finding, "")
 	if err != nil {
 		return FindingDetail{}, fmt.Errorf("project finding detail: %w", err)
 	}
+	detail.Finding = view
 	if err := json.Unmarshal([]byte(assetBody), &detail.Asset); err != nil {
 		return FindingDetail{}, fmt.Errorf("decode finding asset: %w", err)
 	}
@@ -181,9 +209,6 @@ func (s *Store) GetFindingDetail(ctx context.Context, id string) (FindingDetail,
 	}
 	if enrichment, ok := enrichments[detail.Finding.ID]; ok {
 		detail.Enrichment = &enrichment
-	}
-	if err := tx.Commit(); err != nil {
-		return FindingDetail{}, fmt.Errorf("finish finding detail: %w", err)
 	}
 	return detail, nil
 }
@@ -267,6 +292,11 @@ func readSecurityPageItems[T any](ctx context.Context, tx *sql.Tx, query string,
 }
 
 func validateFindingQuery(query FindingQuery) error {
+	switch query.CaseOrder {
+	case "", "owner", "due":
+	default:
+		return fmt.Errorf("invalid case order")
+	}
 	if query.CVEID != "" && !canonicalFindingCVE(query.CVEID) {
 		return fmt.Errorf("invalid canonical CVE ID")
 	}
@@ -314,13 +344,18 @@ func canonicalFindingCVE(id string) bool {
 // chooses the latest matching observation, not unrelated newer provenance.
 func projectFinding(ctx context.Context, tx *sql.Tx, finding model.Finding, source string) (FindingView, error) {
 	view := FindingView{Finding: finding}
-	query := "SELECT source,source_finding_id FROM observations WHERE finding_id=?"
+	// The source condition belongs in the join: an asset can have a
+	// retained finding with no observations. Never drop its display labels.
+	query := `SELECT COALESCE(o.source,''),COALESCE(o.source_finding_id,''),a.native_id,a.environment
+		FROM assets a LEFT JOIN observations o ON o.finding_id=?`
 	args := []any{finding.ID}
 	if source != "" {
-		query += " AND source=?"
+		query += " AND o.source=?"
 		args = append(args, source)
 	}
-	err := tx.QueryRowContext(ctx, query+" ORDER BY "+securityTimeDescending("observed_at")+", id DESC LIMIT 1", args...).Scan(&view.Source, &view.SourceFindingID)
+	query += " WHERE a.id=? ORDER BY " + securityTimeDescending("o.observed_at") + ", o.id DESC LIMIT 1"
+	args = append(args, finding.AssetID)
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&view.Source, &view.SourceFindingID, &view.AssetNativeID, &view.AssetEnvironment)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return FindingView{}, fmt.Errorf("read finding provenance: %w", err)
 	}
@@ -338,24 +373,66 @@ func readFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, exclud
 		where += "f.id<>?"
 		args = append(args, excludedID)
 	}
-	from := ` FROM findings AS f JOIN assets AS a ON a.id=f.asset_id` + where
+	return readFilteredFindingPage(ctx, tx, query, where, args, SavedFilters{}, time.Time{})
+}
+
+func readFilteredFindingPage(ctx context.Context, tx *sql.Tx, query FindingQuery, where string, args []any, filters SavedFilters, at time.Time) (FindingPage, error) {
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return FindingPage{}, err
+	}
+	from := " FROM " + scope.table + " AS f JOIN assets AS a ON a.id=f.asset_id"
+	args = append(scope.args, args...)
+	join, order := findingOrderSQL(query.CaseOrder)
+	if filters.Assignment != "" {
+		from += assignmentJoin
+		join = ""
+	}
+	if filters.Priority != "" {
+		ids, err := matchingPreviewIDs(ctx, tx, "SELECT f.id"+from+where, args, filters.Priority, at)
+		if err != nil {
+			return FindingPage{}, err
+		}
+		if where == "" {
+			where = " WHERE "
+		} else {
+			where += " AND "
+		}
+		where += "f.id IN (SELECT value FROM json_each(?))"
+		args = append(args, ids)
+	}
 	page := FindingPage{Items: make([]FindingView, 0), Limit: query.Limit, Offset: query.Offset}
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&page.Total); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from+where, args...).Scan(&page.Total); err != nil {
 		return FindingPage{}, fmt.Errorf("count finding page: %w", err)
 	}
 	pageArgs := append(slices.Clone(args), query.Limit, query.Offset)
-	findings, err := readSecurityPageItems[model.Finding](ctx, tx, "SELECT f.body_json"+from+" ORDER BY "+securityTimeDescending("f.last_seen")+", f.id ASC LIMIT ? OFFSET ?", pageArgs...)
+	var findings []model.Finding
+	var scheduled []scheduledFinding
+	if query.CaseOrder == "" {
+		findings, err = readSecurityPageItems[model.Finding](ctx, tx, "SELECT f.body_json"+from+where+order, pageArgs...)
+	} else {
+		scheduled, err = readSecurityPageItems[scheduledFinding](ctx, tx, scheduledFindingSQL+from+join+where+order, pageArgs...)
+		for _, item := range scheduled {
+			findings = append(findings, item.Finding)
+		}
+	}
 	if err != nil {
 		return FindingPage{}, fmt.Errorf("read finding page: %w", err)
 	}
-	for _, finding := range findings {
+	for i, finding := range findings {
 		view, err := projectFinding(ctx, tx, finding, query.Source)
 		if err != nil {
 			return FindingPage{}, fmt.Errorf("project finding page: %w", err)
 		}
+		if query.CaseOrder != "" {
+			view.Assignment = &scheduled[i].Assignment
+		}
 		page.Items = append(page.Items, view)
 	}
-	page.Enrichments, err = readFindingEnrichments(ctx, tx, findings, time.Now().UTC())
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	page.Enrichments, err = readFindingEnrichments(ctx, tx, findings, at)
 	if err != nil {
 		return FindingPage{}, fmt.Errorf("read finding enrichments: %w", err)
 	}

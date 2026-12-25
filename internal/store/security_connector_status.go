@@ -3,12 +3,16 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/awscollect"
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/policy"
 )
 
 // ErrInvalidConnectorSnapshot identifies retained metadata that cannot safely be
@@ -125,7 +129,9 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 	if (query.Source != "" && !validSource(query.Source)) || (query.Scope != "" && (!securityField(query.Scope, true, 256) || strings.TrimSpace(query.Scope) != query.Scope)) || !securityTime(query.AsOf) || !securityTime(query.AsOf.UTC()) {
 		return ConnectorStatusPage{}, fmt.Errorf("invalid connector query")
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return ConnectorStatusPage{}, fmt.Errorf("wait for connector summary: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -133,6 +139,26 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 	}
 	defer func() { _ = tx.Rollback() }()
 	where, args := connectorStatusWhere(query, includeFeeds)
+	// Retain owner-level receipts and independent connectors. Filter before
+	// both the count and the page read, including exact scope lookups.
+	if targets, ok := ctx.Value(findingTargetsKey{}).([]config.Target); ok && (query.Source == "" || query.Source == "dependabot") {
+		var blocked []string
+		for _, target := range targets {
+			for _, repo := range target.Excludes {
+				if policy.Matches(target, target.Owner, repo) {
+					blocked = append(blocked, policy.NormalizeRepo(target.Owner, repo))
+				}
+			}
+		}
+		if len(blocked) > 0 {
+			data, err := json.Marshal(blocked)
+			if err != nil {
+				return ConnectorStatusPage{}, fmt.Errorf("encode connector exclusions: %w", err)
+			}
+			where += " AND (connector<>'dependabot' OR lower(scope) NOT IN (SELECT value FROM json_each(?)))"
+			args = append(args, string(data))
+		}
+	}
 	page := ConnectorStatusPage{
 		AsOf: query.AsOf.UTC(), Limit: query.Limit, Offset: query.Offset, Items: []ConnectorStatus{},
 		Boundary: ConnectorCoverageBoundary{Basis: "recorded_source_scope_pairs", AttemptHistory: "unknown"},
@@ -171,8 +197,10 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 }
 
 func connectorStatusWhere(query ConnectorStatusQuery, includeFeeds bool) (string, []any) {
-	var clauses []string
-	var args []any
+	// AWS has its own checkpoint view. Preserve both frozen receipt APIs
+	// and continue rejecting genuinely unrecognized connector kinds.
+	clauses := []string{"connector NOT IN (?,?,?)"}
+	args := []any{awscollect.ASFF, awscollect.OCSF, awscollect.GuardDuty}
 	if !includeFeeds {
 		// Exclude only the two origins newly recognized by v2. Do not whitelist
 		// v1 sources here: unknown retained kinds must still fail projection.
@@ -183,9 +211,6 @@ func connectorStatusWhere(query ConnectorStatusQuery, includeFeeds bool) (string
 		if field.value != "" {
 			clauses, args = append(clauses, field.column+"=?"), append(args, field.value)
 		}
-	}
-	if len(clauses) == 0 {
-		return "", args
 	}
 	return " WHERE " + strings.Join(clauses, " AND "), args
 }
@@ -228,9 +253,14 @@ func readConnectorRun(ctx context.Context, tx *sql.Tx, source, scope string, suc
 	if err != nil {
 		return nil, fmt.Errorf("query connector run: %w", err)
 	}
+	return connectorSummary(run, started, finished, asOf)
+}
+
+func connectorSummary(run ConnectorRunSummary, started string, finished sql.NullString, asOf time.Time) (*ConnectorRunSummary, error) {
 	if !securityUUID(run.ID) {
 		return nil, ErrInvalidConnectorSnapshot
 	}
+	var err error
 	run.StartedAt, err = connectorStatusTime(started)
 	if err != nil {
 		return nil, err

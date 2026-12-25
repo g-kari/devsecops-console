@@ -1,10 +1,40 @@
 {{define "content"}}
-<header class="finding-page-heading"><h1>Recorded Integrations</h1><div class="page-actions">{{if .HasEvaluation}}<a href="{{.APIURL}}" class="btn btn-ghost btn-sm interactive-scale">JSON</a>{{else}}<span class="badge badge-pending">評価時点未指定</span>{{end}}<span class="badge badge-info">Read-only</span></div></header>
-<p class="finding-notice">接続や収集は実行しません。未記録 scope は表示されず、設定済み対象・未スキャン対象・資産の母数と試行履歴の完全性はすべて不明です。coverage 百分率は算出できません。</p>
+<header class="finding-page-heading"><h1>Recorded Integrations</h1><div class="page-actions"><a class="btn btn-ghost interactive-scale" href="/integrations/coverage{{if .HasEvaluation}}?as_of={{findingTime .Query.AsOf}}{{end}}">設定対象と収集記録</a>{{if .HasEvaluation}}<a href="{{.APIURL}}" class="btn btn-ghost btn-sm interactive-scale">JSON</a>{{else}}<span class="badge badge-pending">評価時点未指定</span>{{end}}<span class="badge badge-info">Read-only</span></div></header>
+<p class="finding-notice">保存済みの記録だけを表示します。接続や収集は実行しません。記録がない対象や収集率は<a href="/integrations/inventory{{if .HasEvaluation}}?source={{if .Query.Source}}{{.Query.Source}}{{else}}dependabot{{end}}&amp;as_of={{findingTime .Query.AsOf}}{{end}}">設定対象台帳</a>で確認できます。</p>
 <section class="card" aria-labelledby="collection-filters"><h2 id="collection-filters">記録を絞り込む</h2><form method="get" action="/integrations"><div class="finding-filter-grid">
 <div class="field finding-search-field"><label for="collection-as-of">評価時点 as_of (タイムゾーン付き RFC3339)</label><input id="collection-as-of" type="text" name="as_of" required maxlength="35" placeholder="2026-11-09T12:00:00Z" value="{{if .HasEvaluation}}{{findingTime .Query.AsOf}}{{end}}" aria-describedby="collection-clock-note"><p id="collection-clock-note" class="field-hint">現在の保存済み snapshot をこの時計で評価します。過去の DB の復元や自動的な稼働判定ではありません。</p></div>
 <div class="field"><label for="collection-source">Source (完全一致)</label><select id="collection-source" name="source"><option value="">すべて</option><option value="dependabot" {{if eq .Query.Source "dependabot"}}selected{{end}}>dependabot</option><option value="trivy" {{if eq .Query.Source "trivy"}}selected{{end}}>trivy</option><option value="github_code_scanning" {{if eq .Query.Source "github_code_scanning"}}selected{{end}}>github_code_scanning</option><option value="github_secret_scanning" {{if eq .Query.Source "github_secret_scanning"}}selected{{end}}>github_secret_scanning</option><option value="epss_offline" {{if eq .Query.Source "epss_offline"}}selected{{end}}>epss_offline</option><option value="kev_offline" {{if eq .Query.Source "kev_offline"}}selected{{end}}>kev_offline</option></select></div>
 <div class="field"><label for="collection-scope">Scope (完全一致)</label><input id="collection-scope" type="text" name="scope" maxlength="256" value="{{.Query.Scope}}"></div>
 </div><div class="finding-filter-actions"><button class="btn btn-primary interactive-scale" type="submit">保存済み記録を評価</button><a href="/integrations">条件をリセット</a></div></form></section>
 <section class="card" aria-labelledby="collection-results"><h2 id="collection-results">記録された source / scope</h2>{{if .HasEvaluation}}<p class="console-result-meta">評価時点 (UTC): {{findingTime .Page.AsOf}}。一致 {{.Page.Total}} 組 / このページ {{len .Page.Items}} 組 / Offset {{.Page.Offset}}。</p>{{template "consoleCollectionRows" .Page.Items}}<nav class="pagination" aria-label="Recorded Integrations のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">最大 {{.Page.Limit}} 組ずつ表示</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav>{{else}}<div class="finding-empty"><h3>評価時点を指定してください</h3><p>初期表示では時計を自動選択しません。Overview のリンクからは、表示された読取時点を引き継げます。</p></div>{{end}}</section>
+{{if and .HasEvaluation (not .Query.Source) (not .Query.Scope)}}
+<section class="card" aria-labelledby="aws-collection">
+  <h2 id="aws-collection">AWS の収集状況</h2>
+  {{if .AWS.Items}}
+  {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">合成データの照合記録（UTC）。15分ごとに対象別の API 取得結果を確認します。イベントの受信だけでは完全取得を判定しません。未着や正常な0件で既存の検出を閉じることはありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
+  {{if .AWS.Truncated}}<p class="msg msg-error">先頭100件のみ表示しています。</p>{{end}}
+  {{range .AWS.Items}}
+  <h3><a href="/assets?provider=aws&amp;account={{.Account}}&amp;region={{.Region}}&amp;source={{.Source}}">{{.Account}} ／ {{.Region}}</a> · {{.Source}}{{if .DetectorKey}} · 検出器 {{printf "%.12s" .DetectorKey}}{{end}}</h3>
+  <dl class="finding-facts">
+    <div><dt>API 照合</dt><dd>
+      {{if eq .State "success"}}<span class="badge badge-approved">完全取得</span> 検出 {{.Count}} 件
+      {{else if eq .State "waiting"}}未取得
+      {{else if eq .State "running"}}未完了（中断の可能性あり）
+      {{else if eq .State "partial"}}部分取得
+      {{else if eq .State "rate_limited"}}取得制限・再試行待ち
+      {{else if eq .State "quarantined"}}入力不一致・要確認
+      {{else if eq .State "failed"}}取得失敗
+      {{else if eq .State "overdue"}}確認期限超過
+      {{else}}評価時点では不明{{end}}
+      <span class="finding-caption">確認済み {{.Pages}} ページ</span>
+    </dd></div>
+    <div><dt>最終照合</dt><dd>{{findingTime .LastSuccess}}<span class="finding-caption">取得範囲の末尾 {{findingTime .Through}}</span></dd></div>
+    <div><dt>未着の区間</dt><dd>{{if not .GapFrom.IsZero}}{{findingTime .GapFrom}} 〜 {{findingTime $.Query.AsOf}}{{else if eq .State "success"}}照合済みの範囲に欠落なし{{else}}不明{{end}}</dd></div>
+    <div><dt>最終イベント受信</dt><dd>{{if eq .Source "aws_securityhub_ocsf"}}API のみ{{else}}{{findingTime .LastEvent}}{{end}}</dd></div>
+    <div><dt>次の確認予定</dt><dd>{{findingTime .NextCheck}}</dd></div>
+  </dl>
+  {{end}}
+  {{else}}<p class="finding-section-note">AWS 収集は既定で無効です。照合対象の記録がありません。</p>{{end}}
+</section>
+{{end}}
 {{end}}

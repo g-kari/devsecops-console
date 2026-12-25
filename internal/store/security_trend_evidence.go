@@ -93,21 +93,25 @@ func (s *Store) QuerySourceTrendEvidence(ctx context.Context, findingID, source 
 		if inside > maxSourceTrendEvidenceRows {
 			return SourceTrendEvidence{Truncated: true}, nil
 		}
-		switch {
-		case !linked || before == after || !knownTrendSourceStatus(before) || !knownTrendSourceStatus(after):
-			summary.Unclassified++
-		case before == model.SourceStatusActive && after == model.SourceStatusResolved:
-			summary.ObservedResolutions++
-		case before == model.SourceStatusResolved && after == model.SourceStatusActive:
-			summary.ObservedReopens++
-		default:
-			summary.OtherTransitions++
-		}
+		summary.countTransition(before, after, linked)
 	}
 	if err := rows.Err(); err != nil {
 		return SourceTrendEvidence{}, fmt.Errorf("検出元傾向走査失敗: %w", err)
 	}
 	return summary, nil
+}
+
+func (summary *SourceTrendEvidence) countTransition(before, after model.SourceStatus, linked bool) {
+	switch {
+	case !linked || before == after || !knownTrendSourceStatus(before) || !knownTrendSourceStatus(after):
+		summary.Unclassified++
+	case before == model.SourceStatusActive && after == model.SourceStatusResolved:
+		summary.ObservedResolutions++
+	case before == model.SourceStatusResolved && after == model.SourceStatusActive:
+		summary.ObservedReopens++
+	default:
+		summary.OtherTransitions++
+	}
 }
 
 func knownTrendSourceStatus(state model.SourceStatus) bool {

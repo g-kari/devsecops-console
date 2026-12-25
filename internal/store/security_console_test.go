@@ -124,6 +124,18 @@ func TestConsoleAssetsSearchPagingSavedIdentityAndDetail(t *testing.T) {
 	if _, err := s.GetConsoleAssetDetail(ctx, "missing", FindingQuery{Limit: 20}); !errors.Is(err, ErrAssetNotFound) {
 		t.Fatalf("missing error=%v", err)
 	}
+	// A late arrival can add a source without advancing the latest time.
+	latest := at.Add(100*time.Millisecond + time.Nanosecond)
+	insertSecurityQueryObservation(t, s, "finding-0", "github_code_scanning", 10, latest)
+	insertSecurityQueryObservation(t, s, "finding-0", "trivy", 11, at.Add(100*time.Millisecond))
+	page, err = s.QueryConsoleAssetsPage(ctx, ConsoleAssetQuery{Source: "trivy", Limit: 1})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 {
+		t.Fatalf("historical source page=%+v err=%v", page, err)
+	}
+	item = page.Items[0]
+	if item.Findings != 3 || item.Active != 3 || !item.LastObserved.Equal(latest) || strings.Join(item.Sources, ",") != "github_code_scanning,trivy" {
+		t.Fatalf("late observation summary=%+v", item)
+	}
 	// Pagination-only API contract remains separate and unchanged.
 	api, err := s.QueryAssetsPage(ctx, 1, 1)
 	if err != nil || api.Total != 2 || len(api.Items) != 1 || api.Items[0] != assets[1] {

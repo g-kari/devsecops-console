@@ -2,7 +2,7 @@
 <h1>疎通テスト</h1>
 
 <div class="card" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-  <p style="color:var(--color-muted);font-size:0.9rem;flex:1">gh CLI・AI評価エンジン・Slack API・監視ターゲットへの接続を確認します。</p>
+  <p style="color:var(--color-muted);font-size:0.9rem;flex:1">GitHub（App または CLI）・AI評価エンジン・Slack API・監視ターゲットへの接続を確認します。</p>
   <div style="display:flex;align-items:center;gap:10px">
     <button id="runBtn" class="btn btn-approve interactive-scale" onclick="runTests()">テスト実行</button>
     <span id="spinner" style="display:none;color:var(--color-muted);font-size:0.88rem">実行中...</span>
@@ -13,7 +13,7 @@
 
 <script>
 const TOOLS = [
-  { type: 'gh',      label: 'gh CLI' },
+  { type: 'gh',      label: 'GitHub 認証' },
   { type: 'claude',  label: 'Claude CLI' },
   { type: 'codex',   label: 'Codex CLI / 認証' },
   { type: 'hermes',  label: 'Hermes Proxy (models)' },
@@ -107,6 +107,8 @@ function runTests() {
   source.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === 'done') {
+      const empty = document.querySelector('#targets-placeholder td');
+      if (empty) empty.textContent = '確認できる監視対象がありません。設定で監視対象を確認してください。';
       source.close();
       btn.disabled = false;
       spinner.style.display = 'none';
@@ -119,6 +121,8 @@ function runTests() {
     }
   };
   source.onerror = () => {
+    const empty = document.querySelector('#targets-placeholder td');
+    if (empty) empty.textContent = '通信が中断されました。再度お試しください。';
     source.close();
     btn.disabled = false;
     spinner.style.display = 'none';

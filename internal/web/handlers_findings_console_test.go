@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
@@ -154,6 +155,50 @@ func TestNativeConsoleDetailShowsIndependentEvidenceAndRelatedLinks(t *testing.T
 	}
 	if after := nativeSnapshot(t, db); after != before {
 		t.Fatal("native detail or related reads changed source/triage/evidence/legacy state")
+	}
+}
+
+func TestNativeConsoleActionContextDoesNotInferRealImpact(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	missing := seedConsoleDependabot(t, db, "no-confirmed-fix", 41, "CVE-2099-0041")
+	fixed, _ := seedConsoleTrivy(t, db)
+	detail, err := db.GetFindingDetail(context.Background(), fixed)
+	if err != nil || detail.Finding.FixedVersion == "" {
+		t.Fatalf("synthetic fixed finding required: %+v, %v", detail, err)
+	}
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	runID := "00000000-0000-8000-8000-000000000097"
+	secret, err := adapter.ParseSecretScanningJSON(strings.NewReader(`[{"number":7,"state":"open","secret_type":"synthetic_example","secret":null}]`), adapter.SecretScanningOptions{Repository: "example/no-cve", RunID: runID, ObservedAt: at})
+	if err != nil || len(secret) != 1 {
+		t.Fatalf("synthetic secret metadata required: %v", err)
+	}
+	run := model.IngestRun{ID: runID, Connector: "github_secret_scanning", Scope: "example/no-cve", StartedAt: at, FinishedAt: &at, Result: "success", Coverage: "partial", Cursor: "sha256:" + strings.Repeat("a", 64)}
+	if _, err := db.ImportSecurityFindings(context.Background(), run, secret); err != nil {
+		t.Fatal(err)
+	}
+	before := nativeSnapshot(t, db)
+	for _, tc := range []struct{ id, want, omit string }{
+		{missing, "この記録に修正版の情報はありません", "検出元が示す修正版"},
+		{fixed, "検出元が示す修正版 <strong>" + html.EscapeString(detail.Finding.FixedVersion), "この記録に修正版の情報はありません"},
+		{secret[0].Finding.ID, "何を、どの範囲で、いつ確認したか", "修正版"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+tc.id, http.StatusOK)
+		index := strings.Index(body, `<section class="card" aria-labelledby="finding-action-heading">`)
+		if index < 0 {
+			t.Fatal("missing action section")
+		}
+		section, _, _ := strings.Cut(body[index:], "</section>")
+		for _, label := range []string{tc.want, "この資産で次に確認すること", "実環境への影響とは別", "実際の配備・公開範囲</dt><dd>未確認", "到達性・監査結果</dt><dd>未確認", "AI翻訳・要約</dt><dd>未提供", `href="#observations-heading"`} {
+			if !strings.Contains(section, label) {
+				t.Errorf("action section missing %q", label)
+			}
+		}
+		if strings.Contains(section, tc.omit) {
+			t.Errorf("action section included opposite state %q", tc.omit)
+		}
+	}
+	if nativeSnapshot(t, db) != before {
+		t.Fatal("action context changed stored evidence or state")
 	}
 }
 
@@ -307,7 +352,7 @@ func TestNativeConsoleTemplateUsesScopedResponsiveTokensAndProductionHandler(t *
 			t.Errorf("responsive/accessibility contract missing %q", text)
 		}
 	}
-	for _, name := range []string{"findings.html", "finding_detail.html", "findings_shell.html", "findings_error.html"} {
+	for _, name := range []string{"findings.html", "finding_queue.html", "finding_columns.html", "finding_detail.html", "findings_shell.html", "findings_error.html"} {
 		body, err := templateFS.ReadFile("templates/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -330,5 +375,34 @@ func TestNativeConsoleTemplateUsesScopedResponsiveTokensAndProductionHandler(t *
 	srv.renderNativeFindings(w, httptest.NewRequest(http.MethodGet, "/findings/example", nil), http.StatusOK, "finding_detail.html", nativeFindingDetailPage{Title: "Finding 詳細"})
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "観測証拠はありません") || !strings.Contains(w.Body.String(), "履歴はありません") {
 		t.Fatal("empty detail template failed")
+	}
+}
+
+func TestFindingQueueDistinguishesPackagesBeforeLongSourceTitles(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for n, pkg := range []string{"example-one", "example-two"} {
+		alert := model.Alert{
+			Owner: "example", Repo: "portal", Number: n + 1, State: "open", Summary: "Long original advisory for " + pkg,
+			PackageName: pkg, FixedIn: "4.5.6", CVEID: fmt.Sprintf("CVE-2099-%04d", n+1), Severity: model.SeverityHigh, CreatedAt: time.Now().UTC(),
+		}
+		if _, err := db.SaveObservedWithError(context.Background(), &model.AlertRecord{Alert: alert}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings", http.StatusOK)
+	rows := strings.Split(body, `<article class="finding-item">`)[1:]
+	if len(rows) != 2 {
+		t.Fatalf("unexpected row count %d", len(rows))
+	}
+	for _, row := range rows {
+		brief, details, ok := strings.Cut(row, `<details class="finding-origin">`)
+		for _, want := range []string{"<strong>example-", "修正版 4.5.6", "CVE-2099-", "配備版と修正版を照合", "配備状況は未確認"} {
+			if !strings.Contains(brief, want) {
+				t.Errorf("missing row distinction %q", want)
+			}
+		}
+		if !ok || strings.Contains(brief, "Long original advisory") || !strings.Contains(details, "Long original advisory") {
+			t.Fatal("long original title should be available in the record disclosure")
+		}
 	}
 }

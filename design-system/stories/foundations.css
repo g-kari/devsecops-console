@@ -1,0 +1,40 @@
+.ds-specimens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  column-gap: var(--space-6);
+  list-style: none;
+}
+.ds-specimens li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 4.5rem;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.ds-specimens code { display: block; color: var(--color-muted); }
+.ds-specimens i {
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+}
+.ds-specimens .ds-bg { background: var(--color-bg); }
+.ds-specimens .ds-surface { background: var(--color-surface); }
+.ds-specimens .ds-border { background: var(--color-border); }
+.ds-specimens .ds-text { background: var(--color-text); }
+.ds-specimens .ds-muted { background: var(--color-muted); }
+.ds-specimens .ds-control { background: var(--color-control); }
+.ds-specimens .ds-link { background: var(--color-link); }
+.ds-specimens .ds-focus { background: var(--color-focus); }
+.ds-specimens .ds-danger { background: var(--color-danger); }
+.ds-specimens .ds-warning { background: var(--color-warning); }
+.ds-specimens .ds-accent { background: var(--color-accent); }
+.ds-space {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+.ds-space dd { display: flex; align-items: center; gap: var(--space-3); }
+.ds-space i { background: var(--color-text); height: var(--space-3); }

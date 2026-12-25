@@ -5,6 +5,13 @@ It reuses the approved Findings Console's navy navigation, mint selection,
 Japanese-capable local system fonts and existing component roles. It creates no
 separate Site, listener, credential setup, collection trigger or new approval flow.
 
+## Repository exclusions
+
+The overview asset counts, asset list and paged assets API apply explicit
+repository exclusions before counting and pagination. A repository with
+findings from a separate source remains visible for that source. Excluding a
+repository preserves its stored history, so restoring monitoring can show it again.
+
 ## Routes and objects
 
 - `/security`: global retained common Finding/Asset counts, latest-source

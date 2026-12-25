@@ -1,0 +1,25 @@
+{
+  "NextToken": "private-token",
+  "Findings": [{
+    "SchemaVersion": "2018-10-08",
+    "AwsAccountId": "123456789012",
+    "Region": "us-east-1",
+    "ProductArn": "arn:aws:securityhub:us-east-1::product/aws/guardduty",
+    "GeneratorId": "arn:aws:guardduty:us-east-1:123456789012:detector/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Id": "arn:aws:guardduty:us-east-1:123456789012:detector/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/finding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "CreatedAt": "2026-12-07T08:00:00Z",
+    "UpdatedAt": "2026-12-07T09:00:00Z",
+    "Types": ["TTPs/Initial Access/UnauthorizedAccess:EC2-SSHBruteForce"],
+    "RecordState": "ACTIVE",
+    "Workflow": {"Status": "NEW"},
+    "Severity": {"Label": "HIGH"},
+    "Title": "private-title",
+    "Description": "private-description",
+    "ProductFields": {"arbitrary": "private-value"},
+    "Resources": [{
+      "Type": "AwsEc2Instance",
+      "Id": "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0",
+      "Tags": {"name": "private-resource"}
+    }]
+  }]
+}

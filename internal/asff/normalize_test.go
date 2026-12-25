@@ -12,7 +12,10 @@ var scope = Scope{Partition: "aws", Account: "123456789012", Region: "us-east-1"
 func finding(sev, updated string) string {
 	return `{"SchemaVersion":"2018-10-08","AwsAccountId":"123456789012","Region":"us-east-1",
 		"ProductArn":"arn:aws:securityhub:us-east-1::product/aws/guardduty",
-		"Id":"native-private-id","UpdatedAt":"` + updated + `","Title":"sensitive title",
+		"Id":"arn:aws:guardduty:us-east-1:123456789012:detector/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/finding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"GeneratorId":"arn:aws:guardduty:us-east-1:123456789012:detector/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"CreatedAt":"2026-12-07T09:00:00Z","Types":["TTPs/Initial Access"],
+		"UpdatedAt":"` + updated + `","Title":"sensitive title",
 		"Description":"arbitrary private details","Severity":{"Label":"` + sev + `"},
 		"RecordState":"ARCHIVED","Workflow":{"Status":"NEW"},
 		"Resources":[{"Type":"AwsEc2Instance","Id":"arn:aws:ec2:us-east-1:123456789012:instance/i-private","Details":{"sensitive":"value"}}]}`
@@ -74,7 +77,7 @@ func TestProjectionAndPaginationDoNotExposePrivateInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"opaque-private-token", "sensitive title", "arbitrary private details", "native-private-id", "i-private"} {
+	for _, s := range []string{"opaque-private-token", "sensitive title", "arbitrary private details", "arn:", strings.Repeat("a", 32), strings.Repeat("b", 32), "i-private"} {
 		if strings.Contains(string(b), s) {
 			t.Fatalf("projection leaked %s", s)
 		}

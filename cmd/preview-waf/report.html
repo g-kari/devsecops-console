@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Cloudflare WAF の15分集計 | 合成データ</title>
+<style>
+:root { color-scheme: light dark; --paper:#fff; --ink:#202226; --muted:#505865; --line:#d7dce1; --warn:#85470d; --wash:#fff4dc }
+@media (prefers-color-scheme:dark) {
+  :root { --paper:#18191b; --ink:#f2f3f5; --muted:#c3c9cf; --line:#484d52; --warn:#ffcc86; --wash:#392e21 }
+}
+body { margin:0 auto; max-width:54rem; padding:clamp(1rem,4vw,3rem); background:var(--paper); color:var(--ink); font:1rem/1.65 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+h1,h2,p,dl,dd { margin:0 }
+h1 { font-size:clamp(1.4rem,4vw,2rem) }
+h2 { font-size:1.3rem }
+p,dt,small { color:var(--muted); font-size:.925rem }
+article { border-top:2px solid; padding:1rem 0; margin-top:1.5rem }
+dl { display:flex; flex-wrap:wrap; gap:.75rem 2rem; padding:1rem 0 }
+dd { font-weight:700; font-size:1.2rem }
+table { width:100%; border-collapse:collapse; table-layout:fixed; text-align:left }
+th,td { border-bottom:1px solid var(--line); padding:.65rem .5rem; vertical-align:top }
+thead th { color:var(--muted); font-size:.9rem }
+span,small { display:block }
+.gap { background:var(--wash); color:var(--warn); font-weight:700 }
+summary { cursor:pointer; color:var(--warn); font-weight:700; text-decoration:underline }
+summary:focus-visible { outline:2px solid; outline-offset:2px }
+details { font-size:.9rem }
+article p:last-child { margin-top:.75rem }
+@media(max-width:32rem) {
+  th,td { font-size:.875rem; padding:.6rem .15rem }
+  dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem 1rem }
+  dd { font-size:1rem }
+  small { font-size:.8125rem }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Cloudflare WAF の15分集計</h1>
+  <p>合成データのみ。基準日時 {{.AsOf.Format "2006-01-02 15:04:05.999999999"}} UTC、保持期間 {{.RetentionHours}}時間。</p>
+</header>
+{{range .Rules}}
+{{$previous := .Previous.Windows}}
+{{$first := index .Current.Windows 0}}
+<article>
+  <h2>{{.Target.Rule}} / {{.Target.Action}}</h2>
+  <p>{{.Target.Account}} / {{.Target.Zone}}　要調査の目安は15分で{{.Target.Threshold}}件以上</p>
+  <dl>
+    <div><dt>取得済み</dt><dd>{{minutes .Current.Complete}} / {{minutes (len .Current.Windows)}}分</dd></div>
+    <div><dt>期間合計</dt><dd>{{with .Current.Total}}{{.}}件{{else}}保留{{end}}</dd></div>
+    <div><dt>前日同時間帯</dt><dd>{{with .Previous.Total}}{{.}}件{{else}}保留{{end}}</dd></div>
+    <div><dt>前日比</dt><dd>{{with .ChangePercent}}{{percent .}}{{else}}保留{{end}}</dd></div>
+  </dl>
+  <table>
+    <thead><tr>
+      <th scope="col">時間帯 <span>UTC</span></th>
+      <th scope="col">対象日 <span>{{$first.Start.Format "2006-01-02"}}</span></th>
+      <th scope="col">前日 <span>{{(index .Previous.Windows 0).Start.Format "2006-01-02"}}</span></th>
+    </tr></thead>
+    <tbody>
+    {{range $i,$w := .Current.Windows}}
+      <tr>
+        <th scope="row">{{if ne $w.Start.Day $first.Start.Day}}<small>翌日</small>{{end}}{{$w.Start.Format "15:04"}}–{{$w.End.Format "15:04"}}</th>
+        {{template "cell" $w}}
+        {{template "cell" (index $previous $i)}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if not .Current.Total}}<p>未確定の区間があります。全区間が揃うまで期間合計と前日比を保留します。</p>
+  {{else if not .Previous.Total}}<p>前日に未確定の区間があるため、前日比を保留します。</p>
+  {{else if not .ChangePercent}}<p>前日の合計が0件のため、前日比を計算できません。</p>{{end}}
+</article>
+{{end}}
+<footer><p>区間終了から15分を過ぎた更新には「遅延」と表示します。要調査の区間はルールの動作を確認してください。件数だけでは侵害の有無を判断できません。</p></footer>
+</main>
+</body>
+</html>
+{{define "cell"}}
+  <td{{if ne .State "full"}} class="gap"{{end}}>
+    {{if eq .State "full"}}{{if isZero .Count}}正常 {{end}}{{.Count}}件{{else}}{{status .State}}{{end}}
+    {{if .Late}}<small>遅延</small>{{end}}
+    {{with .Finding}}<details><summary>要調査</summary>検出ID {{.Finding.ID}}</details>{{end}}
+  </td>
+{{end}}

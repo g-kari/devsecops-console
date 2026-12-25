@@ -28,36 +28,70 @@ type SecurityOverview struct {
 	Severe                                                                          []FindingView
 }
 
+// lockSummaryRead lets an HTTP deadline interrupt a wait behind a writer.
+// A regular RLock cannot be canceled, even after the client has disconnected.
+func (s *Store) lockSummaryRead(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.mu.TryRLock() {
+		return nil
+	}
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if s.mu.TryRLock() {
+				return nil
+			}
+		}
+	}
+}
+
+func overviewSourcesSQL(table string) string {
+	return `SELECT COALESCE((SELECT o.source FROM observations o WHERE o.finding_id=f.id ORDER BY ` + securityTimeDescending("o.observed_at") + `,o.id DESC LIMIT 1),'unknown') AS source,COUNT(*) FROM ` + table + ` f GROUP BY source ORDER BY source COLLATE BINARY LIMIT 65`
+}
+
 // QuerySecurityOverview reads global scalar aggregates and at most eight active
 // severe findings in one snapshot. Severity ordering is not a priority score.
 func (s *Store) QuerySecurityOverview(ctx context.Context, asOf time.Time) (SecurityOverview, error) {
 	if !securityTime(asOf) || !securityTime(asOf.UTC()) {
 		return SecurityOverview{}, fmt.Errorf("invalid overview time")
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return SecurityOverview{}, fmt.Errorf("wait for overview: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("begin security overview: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return SecurityOverview{}, err
+	}
 	view := SecurityOverview{AsOf: asOf.UTC(), Sources: []SecuritySourceCount{}, Severe: []FindingView{}}
-	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(source_status='active'),0),COALESCE(SUM(source_status='active' AND severity='critical'),0),COALESCE(SUM(source_status='active' AND severity='high'),0),COALESCE(SUM(source_status='resolved'),0),COALESCE(SUM(source_status='unknown'),0) FROM findings`).Scan(&view.Total, &view.Active, &view.Critical, &view.High, &view.Resolved, &view.Unknown)
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(source_status='active'),0),COALESCE(SUM(source_status='active' AND severity='critical'),0),COALESCE(SUM(source_status='active' AND severity='high'),0),COALESCE(SUM(source_status='resolved'),0),COALESCE(SUM(source_status='unknown'),0) FROM `+scope.table, scope.args...).Scan(&view.Total, &view.Active, &view.Critical, &view.High, &view.Resolved, &view.Unknown)
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("count overview findings: %w", err)
 	}
-	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(NOT EXISTS(SELECT 1 FROM findings f WHERE f.asset_id=a.id)),0) FROM assets a`).Scan(&view.Assets, &view.AssetsWithoutFindings)
+	where, assetArgs := consoleAssetWhere(ConsoleAssetQuery{}, scope)
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(NOT EXISTS(SELECT 1 FROM `+scope.table+` f WHERE f.asset_id=a.id)),0) FROM assets a`+where, append(scope.args, assetArgs...)...).Scan(&view.Assets, &view.AssetsWithoutFindings)
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("count overview assets: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT COALESCE((SELECT o.source FROM observations o WHERE o.finding_id=f.id ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1),'unknown') AS source,COUNT(*) FROM findings f GROUP BY source ORDER BY source COLLATE BINARY LIMIT 65`)
+	rows, err := tx.QueryContext(ctx, overviewSourcesSQL(scope.table), scope.args...)
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("query overview sources: %w", err)
 	}
 	if err := readOverviewSources(rows, &view); err != nil {
 		return SecurityOverview{}, err
 	}
-	findings, err := readSecurityPageItems[model.Finding](ctx, tx, `SELECT body_json FROM findings WHERE source_status='active' AND severity IN ('critical','high') ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END,`+securityTimeDescending("last_seen")+`,id ASC LIMIT 8`)
+	findings, err := readSecurityPageItems[model.Finding](ctx, tx, `SELECT body_json FROM `+scope.table+` WHERE source_status='active' AND severity IN ('critical','high') ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END,`+securityTimeDescending("last_seen")+`,id ASC LIMIT 8`, scope.args...)
 	if err != nil {
 		return SecurityOverview{}, fmt.Errorf("read overview severe queue: %w", err)
 	}
@@ -143,9 +177,12 @@ func ValidateConsoleAssetQuery(query ConsoleAssetQuery) error {
 	return nil
 }
 
-func consoleAssetWhere(query ConsoleAssetQuery) (string, []any) {
+func consoleAssetWhere(query ConsoleAssetQuery, scope findingReadScope) (string, []any) {
 	var clauses []string
-	var args []any
+	condition, args := scope.assetFilter()
+	if condition != "" {
+		clauses = append(clauses, condition)
+	}
 	for _, filter := range []struct{ column, value string }{{"provider", query.Provider}, {"account", query.Account}, {"region", query.Region}, {"environment", query.Environment}, {"criticality", query.Criticality}} {
 		if filter.value != "" {
 			clauses = append(clauses, "a."+filter.column+"=?")
@@ -153,7 +190,8 @@ func consoleAssetWhere(query ConsoleAssetQuery) (string, []any) {
 		}
 	}
 	if query.Source != "" {
-		clauses = append(clauses, `EXISTS(SELECT 1 FROM findings f JOIN observations o ON o.finding_id=f.id WHERE f.asset_id=a.id AND o.source=?)`)
+		clauses = append(clauses, `EXISTS(SELECT 1 FROM `+scope.table+` f CROSS JOIN observations o INDEXED BY observations_latest_finding ON o.finding_id=f.id WHERE f.asset_id=a.id AND o.source=?)`)
+		args = append(args, scope.args...)
 		args = append(args, query.Source)
 	}
 	if query.Search != "" {
@@ -177,7 +215,9 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 	if err := ValidateConsoleAssetQuery(query); err != nil {
 		return ConsoleAssetPage{}, fmt.Errorf("validate console assets: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return ConsoleAssetPage{}, fmt.Errorf("wait for asset read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -185,7 +225,11 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 	}
 	defer func() { _ = tx.Rollback() }()
 	page := ConsoleAssetPage{Items: []ConsoleAssetItem{}, Limit: query.Limit, Offset: query.Offset}
-	where, args := consoleAssetWhere(query)
+	scope, err := readFindingScope(ctx, tx)
+	if err != nil {
+		return ConsoleAssetPage{}, err
+	}
+	where, args := consoleAssetWhere(query, scope)
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets a`+where, args...).Scan(&page.Total); err != nil {
 		return ConsoleAssetPage{}, fmt.Errorf("count console assets: %w", err)
 	}
@@ -196,11 +240,18 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 	}
 	for _, asset := range assets {
 		item := ConsoleAssetItem{Asset: asset}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(source_status='active'),0) FROM findings WHERE asset_id=?`, asset.ID).Scan(&item.Findings, &item.Active); err != nil {
+		table := scope.assetTable(asset.ID)
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(source_status='active'),0) FROM `+table+` WHERE asset_id=?`, asset.ID).Scan(&item.Findings, &item.Active); err != nil {
 			return ConsoleAssetPage{}, fmt.Errorf("count asset findings: %w", err)
 		}
+		// Drive each lookup from the asset's findings. Only the latest indexed
+		// row per finding competes for the timestamp, but source lists and
+		// filters must still include older observations.
 		var observed string
-		err := tx.QueryRowContext(ctx, `SELECT o.observed_at FROM observations o JOIN findings f ON f.id=o.finding_id WHERE f.asset_id=? ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1`, asset.ID).Scan(&observed)
+		err := tx.QueryRowContext(ctx, `SELECT o.observed_at FROM `+table+` f CROSS JOIN observations o ON o.rowid=(
+ SELECT recent.rowid FROM observations recent INDEXED BY observations_latest_finding
+ WHERE recent.finding_id=f.id ORDER BY `+securityTimeDescending("recent.observed_at")+`,recent.id DESC LIMIT 1
+) WHERE f.asset_id=? ORDER BY `+securityTimeDescending("o.observed_at")+`,o.id DESC LIMIT 1`, asset.ID).Scan(&observed)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return ConsoleAssetPage{}, fmt.Errorf("read asset observation time: %w", err)
 		}
@@ -210,7 +261,7 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 				return ConsoleAssetPage{}, fmt.Errorf("parse asset observation time: %w", err)
 			}
 		}
-		item.Sources, item.SourcesTruncated, err = readConsoleAssetSources(ctx, tx, asset.ID)
+		item.Sources, item.SourcesTruncated, err = readConsoleAssetSources(ctx, tx, asset.ID, table)
 		if err != nil {
 			return ConsoleAssetPage{}, err
 		}
@@ -222,8 +273,8 @@ func (s *Store) QueryConsoleAssetsPage(ctx context.Context, query ConsoleAssetQu
 	return page, nil
 }
 
-func readConsoleAssetSources(ctx context.Context, tx *sql.Tx, id string) ([]string, bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT o.source FROM observations o JOIN findings f ON f.id=o.finding_id WHERE f.asset_id=? ORDER BY o.source COLLATE BINARY LIMIT 65`, id)
+func readConsoleAssetSources(ctx context.Context, tx *sql.Tx, id, table string) ([]string, bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT o.source FROM `+table+` f CROSS JOIN observations o INDEXED BY observations_latest_finding ON o.finding_id=f.id WHERE f.asset_id=? ORDER BY o.source COLLATE BINARY LIMIT 65`, id)
 	if err != nil {
 		return nil, false, fmt.Errorf("query asset sources: %w", err)
 	}
@@ -260,7 +311,9 @@ func (s *Store) GetConsoleAssetDetail(ctx context.Context, id string, query Find
 	if err := validateFindingQuery(query); err != nil {
 		return ConsoleAssetDetail{}, fmt.Errorf("validate asset findings: %w", err)
 	}
-	s.mu.RLock()
+	if err := s.lockSummaryRead(ctx); err != nil {
+		return ConsoleAssetDetail{}, fmt.Errorf("wait for asset read: %w", err)
+	}
 	defer s.mu.RUnlock()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

@@ -8,16 +8,27 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
+	"github.com/g-kari/dependabot-alert-notice/internal/ghcommand"
 )
 
 // Run edits the selected configuration interactively and saves only after confirmation.
 // Credentials remain environment variables, as with config.Save and the Web UI.
 func Run(path string, in io.Reader, out io.Writer) error {
+	return run(path, in, out, false)
+}
+
+// RunGitHubApp selects read-only monitoring during setup without contacting GitHub.
+func RunGitHubApp(path string, in io.Reader, out io.Writer) error {
+	return run(path, in, out, true)
+}
+
+func run(path string, in io.Reader, out io.Writer, selectApp bool) error {
 	original, err := os.ReadFile(path)
 	exists := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -33,6 +44,18 @@ func Run(path string, in io.Reader, out io.Writer) error {
 	}
 	p := prompt{reader: bufio.NewReader(in), out: out}
 	p.print("対話型セットアップ: %s\n実行中のアプリを停止してから設定してください。Enterで現在値を保持、任意項目は - で消去します。\n", path)
+	if selectApp {
+		cfg.GitHubAuth = ghcommand.Settings{Mode: ghcommand.GitHubAppMode, Host: "github.com"}
+		cfg.DisableApproval = true
+		p.print("保存すると GitHub App に切り替え、以前の認証方式の指定を解除して承認・却下を無効にします。\n")
+	}
+	app := cfg.GitHubAuth.Mode == ghcommand.GitHubAppMode
+	label := "監視対象 (owner/repo または owner/*、カンマ区切り、- で対象なし)"
+	if app {
+		label = "GitHub App の監視対象 (owner/repo、カンマ区切り、- で対象なし)"
+	} else {
+		p.print("gh を使わず GitHub App で監視する場合は、保存を取り消して --setup-github-app で設定してください。\n")
+	}
 	targetNames := []string{}
 	for _, t := range cfg.Targets {
 		repo := t.Repo
@@ -41,14 +64,42 @@ func Run(path string, in io.Reader, out io.Writer) error {
 		}
 		targetNames = append(targetNames, t.Owner+"/"+repo)
 	}
-	p.ask("監視対象 (owner/repo または owner/*、カンマ区切り、- で対象なし)", strings.Join(targetNames, ","), func(v string) error {
+	p.ask(label, strings.Join(targetNames, ","), func(v string) error {
 		targets, err := parseTargets(v)
 		if err != nil {
 			return err
 		}
+		for i := range targets {
+			next := &targets[i]
+			if app && next.Repo == "" {
+				return errors.New("GitHub App は owner/repo を個別に指定してください")
+			}
+			// Replacing a wildcard with an explicit repository must not
+			// implicitly resume monitoring of an excluded repository.
+			for _, old := range cfg.Targets {
+				if !strings.EqualFold(strings.TrimSpace(old.Owner), next.Owner) {
+					continue
+				}
+				for _, ex := range old.Excludes {
+					if old.Repo != "" && !strings.EqualFold(strings.TrimSpace(old.Repo), strings.TrimSpace(ex)) {
+						continue
+					}
+					if (next.Repo == "" || strings.EqualFold(next.Repo, strings.TrimSpace(ex))) && !next.IsExcluded(ex) {
+						next.Excludes = append(next.Excludes, ex)
+					}
+				}
+			}
+		}
 		cfg.Targets = targets
 		return nil
 	})
+	if app && p.err == nil {
+		for _, target := range cfg.Targets {
+			if strings.TrimSpace(target.Repo) == "" {
+				return errors.New("GitHub App は組織全体を監視できません。保存せず終了します。再実行して owner/repo に変更してください")
+			}
+		}
+	}
 	p.ask("監視間隔 (例: 30m, 1h)", cfg.PollInterval.String(), func(v string) error {
 		d, err := time.ParseDuration(v)
 		if err != nil || d <= 0 {
@@ -63,6 +114,9 @@ func Run(path string, in io.Reader, out io.Writer) error {
 	}{
 		{"GitHub CLIのパス", &cfg.GhPath}, {"Claude CLIのパス", &cfg.ClaudePath}, {"Codex CLIのパス", &cfg.CodexPath}, {"DB保存先 (相対パスは起動時の作業ディレクトリ基準)", &cfg.DataPath},
 	} {
+		if app && field.value == &cfg.GhPath {
+			continue
+		}
 		p.ask(field.label, *field.value, func(v string) error {
 			if v == "" || v == "-" {
 				return errors.New("空にはできません")
@@ -136,7 +190,16 @@ func Run(path string, in io.Reader, out io.Writer) error {
 		}
 		p.print("  %s: %s\n", key, status)
 	}
-	p.print("GitHub認証は gh auth status で確認してください。\n")
+	if app {
+		p.print("GitHub App は読み取り専用です。本体起動時に DEVSECOPS_GITHUB_APP_ID、DEVSECOPS_GITHUB_APP_INSTALLATION_ID、DEVSECOPS_GITHUB_APP_PRIVATE_KEY_FILE を環境変数で渡し、設定の疎通テストで確認してください。\n")
+	} else {
+		p.print("GitHub認証は gh auth status で確認してください。\n")
+	}
+	for _, target := range cfg.Targets {
+		if len(target.Excludes) != 0 {
+			p.print("除外を維持: %s / %d 件\n", target.Owner, len(target.Excludes))
+		}
+	}
 	p.print("\n保存先: %s\n監視対象: %d件 / 間隔: %s / Web: %s\nAI: %s (自動=%t) / RSS: %t (%d件)\n", path, len(cfg.Targets), cfg.PollInterval, cfg.Web.BrowserURL(), cfg.Evaluator.Provider, cfg.Evaluator.AutoEval, cfg.RSS.Enabled, len(cfg.RSS.Feeds))
 	save := false
 	p.boolean("この内容を保存する", &save)
@@ -164,6 +227,9 @@ func Run(path string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("設定保存: %w", err)
 	}
 	_, err = fmt.Fprintln(out, "設定を保存しました。--setupを外し、同じ--configと作業ディレクトリで起動してください。")
+	if err == nil && runtime.GOOS == "windows" {
+		_, err = fmt.Fprintln(out, "ログイン時の自動起動は変更していません。正式版と同じフォルダーの config.yaml を使う場合、startup --help で登録・解除の手順を確認できます。")
+	}
 	return err
 }
 

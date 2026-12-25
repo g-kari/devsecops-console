@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
@@ -53,6 +54,45 @@ func IsMonitored(targets []config.Target, owner, repo string) bool {
 		matched = true
 	}
 	return matched
+}
+
+// MonitoringMatcher indexes an immutable configuration snapshot for bulk reads.
+// Keep IsMonitored's case folding for legacy names outside GitHub's ASCII set.
+func MonitoringMatcher(targets []config.Target) func(owner, repo string) bool {
+	fallback := func(owner, repo string) bool { return IsMonitored(targets, owner, repo) }
+	ascii := func(s string) bool { return strings.IndexFunc(s, func(r rune) bool { return r >= utf8.RuneSelf }) < 0 }
+	type repository struct{ owner, repo string }
+	owners := make(map[string]bool)
+	selected := make(map[repository]bool)
+	blocked := make(map[repository]bool)
+	for _, target := range targets {
+		if !ascii(target.Owner) || !ascii(target.Repo) {
+			return fallback
+		}
+		owner := strings.ToLower(strings.TrimSpace(target.Owner))
+		repo := strings.ToLower(strings.TrimSpace(target.Repo))
+		if repo == "" {
+			owners[owner] = true
+		} else {
+			selected[repository{owner, repo}] = true
+		}
+		for _, ex := range target.Excludes {
+			if !ascii(ex) {
+				return fallback
+			}
+			ex = strings.ToLower(strings.TrimSpace(ex))
+			if repo == "" || repo == ex {
+				blocked[repository{owner, ex}] = true
+			}
+		}
+	}
+	return func(owner, repo string) bool {
+		if !ascii(owner) || !ascii(repo) {
+			return fallback(owner, repo)
+		}
+		k := repository{strings.ToLower(strings.TrimSpace(owner)), strings.ToLower(strings.TrimSpace(repo))}
+		return k.owner != "" && k.repo != "" && (owners[k.owner] || selected[k]) && !blocked[k]
+	}
 }
 
 // IsExcluded checks the latest manager snapshot.

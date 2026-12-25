@@ -74,7 +74,7 @@ func (s *Server) updateMonitoringSettings(ctx context.Context, w http.ResponseWr
 		}
 	}
 	*s.cfg = next
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(ctx)
 	return true
 }
 

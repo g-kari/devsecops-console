@@ -4,9 +4,89 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
+	"github.com/g-kari/dependabot-alert-notice/internal/model"
+	"github.com/g-kari/dependabot-alert-notice/internal/trivyartifact"
 )
+
+func TestFindingWorkDetailBindsOnlySelectedObservations(t *testing.T) {
+	s := newSecurityQueryTestStore(t)
+	ctx := WithFindingTargets(t.Context(), []config.Target{{Owner: "example", Excludes: []string{"ignored"}}})
+	run, item := importFixture()
+	// A digest-looking filesystem name does not identify an image.
+	item.Asset.NativeID = "sha512:" + strings.Repeat("a", 128)
+	run.TrivyCI = model.TrivyCIProvenance{
+		Repository: "example/service", Commit: strings.Repeat("ab", 20),
+		WorkflowID: 51, RunID: 62, RunAttempt: 2, ArtifactID: 73, Target: "fixture-fs", ScannerVersion: "v0.68.1",
+	}
+	run.ID = trivyartifact.IngestRunID(run.Scope, run.TrivyCI)
+	item.Observation.IngestRunID = run.ID
+	item.Finding.PackageEcosystem = "npm"
+	items := []model.SecurityFinding{item}
+	if _, err := s.ImportSecurityFindings(ctx, run, items); err != nil {
+		t.Fatal(err)
+	}
+	at := run.StartedAt
+	for i, id := range []string{"ignored", "tied", "absent"} {
+		insertSecurityQueryAsset(t, s, id, "example/"+id)
+		insertSecurityQueryFinding(t, s, id, id, "high", "active", at, map[string]any{
+			"vulnerability_id": item.Finding.VulnerabilityID, "package_name": item.Finding.PackageName,
+			"package_ecosystem": "npm", "installed_version": "2.0.0",
+		})
+		if id != "absent" {
+			insertSecurityQueryObservation(t, s, id, "dependabot", i+1, at)
+		}
+	}
+	insertSecurityQueryObservation(t, s, "tied", "dependabot", 3, at)
+	for offset, id := range []string{"absent", "tied"} {
+		work, err := s.GetFindingWorkDetail(ctx, item.Finding.ID, 1, offset, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base, peer := work.Evidence[item.Finding.ID], work.Evidence[id]
+		if work.Related.Total != 2 || len(work.Related.Items) != 1 || work.Related.Items[0].ID != id ||
+			len(work.Evidence) != 2 || len(work.Comparisons) != 1 || peer.ID != id || peer.Bound {
+			t.Fatalf("page %d mixed retained, excluded or out-of-page records", offset)
+		}
+		if !base.Bound || base.ImageDigest != "" || base.CIRepository != run.TrivyCI.Repository || base.CICommit != run.TrivyCI.Commit ||
+			base.CITarget != run.TrivyCI.Target || peer.CICommit != "" || !base.Gaps(at).Partial {
+			t.Fatalf("page %d detached Trivy CI evidence from its observation", offset)
+		}
+		if (id == "absent") != peer.Gaps(at).MissingObservation || (id == "tied") != peer.Ambiguous ||
+			(id == "tied" && peer.ObservationID != "observation-0003") {
+			t.Fatalf("incorrect latest observation for %s", id)
+		}
+		comparison := work.Comparisons[id]
+		for _, reason := range []string{"asset_missing_or_different", "installed_version_missing_or_different", "snapshot_missing_or_different", "left_incomplete_coverage", "right_unbound_evidence"} {
+			if !comparison.SameCVE || comparison.Comparable || !slices.Contains(comparison.Reasons, reason) {
+				t.Fatalf("%s: expected %s in %+v", id, reason, comparison)
+			}
+		}
+	}
+	if replay, err := s.ImportSecurityFindings(ctx, run, items); err != nil || !replay.Replay {
+		t.Fatalf("reading work detail changed receipt: %+v, %v", replay, err)
+	}
+}
+
+func TestFindingWorkDetailRecognizesTrivyImageDigests(t *testing.T) {
+	for _, digest := range []string{"sha256:" + strings.Repeat("a", 64), "sha512:" + strings.Repeat("b", 128)} {
+		s := newSecurityQueryTestStore(t)
+		run, item := importFixture()
+		item.Asset.NativeID, item.Asset.Type = digest, "container_image"
+		if _, err := s.ImportSecurityFindings(t.Context(), run, []model.SecurityFinding{item}); err != nil {
+			t.Fatal(err)
+		}
+		work, err := s.GetFindingWorkDetail(t.Context(), item.Finding.ID, 1, 0, run.StartedAt)
+		if err != nil || work.Evidence[item.Finding.ID].ImageDigest != digest {
+			t.Fatalf("lost image digest %q: %v", digest, err)
+		}
+	}
+}
 
 func TestFindingProjectionAndNativeLiteralSearch(t *testing.T) {
 	s := newSecurityQueryTestStore(t)

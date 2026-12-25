@@ -70,7 +70,7 @@ func preservationUnknown(out Result, after string) (Result, error) {
 // preserve checkpoints an owned original before calling the sink with another
 // copy. The private flag is distinct from Pending: even a zero-UUID reservation
 // with no Store write can have an unknown preservation acknowledgement.
-func (c *ManualController) preserve(ctx context.Context, record *manualRecord, stage PreservationStage, result Result) error {
+func (c *ManualController) preserve(ctx context.Context, record *manualRecord, sink PreservationSink, stage PreservationStage, result Result) error {
 	checkpoint := PreservationCheckpoint{
 		Version: 1, OperationID: record.operation.OperationID,
 		Request: record.operation.Request, Stage: stage,
@@ -91,7 +91,7 @@ func (c *ManualController) preserve(ctx context.Context, record *manualRecord, s
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	} else {
-		err = c.preservation.Preserve(ctx, argument)
+		err = sink.Preserve(ctx, argument)
 	}
 	if err == nil && ctx.Err() == nil {
 		return nil
@@ -103,13 +103,13 @@ func (c *ManualController) preserve(ctx context.Context, record *manualRecord, s
 	return ErrPending
 }
 
-func (c *ManualController) callPreserving(ctx context.Context, record *manualRecord) (ManualOperation, bool, error) {
+func (c *ManualController) callPreserving(ctx context.Context, record *manualRecord, service Service, sink PreservationSink) (ManualOperation, bool, error) {
 	request := record.operation.Request
 	result := Result{NextAfter: request.After}
-	callErr := c.preserve(ctx, record, PreserveReserved, result)
+	callErr := c.preserve(ctx, record, sink, PreserveReserved, result)
 	if callErr == nil {
-		result, callErr = c.service.runPrepared(ctx, request, func(checkpointCtx context.Context, stage PreservationStage, candidate Result) error {
-			return c.preserve(checkpointCtx, record, stage, candidate)
+		result, callErr = service.runPrepared(ctx, request, func(checkpointCtx context.Context, stage PreservationStage, candidate Result) error {
+			return c.preserve(checkpointCtx, record, sink, stage, candidate)
 		})
 	} else {
 		result, callErr = preservationUnknown(result, request.After)
@@ -152,7 +152,7 @@ func (c *ManualController) reconcilePreserving(ctx, readCtx context.Context, rec
 		}
 	}
 	if resolved {
-		if err := c.preserve(readCtx, record, PreserveReturned, candidate); err != nil {
+		if err := c.preserve(readCtx, record, c.preservation, PreserveReturned, candidate); err != nil {
 			resolved = false
 		}
 	}

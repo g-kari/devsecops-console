@@ -25,6 +25,7 @@ type Snapshot struct {
 	FindingID   string
 	Scope       string
 	Status      model.TriageStatus
+	Owner       string
 	Revision    uint64
 	UpdatedAt   time.Time
 	ExceptionID string
@@ -37,7 +38,9 @@ type Command struct {
 	FindingID        string
 	ExpectedRevision uint64
 	To               model.TriageStatus
+	Owner            string
 	Reason           string
+	EvidenceRef      string
 	ExceptionID      string
 }
 
@@ -76,7 +79,9 @@ type Audit struct {
 	FindingID   string
 	Actor       string
 	Issuer      string
+	Owner       string
 	Reason      string
+	EvidenceRef string
 	At          time.Time
 	From        model.TriageStatus
 	To          model.TriageStatus
@@ -99,7 +104,7 @@ type Input struct {
 	Now       time.Time
 }
 
-// Change is a detached write candidate. A future transaction must revalidate
+// Change is a detached write candidate. The store transaction must revalidate
 // authorization/exception freshness, compare the revision and commit the local
 // state, audit and unique receipt atomically; none is performed by Plan.
 type Change struct {
@@ -172,10 +177,12 @@ func Plan(input Input) (Decision, error) {
 		return Decision{}, ErrException
 	}
 	after := current
+	after.Owner = command.Owner
 	after.Status, after.Revision, after.UpdatedAt, after.ExceptionID = command.To, current.Revision+1, now, command.ExceptionID
 	return Decision{Change: &Change{
 		Before: current, After: after,
-		Audit: Audit{FindingID: current.FindingID, Actor: input.Principal.Subject, Issuer: input.Principal.Issuer, Reason: command.Reason,
+		Audit: Audit{FindingID: current.FindingID, Actor: input.Principal.Subject, Issuer: input.Principal.Issuer,
+			Owner: command.Owner, Reason: command.Reason, EvidenceRef: command.EvidenceRef,
 			At: now, From: current.Status, To: after.Status, OldRevision: current.Revision, NewRevision: after.Revision, ExceptionID: command.ExceptionID},
 		Receipt: Receipt{CommandID: command.ID, Fingerprint: fingerprint, NewRevision: after.Revision, Status: after.Status, AppliedAt: now},
 	}}, nil
@@ -186,15 +193,29 @@ func validSnapshot(state Snapshot, now time.Time) bool {
 		return false
 	}
 	if state.Revision == 0 {
-		return state.UpdatedAt.IsZero() && state.Status == model.TriageStatusNew && state.ExceptionID == ""
+		return state.UpdatedAt.IsZero() && state.Status == model.TriageStatusNew && state.ExceptionID == "" && state.Owner == ""
 	}
-	return validTime(state.UpdatedAt.UTC()) && !state.UpdatedAt.After(now) && state.Status != model.TriageStatusNew &&
+	return validOwner(state.Owner) && validTime(state.UpdatedAt.UTC()) && !state.UpdatedAt.After(now) && state.Status != model.TriageStatusNew &&
 		((state.Status == model.TriageStatusRiskAccepted && safeKey.MatchString(state.ExceptionID)) || (state.Status != model.TriageStatusRiskAccepted && state.ExceptionID == ""))
 }
 
 func validCommand(command Command, current Snapshot) bool {
-	return safeKey.MatchString(command.ID) && command.FindingID == current.FindingID && validStatus(command.To) && validReason(command.Reason) &&
-		((command.To == model.TriageStatusRiskAccepted && safeKey.MatchString(command.ExceptionID)) || (command.To != model.TriageStatusRiskAccepted && command.ExceptionID == ""))
+	if !safeKey.MatchString(command.ID) || command.FindingID != current.FindingID || !validStatus(command.To) ||
+		!validOwner(command.Owner) || !validReason(command.Reason) {
+		return false
+	}
+	switch command.To {
+	case model.TriageStatusClosed:
+		return safeKey.MatchString(command.EvidenceRef) && command.ExceptionID == ""
+	case model.TriageStatusRiskAccepted:
+		return safeKey.MatchString(command.ExceptionID) && command.EvidenceRef == ""
+	default:
+		return command.ExceptionID == "" && command.EvidenceRef == ""
+	}
+}
+
+func validOwner(owner string) bool {
+	return len(owner) <= 512 && validReason(owner)
 }
 
 func validReason(reason string) bool {
@@ -246,7 +267,7 @@ func commandFingerprint(input Input) ([sha256.Size]byte, error) {
 		Subject string
 		Scope   string
 		Command Command
-	}{"local-finding-triage/v1", input.Principal.Issuer, input.Principal.Subject, input.Current.Scope, input.Command})
+	}{"local-finding-triage/v2", input.Principal.Issuer, input.Principal.Subject, input.Current.Scope, input.Command})
 	if err != nil {
 		return [sha256.Size]byte{}, fmt.Errorf("encode command binding: %w", err)
 	}

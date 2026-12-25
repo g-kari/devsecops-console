@@ -44,6 +44,59 @@ func TestRunCreatesHeadlessConfig(t *testing.T) {
 	}
 }
 
+func TestGitHubAppSetupDoesNotRequireCLIOrReadKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	t.Setenv("PATH", "")
+	t.Setenv("DEVSECOPS_GITHUB_APP_PRIVATE_KEY_FILE", "synthetic-private-path")
+	var out bytes.Buffer
+	input := "acme/*\nacme/web\n" + strings.Repeat("\n", 12) + "y\n"
+	if err := RunGitHubApp(path, strings.NewReader(input), &out); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil || cfg.GitHubAuth.Mode != "github_app" || cfg.GitHubAuth.Host != "github.com" ||
+		!cfg.DisableApproval || len(cfg.Targets) != 1 || cfg.Targets[0].Repo != "web" {
+		t.Fatalf("app setup: %+v, %v", cfg, err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "入力エラー") || !strings.Contains(out.String(), "DEVSECOPS_GITHUB_APP_ID") ||
+		strings.Contains(out.String(), "gh auth") || strings.Contains(out.String(), "GitHub CLIのパス") ||
+		strings.Contains(out.String()+string(raw), "synthetic-private-path") {
+		t.Fatalf("unexpected app instructions: %s", out.String())
+	}
+	out.Reset()
+	if err := Run(path, strings.NewReader(strings.Repeat("\n", 13)+"y\n"), &out); err != nil || strings.Contains(out.String(), "gh auth") {
+		t.Fatalf("editing existing App config: %v, %s", err, out.String())
+	}
+}
+
+func TestAppSetupMigrationPreservesExclusionAndRequiresConfirmation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	original := "targets:\n  - owner: org\n    excludes: [legacy]\ngithub_auth:\n  mode: token_env\n  token_env: SAMPLE_GH_TOKEN\n"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, answer := range []string{"n", "y"} {
+		input := "org/Legacy,org/web\n" + strings.Repeat("\n", 12) + answer + "\n"
+		if err := RunGitHubApp(path, strings.NewReader(input), &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		if answer == "n" {
+			if got, err := os.ReadFile(path); err != nil || string(got) != original {
+				t.Fatalf("cancel changed the original config: %v", err)
+			}
+		}
+	}
+	cfg, err := config.Load(path)
+	if err != nil || cfg.GitHubAuth.Mode != "github_app" || cfg.GitHubAuth.TokenEnv != "" ||
+		len(cfg.Targets) != 2 || !cfg.Targets[0].IsExcluded("legacy") || cfg.Targets[1].IsExcluded("web") {
+		t.Fatalf("migration lost exclusions: %+v, %v", cfg, err)
+	}
+}
+
 func TestRunKeepsExistingSettingsAndDoesNotPersistEnvironmentSecrets(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	original := "config_revision: 7\ntargets:\n  - owner: acme\n    excludes: [legacy]\nweb:\n  host: 127.0.0.1\n  port: 8999\nrss:\n  feeds: []\nevaluator:\n  sandbox:\n    memory_limit: 1g\n"

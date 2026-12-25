@@ -197,3 +197,22 @@ func TestTUIStatusAndManualActions(t *testing.T) {
 		t.Fatalf("missing alert status=%d", rejected.Code)
 	}
 }
+
+func TestTUIRespectsCurrentMonitoringTargets(t *testing.T) {
+	s := tuiServer(t)
+	saveAlert(s.store, 12, "package", model.SeverityHigh)
+	for _, step := range []struct {
+		owner string
+		want  int
+	}{{"testorg", 1}, {"elsewhere", 0}, {"testorg", 1}} {
+		s.cfg.Targets = []config.Target{{Owner: step.owner}}
+		w := tuiRequest(t, s, "GET", "/api/tui/status", nil, false)
+		var status control.Status
+		if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+			t.Fatal(err)
+		}
+		if len(status.Alerts) != step.want {
+			t.Fatalf("owner=%s got %d alerts, want %d", step.owner, len(status.Alerts), step.want)
+		}
+	}
+}

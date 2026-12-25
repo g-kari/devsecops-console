@@ -252,7 +252,7 @@ func (s *Server) handleTUISave(w http.ResponseWriter, r *http.Request) {
 	if s.onEvaluatorConfigChanged != nil {
 		s.onEvaluatorConfigChanged(next)
 	}
-	s.notifyRiskConfigChanged()
+	s.settingsAppliedLocked(r.Context())
 	select {
 	case s.feedConfigChanged <- struct{}{}:
 	default:
@@ -269,7 +269,7 @@ func (s *Server) handleTUIStatus(w http.ResponseWriter, r *http.Request) {
 	s.pollingMu.Lock()
 	polling := s.isPolling
 	s.pollingMu.Unlock()
-	alerts := s.store.List()
+	alerts := filterByConfig(s.store.List(), &snapshot.Config)
 	if len(alerts) > 100 {
 		alerts = alerts[:100]
 	}

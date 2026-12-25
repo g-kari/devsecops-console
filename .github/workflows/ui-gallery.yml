@@ -1,0 +1,126 @@
+name: UI screenshots
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A queued PR run must not silently follow a regenerated merge ref.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          path: after
+          persist-credentials: false
+      - name: Bind both revisions to the event history
+        working-directory: after
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CREATE_TAG: ${{ github.event.inputs.create_tag }}
+        run: |
+          set -euo pipefail
+          # Confirm the checkout before using any scripts or parent revisions.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # A workflow_dispatch may switch to an older tag without the launcher.
+          cp scripts/prepare_ci_browser.sh "$RUNNER_TEMP/prepare_ci_browser.sh"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+            test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+            git switch --detach "$HEAD_SHA"
+          else
+            [[ "$RELEASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+            # A workflow repair can land on main after the release tag was created.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && "$CREATE_TAG" == false ]]; then
+              git merge-base --is-ancestor "refs/tags/$RELEASE_TAG^{commit}" HEAD
+              git switch --detach "refs/tags/$RELEASE_TAG^{commit}"
+            fi
+            test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
+            git merge-base --is-ancestor HEAD origin/main
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            BASE_SHA=$(git rev-parse "refs/tags/$tag^{commit}")
+            git merge-base --is-ancestor "$BASE_SHA" HEAD
+          fi
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git worktree add --detach ../before "$BASE_SHA"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: after/go.mod
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          # Both revisions run browser_console_qa.mjs, which accepts Node 22 or 24.
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare Chrome fonts and PNG tools
+        working-directory: after
+        run: |
+          bash scripts/prepare_ci_cjk_font.sh
+          /usr/bin/python3 -c 'import PIL' || sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 scripts/test_ui_gallery.py
+      - name: Capture each revision with its own isolated browser fixture
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/screens"/{before,after}
+          bash "$RUNNER_TEMP/prepare_ci_browser.sh" "$RUNNER_TEMP/qa-chrome"
+          for side in before after; do
+            (
+              cd "$side"
+              export DEVSECOPS_BROWSER_QA=1
+              DEVSECOPS_BROWSER_QA_HEAD_SHA=$(git rev-parse HEAD)
+              export DEVSECOPS_BROWSER_QA_HEAD_SHA
+              echo "$side: $DEVSECOPS_BROWSER_QA_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+              for theme in light dark; do
+                echo "Browser QA $side/$theme"
+                export DEVSECOPS_BROWSER_QA_DIR="$RUNNER_TEMP/screens/$side/$theme"
+                PATH="$RUNNER_TEMP/qa-chrome/$theme:$PATH" go test ./internal/web -run '^TestNativeConsoleBrowserQA$' -count=1 -timeout=4m -v | tee "$RUNNER_TEMP/$side-$theme.log"
+                grep -q '^--- PASS: TestNativeConsoleBrowserQA ' "$RUNNER_TEMP/$side-$theme.log"
+              done
+            )
+          done
+          /usr/bin/python3 after/scripts/ui_gallery.py "$RUNNER_TEMP/screens" "$RUNNER_TEMP/gallery"
+      - name: Count pending TCP records from older browser fixtures
+        if: failure() && steps.capture.outcome == 'failure'
+        run: |
+          # Older revisions do not log the TCP summary. Print only counts from
+          # their bounded projection, never the evidence file or parsing errors.
+          node <<'JS'
+          const fs = require('node:fs');
+          for (const side of ['before', 'after']) for (const theme of ['light', 'dark']) {
+            const file = process.env.RUNNER_TEMP + '/screens/' + side + '/' + theme + '/checks.json';
+            try {
+              const stat = fs.lstatSync(file);
+              if (!stat.isFile() || stat.size > 256 * 1024) continue;
+              const rows = JSON.parse(fs.readFileSync(file, 'utf8')).network_audit.tcp_diagnostics.records;
+              if (!Array.isArray(rows) || !rows.length) continue;
+              const count = type => rows.filter(row => row.event_type === type).length;
+              console.log('Pending TCP records', side, theme, {
+                connect: count('TCP_CONNECT'), attempt: count('TCP_CONNECT_ATTEMPT'),
+                socket_end_seen: rows.filter(row => row.recent_same_id_events?.some(
+                  e => e.event_type === 'SOCKET_ALIVE' && e.phase === 'PHASE_END')).length
+              });
+            } catch { /* Missing or invalid evidence cannot change the failed capture. */ }
+          }
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ui-gallery
+          path: |
+            ${{ runner.temp }}/gallery/screenshots.zip
+            ${{ runner.temp }}/gallery/console-preview.png
+            ${{ runner.temp }}/gallery/console-preview-dark.png
+          retention-days: 14
+          if-no-files-found: error

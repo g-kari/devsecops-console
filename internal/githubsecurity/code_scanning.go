@@ -1,5 +1,5 @@
-// Package githubsecurity collects bounded GitHub security observations without
-// owning transport credentials, persistence, or reconciliation policy.
+// Package githubsecurity collects bounded GitHub security observations using
+// injected readers. It never acquires credentials or infers closure from absence.
 package githubsecurity
 
 import (
@@ -68,7 +68,18 @@ func CollectCodeScanning(ctx context.Context, source CodeScanningPageSource, opt
 	if _, err := adapter.ParseCodeScanningJSON(strings.NewReader("[]"), options); err != nil {
 		return nil, fmt.Errorf("collect code scanning: %w", err)
 	}
+	return collectScanningPages(ctx, repository, func(ctx context.Context, cursor string, limit int) ([]byte, string, error) {
+		page, err := source.ReadCodeScanningPage(ctx, repository, cursor)
+		return readScanningPage(ctx, page, err, limit)
+	}, func(r io.Reader) ([]model.SecurityFinding, error) {
+		return adapter.ParseCodeScanningJSON(r, options)
+	})
+}
 
+type pageRead func(context.Context, string, int) ([]byte, string, error)
+type pageParser func(io.Reader) ([]model.SecurityFinding, error)
+
+func collectScanningPages(ctx context.Context, repository string, read pageRead, parse pageParser) (*CodeScanningSnapshot, error) {
 	findings := make([]model.SecurityFinding, 0)
 	seenFindings := make(map[string]struct{})
 	seenCursors := make(map[string]struct{})
@@ -76,48 +87,47 @@ func CollectCodeScanning(ctx context.Context, source CodeScanningPageSource, opt
 	remaining := maxCodeScanningTotalBytes
 	for pageNumber := 1; pageNumber <= maxCodeScanningPages; pageNumber++ {
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("collect code scanning: %w", err)
+			return nil, fmt.Errorf("collect alerts: %w", err)
 		}
-		raw, next, err := readCodeScanningPage(ctx, source, repository, cursor, min(remaining, maxCodeScanningPageBytes))
+		raw, next, err := read(ctx, cursor, min(remaining, maxCodeScanningPageBytes))
 		if err != nil {
-			return nil, fmt.Errorf("collect code scanning page %d: %w", pageNumber, err)
+			return nil, fmt.Errorf("collect alerts page %d: %w", pageNumber, err)
 		}
 		remaining -= len(raw)
 
-		items, err := parseCodeScanningPage(raw, options)
+		items, err := parseScanningPage(raw, parse)
 		if err != nil {
-			return nil, fmt.Errorf("collect code scanning page %d: %w", pageNumber, err)
+			return nil, fmt.Errorf("collect alerts page %d: %w", pageNumber, err)
 		}
 		if len(items) == 0 && (pageNumber > 1 || next != "") {
-			return nil, fmt.Errorf("collect code scanning page %d: empty paginated response", pageNumber)
+			return nil, fmt.Errorf("collect alerts page %d: empty paginated response", pageNumber)
 		}
 		for _, item := range items {
 			if _, seen := seenFindings[item.Finding.ID]; seen {
-				return nil, fmt.Errorf("collect code scanning page %d: overlapping alert identity", pageNumber)
+				return nil, fmt.Errorf("collect alerts page %d: overlapping alert identity", pageNumber)
 			}
 			seenFindings[item.Finding.ID] = struct{}{}
 			findings = append(findings, item)
 		}
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("collect code scanning: %w", err)
+			return nil, fmt.Errorf("collect alerts: %w", err)
 		}
 		if next == "" {
 			return &CodeScanningSnapshot{Repository: repository, Coverage: model.IngestCoveragePartial, Pages: pageNumber, Findings: findings}, nil
 		}
 		if _, seen := seenCursors[next]; seen {
-			return nil, fmt.Errorf("collect code scanning page %d: repeated continuation cursor", pageNumber)
+			return nil, fmt.Errorf("collect alerts page %d: repeated continuation cursor", pageNumber)
 		}
 		seenCursors[next] = struct{}{}
 		cursor = next
 		if remaining == 0 {
-			return nil, errors.New("collect code scanning: snapshot byte limit exceeded")
+			return nil, errors.New("collect alerts: snapshot byte limit exceeded")
 		}
 	}
-	return nil, errors.New("collect code scanning: page limit exceeded")
+	return nil, errors.New("collect alerts: page limit exceeded")
 }
 
-func readCodeScanningPage(ctx context.Context, source CodeScanningPageSource, repository, cursor string, limit int) ([]byte, string, error) {
-	page, err := source.ReadCodeScanningPage(ctx, repository, cursor)
+func readScanningPage(ctx context.Context, page CodeScanningPage, err error, limit int) ([]byte, string, error) {
 	if err != nil || !page.Complete || page.Body == nil || !validCursor(page.NextCursor) || ctx.Err() != nil {
 		if page.Body != nil {
 			_ = page.Body.Close() // No usable response; release the body only.
@@ -154,7 +164,7 @@ func validCursor(cursor string) bool {
 	return true
 }
 
-func parseCodeScanningPage(raw []byte, options adapter.CodeScanningOptions) ([]model.SecurityFinding, error) {
+func parseScanningPage(raw []byte, parse pageParser) ([]model.SecurityFinding, error) {
 	// Count the raw rows first: the offline parser intentionally deduplicates
 	// equivalent rows, but a duplicate in a live page sequence can mask a gap.
 	var rows []json.RawMessage
@@ -164,7 +174,7 @@ func parseCodeScanningPage(raw []byte, options adapter.CodeScanningOptions) ([]m
 	if len(rows) > maxCodeScanningPageAlerts {
 		return nil, errors.New("page alert limit exceeded")
 	}
-	items, err := adapter.ParseCodeScanningJSON(bytes.NewReader(raw), options)
+	items, err := parse(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("invalid page findings: %w", err)
 	}

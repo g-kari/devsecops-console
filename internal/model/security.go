@@ -103,6 +103,19 @@ type Event struct {
 	AfterRef  string    `json:"after_ref"`
 }
 
+// TrivyCIProvenance identifies the verified artifact and the scan it represents.
+// Target is a configured label, independent of the report's ArtifactName.
+type TrivyCIProvenance struct {
+	Repository     string `json:"repository"`
+	Commit         string `json:"commit"`
+	WorkflowID     int64  `json:"workflow_id"`
+	RunID          int64  `json:"run_id"`
+	RunAttempt     int64  `json:"run_attempt"`
+	ArtifactID     int64  `json:"artifact_id"`
+	Target         string `json:"target"`
+	ScannerVersion string `json:"scanner_version"`
+}
+
 // IngestRun records a connector's scope and collection completeness. A partial
 // or failed run never provides evidence that an unseen finding was resolved.
 type IngestRun struct {
@@ -115,6 +128,8 @@ type IngestRun struct {
 	Coverage   string     `json:"coverage"`
 	Cursor     string     `json:"cursor"`
 	Error      string     `json:"error"`
+	// The zero value must preserve the exact JSON used by legacy receipt hashes.
+	TrivyCI TrivyCIProvenance `json:"trivy_ci,omitzero"`
 }
 
 // SecurityFinding carries one normalized finding together with its source

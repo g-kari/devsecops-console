@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -12,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/g-kari/dependabot-alert-notice/internal/awswire"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
@@ -39,6 +41,7 @@ type nativeIntegrationsPage struct {
 	Title                        string
 	Query                        store.ConnectorStatusQuery
 	Page                         store.ConnectorStatusPage
+	AWS                          store.AWSCollectionPage
 	HasEvaluation                bool
 	PreviousURL, NextURL, APIURL string
 }
@@ -52,11 +55,48 @@ func nativeConsolePath(path string) bool {
 	return false
 }
 
+func overviewPrefetch(r *http.Request) bool {
+	for _, header := range []string{"Sec-Purpose", "Purpose"} {
+		for _, value := range r.Header.Values(header) {
+			purpose, _, _ := strings.Cut(value, ";")
+			if strings.EqualFold(strings.TrimSpace(purpose), "prefetch") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Server) overviewUnavailable(w http.ResponseWriter, r *http.Request, title, message string) {
+	s.renderNativeFindings(w, r, http.StatusServiceUnavailable, "findings_error.html", struct {
+		Title, Message string
+		Status         int
+	}{title, message, http.StatusServiceUnavailable})
+}
+
+// Give the normal 8s query deadline time to render an actionable error. If
+// a driver is still unwinding, bound the HTTP wait independently of that work.
+func (s *Server) overviewHandler(limit time.Duration) http.Handler {
+	bounded := http.TimeoutHandler(http.HandlerFunc(s.handleNativeOverview), limit,
+		`<!doctype html><html lang="ja"><meta charset="utf-8"><title>概要</title><h1>概要の読み込みを中断しました</h1><p><a href="/security">概要を再読み込み</a>　<a href="/findings">対応一覧へ</a></p></html>`)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Context().Err() != nil {
+			w.Header().Set("Retry-After", "5")
+			s.overviewUnavailable(w, r, "概要の読み込みを中断しました", "しばらく待ってから概要を再読み込みしてください。")
+			return
+		}
+		bounded.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) registerSecurityConsole(mux *http.ServeMux) {
-	mux.HandleFunc("GET /security", s.handleNativeOverview)
+	mux.Handle("GET /security", s.overviewHandler(9*time.Second))
+	mux.Handle("GET /security/trends", http.TimeoutHandler(http.HandlerFunc(s.handleSecurityTrends), 6*time.Second, "履歴の集計を中断しました。期間を短くして再試行してください。"))
 	mux.HandleFunc("GET /assets", s.handleNativeAssets)
 	mux.HandleFunc("GET /assets/{id}", s.handleNativeAsset)
 	mux.HandleFunc("GET /integrations", s.handleNativeIntegrations)
+	mux.HandleFunc("GET /integrations/coverage", s.handleConfiguredCoverage)
+	mux.HandleFunc("GET "+connectorInventoryPath, s.handleConnectorInventory)
 	for _, path := range []string{"/security/", "/assets/", "/integrations/"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			if s.nativeFindingsGET(w, r) {
@@ -91,19 +131,49 @@ func (s *Server) handleNativeOverview(w http.ResponseWriter, r *http.Request) {
 	if !s.nativeFindingsGET(w, r) {
 		return
 	}
+	if r.URL.Query().Has("today") {
+		s.handleToday(w, r)
+		return
+	}
 	if _, err := parseFindingsAPIValues(r.URL.RawQuery); err != nil {
 		s.nativeConsoleError(w, r, http.StatusBadRequest)
 		return
 	}
 	at := s.consoleTime()
-	overview, err := s.store.QuerySecurityOverview(r.Context(), at)
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	overview, err := s.store.QuerySecurityOverview(ctx, at)
+	if r.Context().Err() != nil {
+		return
+	}
+	summary := time.Since(started)
+	w.Header().Set("Server-Timing", fmt.Sprintf("overview;dur=%d", summary.Milliseconds()))
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			slog.WarnContext(r.Context(), "Overview deadline reached", "elapsed_ms", summary.Milliseconds())
+			w.Header().Set("Retry-After", "5")
+			s.overviewUnavailable(w, r, "概要の集計に時間がかかっています", "集計を中断しました。しばらく待ってから概要を再読み込みするか、対応一覧を開いてください。")
+			return
+		}
 		slog.ErrorContext(r.Context(), "Security overview read failed", "error", err)
 		s.nativeConsoleError(w, r, http.StatusInternalServerError)
 		return
 	}
 	data := nativeOverviewPage{Title: "Overview", Overview: overview}
-	data.Collections, err = s.store.QueryConnectorStatusPage(r.Context(), store.ConnectorStatusQuery{AsOf: at, Limit: 5})
+	// Keep a slow optional summary from blocking an already available overview.
+	collectionCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	collectionStart := time.Now()
+	data.Collections, err = s.store.QueryConnectorStatusPage(collectionCtx, store.ConnectorStatusQuery{AsOf: at, Limit: 5})
+	if r.Context().Err() != nil {
+		return
+	}
+	collection := time.Since(collectionStart)
+	w.Header().Add("Server-Timing", fmt.Sprintf("collections;dur=%d", collection.Milliseconds()))
+	if summary+collection >= time.Second {
+		slog.WarnContext(r.Context(), "Slow overview", "overview_ms", summary.Milliseconds(), "collections_ms", collection.Milliseconds())
+	}
 	data.CollectionError = err != nil
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Overview collection summary read failed", "error", err)
@@ -122,6 +192,20 @@ func parseConsoleAssetQuery(raw string) (store.ConsoleAssetQuery, error) {
 		return store.ConsoleAssetQuery{}, err
 	}
 	query := store.ConsoleAssetQuery{Search: values.Get("q"), Provider: values.Get("provider"), Account: values.Get("account"), Region: values.Get("region"), Environment: values.Get("environment"), Criticality: values.Get("criticality"), Source: values.Get("source"), Limit: limit, Offset: offset}
+	// Convert an exact regional ARN to the stored native digest before
+	// rendering search fields, navigation links or return URLs.
+	if query.Provider == "aws" && strings.HasPrefix(query.Search, "arn:") {
+		parts := strings.SplitN(query.Search, ":", 6)
+		if len(parts) != 6 {
+			return store.ConsoleAssetQuery{}, errors.New("invalid regional ARN")
+		}
+		scope := awswire.Scope{Partition: parts[1], Account: parts[4], Region: parts[3]}
+		if _, ok := scope.RegionalARN(query.Search); !ok || !scope.Valid() ||
+			(query.Account != "" && query.Account != scope.Account) || (query.Region != "" && query.Region != scope.Region) {
+			return store.ConsoleAssetQuery{}, errors.New("invalid regional ARN scope")
+		}
+		query.Account, query.Region, query.Search = scope.Account, scope.Region, scope.AssetKey(query.Search)
+	}
 	if err := store.ValidateConsoleAssetQuery(query); err != nil {
 		return store.ConsoleAssetQuery{}, err
 	}
@@ -200,6 +284,18 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := nativeAssetPage{Title: "Asset 詳細", Detail: detail, Query: query, Rows: nativeFindingRows(detail.Findings), BackURL: back}
+	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
+		s.nativeFindingReadError(w, r, "asset_context", err)
+		return
+	}
+	for i := range data.Rows {
+		// Reuse the validated detail query, including pagination and asset-list context.
+		target := data.Rows[i].Context.EditURL + "/from-asset"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		data.Rows[i].Context.EditURL = target
+	}
 	query.AssetID = id
 	data.FindingsURL = "/findings?" + nativeFindingQueryValues(query).Encode()
 	paging := nativeFindingQueryValues(query)
@@ -266,6 +362,9 @@ func (s *Server) handleNativeIntegrations(w http.ResponseWriter, r *http.Request
 	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if evaluate {
 		data.Page, err = s.store.QueryConnectorStatusPage(r.Context(), query)
+		if err == nil && query.Source == "" && query.Scope == "" {
+			data.AWS, err = s.store.QueryAWSCollectionStatus(r.Context(), query.AsOf)
+		}
 		if err != nil {
 			slog.ErrorContext(r.Context(), "Recorded integrations read failed", "error", err)
 			s.nativeConsoleError(w, r, http.StatusInternalServerError)
@@ -282,7 +381,18 @@ func consoleTemplateFuncs(page string) template.FuncMap {
 	for key, value := range templateFuncs {
 		funcs[key] = value
 	}
-	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations"}[page]
+	current := map[string]string{"dashboard.html": "/", "detail.html": "/", "logs.html": "/logs", "settings.html": "/settings", "connectivity.html": "/settings", "vulnerability_report.html": "/reports/vulnerabilities", "findings.html": "/findings", "finding_detail.html": "/findings", "security_overview.html": "/security", "assets.html": "/assets", "asset_detail.html": "/assets", "integrations.html": "/integrations", "configured_coverage.html": "/integrations", "saved_findings.html": "/findings", "finding_actions.html": "/findings", "finding_context.html": "/findings", "finding_preview.html": "/findings", "ai_settings.html": "/settings"}[page]
+	if page == "feedback.html" {
+		current = "/settings"
+	}
+	if page == "security_trends.html" || page == "today.html" {
+		current = "/security"
+	}
+	if page == "connector_inventory.html" {
+		current = "/integrations"
+		funcs["inventoryRate"] = inventoryRate
+		funcs["inventoryLabel"] = inventoryLabel
+	}
 	funcs["consoleNavCurrent"] = func(path string) bool { return path == current }
 	funcs["consoleAssetURL"] = func(id string, query store.ConsoleAssetQuery) string {
 		return consoleAssetDetailURL(id, consoleAssetValues(query), query.Source)

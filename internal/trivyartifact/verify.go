@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/model"
 )
 
 const (
@@ -60,15 +62,17 @@ var (
 
 // Identity identifies one CI artifact and the scan intended to produce it.
 // Target is a configured opaque label, not a path, URL, or report ArtifactName.
-type Identity struct {
-	Repository     string `json:"repository"`
-	Commit         string `json:"commit"`
-	WorkflowID     int64  `json:"workflow_id"`
-	RunID          int64  `json:"run_id"`
-	RunAttempt     int64  `json:"run_attempt"`
-	ArtifactID     int64  `json:"artifact_id"`
-	Target         string `json:"target"`
-	ScannerVersion string `json:"scanner_version"`
+type Identity = model.TrivyCIProvenance
+
+// IngestRunID returns the existing scoped UUIDv8 idempotency key. The receipt
+// binds target, commit, scanner version and report digest separately so that
+// changing any of them under the same artifact ID produces a conflict.
+func IngestRunID(scope string, identity Identity) string {
+	id := sha256.Sum256([]byte(fmt.Sprintf("devsecops:trivy-ci-ingest:v1\x00%q\x00%q\x00%d\x00%d\x00%d\x00%d",
+		scope, strings.ToLower(identity.Repository), identity.WorkflowID, identity.RunID, identity.RunAttempt, identity.ArtifactID)))
+	id[6] = (id[6] & 0x0f) | 0x80
+	id[8] = (id[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:16])
 }
 
 // Expected must come from an independently authenticated source and trusted
@@ -166,6 +170,15 @@ var (
 	utcRE        = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
 )
 
+// ValidIdentity checks the bounded v1 fields shared by verification and storage.
+func ValidIdentity(id Identity) bool {
+	_, repo, _ := strings.Cut(id.Repository, "/")
+	return repositoryRE.MatchString(id.Repository) && repo != "." && repo != ".." &&
+		commitRE.MatchString(id.Commit) && id.Commit != strings.Repeat("0", 40) &&
+		id.WorkflowID > 0 && id.RunID > 0 && id.RunAttempt > 0 && id.ArtifactID > 0 &&
+		targetRE.MatchString(id.Target) && versionRE.MatchString(id.ScannerVersion)
+}
+
 func checkExpected(e Expected) error {
 	// Check stage outcome before requiring evidence that a denied/failed
 	// acquisition may not have been able to supply.
@@ -178,12 +191,7 @@ func checkExpected(e Expected) error {
 	if err := checkSource("retrieval", e.RetrievalOutcome); err != nil {
 		return err
 	}
-	_, repo, _ := strings.Cut(e.Repository, "/")
-	if !repositoryRE.MatchString(e.Repository) || repo == "." || repo == ".." ||
-		!commitRE.MatchString(e.Commit) || e.Commit == strings.Repeat("0", 40) ||
-		e.WorkflowID <= 0 || e.RunID <= 0 || e.RunAttempt <= 0 || e.ArtifactID <= 0 ||
-		!targetRE.MatchString(e.Target) || !versionRE.MatchString(e.ScannerVersion) ||
-		e.ReportSHA256 == ([sha256.Size]byte{}) {
+	if !ValidIdentity(e.Identity) || e.ReportSHA256 == ([sha256.Size]byte{}) {
 		return fmt.Errorf("%w: complete CI identity and report digest are required", ErrExpected)
 	}
 	if e.RunStartedAt.IsZero() || e.ObservedAt.IsZero() || e.ArtifactCreatedAt.IsZero() || e.CheckedAt.IsZero() ||
@@ -247,20 +255,27 @@ func readManifest(sidecar []byte) (manifest, error) {
 	if len(sidecar) == 0 || len(sidecar) > MaxManifestBytes {
 		return m, fmt.Errorf("%w: sidecar bytes absent or too large", ErrManifest)
 	}
-	fields, ok := objectFields(sidecar)
-	if !ok || len(fields) != len(manifestFields) {
+	if !hasExactFields(sidecar, manifestFields[:]) {
 		return m, fmt.Errorf("%w: exactly the v1 fields are required", ErrManifest)
-	}
-	for _, key := range manifestFields {
-		if _, present := fields[key]; !present {
-			return m, fmt.Errorf("%w: exactly the v1 fields are required", ErrManifest)
-		}
 	}
 	if err := json.Unmarshal(sidecar, &m); err != nil || m.Version != ManifestVersion ||
 		m.Source != Source || m.ReportSchema != ReportSchemaVersion {
 		return m, fmt.Errorf("%w: unsupported source, format or report schema", ErrManifest)
 	}
 	return m, nil
+}
+
+func hasExactFields(data []byte, names []string) bool {
+	fields, ok := objectFields(data)
+	if !ok || len(fields) != len(names) {
+		return false
+	}
+	for _, key := range names {
+		if _, present := fields[key]; !present {
+			return false
+		}
+	}
+	return true
 }
 
 func checkReport(body []byte) error {

@@ -24,6 +24,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/setup"
 	"github.com/g-kari/dependabot-alert-notice/internal/slack"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/summary"
 	"github.com/g-kari/dependabot-alert-notice/internal/tui"
 	"github.com/g-kari/dependabot-alert-notice/internal/updater"
 	"github.com/g-kari/dependabot-alert-notice/internal/web"
@@ -32,6 +33,38 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "startup" {
+		launch, err := runStartupCLI(os.Args[2:], os.Stdout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if !launch {
+			return
+		}
+		os.Args = os.Args[:1]
+	}
+	if len(os.Args) > 1 && os.Args[1] == "ai" {
+		if err := summary.Run(context.Background(), os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "case" {
+		if err := runCaseCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "linear" {
+		if err := runLinearCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := runAndRestart(runApplication, restartProcess, os.Args, os.Environ()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -42,6 +75,7 @@ func runApplication() string {
 	cleanupPreviousBinary()
 	configPath := flag.String("config", "config.yaml", "設定ファイルパス")
 	interactiveSetup := flag.Bool("setup", false, "ブラウザなしの対話型設定を実行して終了")
+	appSetup := flag.Bool("setup-github-app", false, "GitHub App で読み取り専用の監視を対話設定して終了")
 	terminalUI := flag.Bool("tui", false, "稼働中アプリに接続し、状態・設定をターミナルで操作")
 	terminalURL := flag.String("tui-url", "", "TUIのローカル接続先URL（省略時は--configのWeb設定）")
 	once := flag.Bool("once", false, "1回だけ実行して終了")
@@ -50,18 +84,23 @@ func runApplication() string {
 	showWebURL := flag.Bool("web-url", false, "設定のWeb UI URLを表示して終了（通信・DB作成なし）")
 	checkUpdate := flag.Bool("check-update", false, "公開済み安定版Releaseの更新確認だけを行って終了")
 	applyUpdate := flag.Bool("update", false, "新しい安定版Releaseへ更新して終了（Mac/Linux/Windows、次回起動から適用）")
+	proofFile := flag.String("resolution-evidence", "", "合成照合用の解消証拠 JSON（読み取り専用）")
 	updateRepo := flag.String("update-repo", "g-kari/dependabot-alert-notice", "更新元GitHubリポジトリ (owner/repo)")
 	updateGHPath := flag.String("update-gh-path", "", "Release取得用GitHub CLIパス（省略時: 設定のgh_path）")
 	autoUpdate := flag.Bool("auto-update", os.Getenv("SECURITY_NOTICE_AUTO_UPDATE") != "0", "常駐中にReleaseを定期確認し更新後に自動再起動（Mac/Linux/Windowsのリリース版）")
 	updateInterval := flag.Duration("update-interval", 6*time.Hour, "常駐中のRelease更新確認間隔")
 	flag.Parse()
 
-	if *interactiveSetup {
+	if *interactiveSetup || *appSetup {
 		if *terminalUI || *once || *showVersion || *showWebURL || *checkUpdate || *applyUpdate {
 			slog.Error("--setupは--tui、--once、--version、--web-url、--check-update、--updateと同時に指定できません")
 			os.Exit(1)
 		}
-		if err := setup.Run(*configPath, os.Stdin, os.Stdout); err != nil {
+		runSetup := setup.Run
+		if *appSetup {
+			runSetup = setup.RunGitHubApp
+		}
+		if err := runSetup(*configPath, os.Stdin, os.Stdout); err != nil {
 			slog.Error("対話型セットアップ失敗", "error", err)
 			os.Exit(1)
 		}
@@ -162,6 +201,14 @@ func runApplication() string {
 	ctx, cancel := context.WithCancel(signalCtx)
 	defer cancel()
 
+	var proofs *store.ProofSet
+	if *proofFile != "" {
+		proofs, err = store.LoadProofSet(*proofFile)
+		if err != nil {
+			slog.Error("合成照合用の解消証拠を読み込めません。ファイルと形式を確認してください")
+			os.Exit(1)
+		}
+	}
 	dataPath := cfg.DataPath
 	s, err := store.NewWithPath(dataPath)
 	if err != nil {
@@ -180,10 +227,10 @@ func runApplication() string {
 
 	// Slack Socket Mode起動（トークンが設定されている場合のみ）
 	var slackClient *slack.SlackClient
-	if cfg.Slack.BotToken != "" && cfg.Slack.AppToken != "" {
+	if cfg.Slack.BotToken != "" && cfg.Slack.AppToken != "" && cfg.Slack.ChannelID != "" {
 		slackClient = slack.New(cfg, s, m)
 	} else {
-		slog.Warn("Slackトークン未設定のためSocket Mode無効")
+		slog.Warn("Slackトークンまたは通知先未設定のためSocket Mode無効")
 	}
 
 	// Discord Webhookクライアント初期化（webhook_urlが設定されている場合のみ）
@@ -200,6 +247,10 @@ func runApplication() string {
 
 	// WebUIサーバー起動
 	webSrv := web.New(cfg, *configPath, s, m)
+	if err := webSrv.ConfigureSeederFeedbackFromEnvironment(); err != nil {
+		slog.Warn("Seeder feedback not configured")
+	}
+	webSrv.SetResolutionProofs(proofs)
 	notificationSettingsChanged := make(chan struct{}, 1)
 	webSrv.SetEvaluatorConfigChanged(func(next config.Config) {
 		eval.Set(evaluator.New(&next))
@@ -276,9 +327,23 @@ func runApplication() string {
 	}
 	restartRequests := make(chan string, 1)
 	u := updater.Updater{Current: version, OS: runtime.GOOS, Arch: runtime.GOARCH}
-	if *autoUpdate && !*once && u.SupportsAutomaticUpdates() {
+	monitor := updater.NewMonitor(version, *updateRepo, *updateInterval)
+	webSrv.SetUpdateMonitor(monitor)
+	u.Monitor = monitor
+	scheduleUpdate := *autoUpdate && !*once && u.SupportsAutomaticUpdates()
+	if !*autoUpdate {
+		monitor.Disable("起動時の --auto-update 設定で無効になっています。")
+	} else if *once {
+		monitor.Disable("一度だけ実行するモードです。")
+	} else if !scheduleUpdate {
+		monitor.Disable("開発版または自動更新の対象外の OS・CPU です。")
+	} else if cfg.GitHubAuth.Mode == "github_app" {
+		monitor.Disable("GitHub App は監視専用です。更新には配布版を確認してください。")
+		slog.Info("GitHub App は監視専用のため、本体の定期更新は無効です")
+	} else {
 		executable, err := os.Executable()
 		if err != nil {
+			monitor.Disable("本体の保存場所を確認できません。起動方法を確認してください。")
 			slog.Warn("定期Release更新無効、実行ファイル取得失敗", "error", err)
 		} else {
 			u.Executable = executable
@@ -295,7 +360,7 @@ func runApplication() string {
 					u.Source = source
 					return u.Apply(attempt)
 				}
-				result, err := updater.Schedule(ctx, *updateInterval, 2*time.Minute, apply)
+				result, err := updater.Schedule(ctx, *updateInterval, 2*time.Minute, func(attempt context.Context) (updater.Result, error) { return monitor.Attempt(attempt, apply) })
 				if err != nil {
 					if !errors.Is(err, context.Canceled) {
 						slog.Warn("定期Release更新停止", "error", err)

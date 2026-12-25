@@ -18,6 +18,7 @@ type Store struct {
 	notificationMu sync.Mutex
 	mu             sync.RWMutex
 	db             *sql.DB
+	logsMu         sync.RWMutex
 	logs           []model.LogEntry // ログはセッション限定のin-memory
 	logSubs        []chan model.LogEntry
 	logSubsMu      sync.Mutex
@@ -90,18 +91,30 @@ func (s *Store) migrate() error {
 	if _, err := s.db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
 		return fmt.Errorf("foreign key有効化失敗: %w", err)
 	}
+	// Keep each legacy column check and ALTER in the same transaction.
+	// Concurrent CLI writers use BEGIN IMMEDIATE to serialize these checks
+	// even when the database is being created for the first time.
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin base schema migration: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	// 旧スキーマ検出: 既存データを暗黙に削除せず、未知の形状は明示的に停止する。
 	var tableCount int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='alert_records'`).Scan(&tableCount)
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='alert_records'`).Scan(&tableCount); err != nil {
+		return fmt.Errorf("inspect alert_records table: %w", err)
+	}
 	var numberColCount int
-	_ = s.db.QueryRow(
+	if err := tx.QueryRow(
 		`SELECT COUNT(*) FROM pragma_table_info('alert_records') WHERE name = 'number'`,
-	).Scan(&numberColCount)
+	).Scan(&numberColCount); err != nil {
+		return fmt.Errorf("inspect alert number column: %w", err)
+	}
 	if tableCount > 0 && numberColCount == 0 {
 		return fmt.Errorf("alert_recordsの未知スキーマです: number列がありません（既存データを保護するため変換しません）")
 	}
 
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS alert_records (
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS alert_records (
 		id               INTEGER PRIMARY KEY AUTOINCREMENT,
 		owner            TEXT NOT NULL,
 		repo             TEXT NOT NULL,
@@ -120,74 +133,78 @@ func (s *Store) migrate() error {
 
 	// 既存テーブルへのカラム追加（slack_message_tsが存在しない場合）
 	var slackTSColCount int
-	_ = s.db.QueryRow(
+	if err := tx.QueryRow(
 		`SELECT COUNT(*) FROM pragma_table_info('alert_records') WHERE name = 'slack_message_ts'`,
-	).Scan(&slackTSColCount)
+	).Scan(&slackTSColCount); err != nil {
+		return fmt.Errorf("inspect Slack timestamp column: %w", err)
+	}
 	if slackTSColCount == 0 {
-		if _, err := s.db.Exec(`ALTER TABLE alert_records ADD COLUMN slack_message_ts TEXT NOT NULL DEFAULT ''`); err != nil {
+		if _, err := tx.Exec(`ALTER TABLE alert_records ADD COLUMN slack_message_ts TEXT NOT NULL DEFAULT ''`); err != nil {
 			return fmt.Errorf("slack_message_tsカラム追加失敗: %w", err)
 		}
 	}
 	var resolvedColCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('alert_records') WHERE name='resolved_at'`).Scan(&resolvedColCount); err != nil {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('alert_records') WHERE name='resolved_at'`).Scan(&resolvedColCount); err != nil {
 		return fmt.Errorf("解決日時カラム確認失敗: %w", err)
 	}
 	if resolvedColCount == 0 {
-		if _, err := s.db.Exec(`ALTER TABLE alert_records ADD COLUMN resolved_at TEXT`); err != nil {
+		if _, err := tx.Exec(`ALTER TABLE alert_records ADD COLUMN resolved_at TEXT`); err != nil {
 			return fmt.Errorf("解決日時カラム追加失敗: %w", err)
 		}
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS rss_items (id INTEGER PRIMARY KEY AUTOINCREMENT, feed_url TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL, summary TEXT NOT NULL, published_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, UNIQUE(feed_url, external_id))`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS rss_items (id INTEGER PRIMARY KEY AUTOINCREMENT, feed_url TEXT NOT NULL, external_id TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL, summary TEXT NOT NULL, published_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, UNIQUE(feed_url, external_id))`); err != nil {
 		return fmt.Errorf("RSS記事テーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS rss_item_cves (item_id INTEGER NOT NULL REFERENCES rss_items(id) ON DELETE CASCADE, cve_id TEXT NOT NULL, PRIMARY KEY(item_id,cve_id))`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS rss_item_cves (item_id INTEGER NOT NULL REFERENCES rss_items(id) ON DELETE CASCADE, cve_id TEXT NOT NULL, PRIMARY KEY(item_id,cve_id))`); err != nil {
 		return fmt.Errorf("RSS CVE索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS rss_cve_lookup ON rss_item_cves(cve_id,item_id)`); err != nil {
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS rss_cve_lookup ON rss_item_cves(cve_id,item_id)`); err != nil {
 		return fmt.Errorf("RSS CVE索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS rss_feed_status (feed_url TEXT PRIMARY KEY, last_attempt_at TEXT, last_success_at TEXT, last_error TEXT NOT NULL DEFAULT '', item_count INTEGER NOT NULL DEFAULT 0, etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '', next_attempt_at TEXT)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS rss_feed_status (feed_url TEXT PRIMARY KEY, last_attempt_at TEXT, last_success_at TEXT, last_error TEXT NOT NULL DEFAULT '', item_count INTEGER NOT NULL DEFAULT 0, etag TEXT NOT NULL DEFAULT '', last_modified TEXT NOT NULL DEFAULT '', next_attempt_at TEXT)`); err != nil {
 		return fmt.Errorf("RSS状態テーブル作成失敗: %w", err)
 	}
 	var nextAttemptColCount int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('rss_feed_status') WHERE name = 'next_attempt_at'`).Scan(&nextAttemptColCount)
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('rss_feed_status') WHERE name = 'next_attempt_at'`).Scan(&nextAttemptColCount); err != nil {
+		return fmt.Errorf("inspect RSS retry column: %w", err)
+	}
 	if nextAttemptColCount == 0 {
-		if _, err := s.db.Exec(`ALTER TABLE rss_feed_status ADD COLUMN next_attempt_at TEXT`); err != nil {
+		if _, err := tx.Exec(`ALTER TABLE rss_feed_status ADD COLUMN next_attempt_at TEXT`); err != nil {
 			return fmt.Errorf("next_attempt_atカラム追加失敗: %w", err)
 		}
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS score_history (id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, repo TEXT NOT NULL, advisory_key TEXT NOT NULL, model_version TEXT NOT NULL, input_hash TEXT NOT NULL, computed_at TEXT NOT NULL, input_json TEXT NOT NULL, result_json TEXT NOT NULL)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS score_history (id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, repo TEXT NOT NULL, advisory_key TEXT NOT NULL, model_version TEXT NOT NULL, input_hash TEXT NOT NULL, computed_at TEXT NOT NULL, input_json TEXT NOT NULL, result_json TEXT NOT NULL)`); err != nil {
 		return fmt.Errorf("スコア履歴テーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS score_history_lookup ON score_history(profile_id, advisory_key, id DESC)`); err != nil {
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS score_history_lookup ON score_history(profile_id, advisory_key, id DESC)`); err != nil {
 		return fmt.Errorf("スコア履歴索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS score_history_repo_lookup ON score_history(repo COLLATE NOCASE,advisory_key,id DESC)`); err != nil {
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS score_history_repo_lookup ON score_history(repo COLLATE NOCASE,advisory_key,id DESC)`); err != nil {
 		return fmt.Errorf("リポジトリ評価履歴索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS app_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS app_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
 		return fmt.Errorf("migration管理テーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS service_assessments (profile_id TEXT NOT NULL, advisory_key TEXT NOT NULL, config_revision INTEGER NOT NULL, body_json TEXT NOT NULL, PRIMARY KEY(profile_id, advisory_key))`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS service_assessments (profile_id TEXT NOT NULL, advisory_key TEXT NOT NULL, config_revision INTEGER NOT NULL, body_json TEXT NOT NULL, PRIMARY KEY(profile_id, advisory_key))`); err != nil {
 		return fmt.Errorf("assessmentテーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS threat_snapshots (source TEXT NOT NULL, advisory_key TEXT NOT NULL, fetched_at TEXT NOT NULL, source_date TEXT, body_json TEXT NOT NULL, PRIMARY KEY(source, advisory_key))`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS threat_snapshots (source TEXT NOT NULL, advisory_key TEXT NOT NULL, fetched_at TEXT NOT NULL, source_date TEXT, body_json TEXT NOT NULL, PRIMARY KEY(source, advisory_key))`); err != nil {
 		return fmt.Errorf("脅威スナップショットテーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS threat_advisory_lookup ON threat_snapshots(advisory_key)`); err != nil {
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS threat_advisory_lookup ON threat_snapshots(advisory_key)`); err != nil {
 		return fmt.Errorf("脅威アドバイザリ索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS risk_deadlines (profile_id TEXT NOT NULL, advisory_key TEXT NOT NULL, episode INTEGER NOT NULL, opened_at TEXT NOT NULL, due_at TEXT NOT NULL, priority TEXT NOT NULL, closed_at TEXT, PRIMARY KEY(profile_id, advisory_key, episode))`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS risk_deadlines (profile_id TEXT NOT NULL, advisory_key TEXT NOT NULL, episode INTEGER NOT NULL, opened_at TEXT NOT NULL, due_at TEXT NOT NULL, priority TEXT NOT NULL, closed_at TEXT, PRIMARY KEY(profile_id, advisory_key, episode))`); err != nil {
 		return fmt.Errorf("期限テーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`INSERT OR IGNORE INTO app_migrations(version, applied_at) VALUES(1, ?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO app_migrations(version, applied_at) VALUES(1, ?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("migration記録失敗: %w", err)
 	}
 
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS alert_cve_lookup ON alert_records(UPPER(json_extract(alert_json,'$.CVEID')))`); err != nil {
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS alert_cve_lookup ON alert_records(UPPER(json_extract(alert_json,'$.CVEID')))`); err != nil {
 		return fmt.Errorf("アラートCVE索引作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS alert_evaluation_cache_lookup
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS alert_evaluation_cache_lookup
 		ON alert_records(json_extract(eval_json,'$.provenance.cache_key'),id DESC)
 		WHERE resolved_at IS NULL AND eval_status='done' AND eval_json IS NOT NULL`); err != nil {
 		return fmt.Errorf("AI評価キャッシュ索引作成失敗: %w", err)
@@ -195,19 +212,27 @@ func (s *Store) migrate() error {
 
 	// discord_message_id カラム追加
 	var discordIDColCount int
-	_ = s.db.QueryRow(
+	if err := tx.QueryRow(
 		`SELECT COUNT(*) FROM pragma_table_info('alert_records') WHERE name = 'discord_message_id'`,
-	).Scan(&discordIDColCount)
+	).Scan(&discordIDColCount); err != nil {
+		return fmt.Errorf("inspect Discord message column: %w", err)
+	}
 	if discordIDColCount == 0 {
-		if _, err := s.db.Exec(`ALTER TABLE alert_records ADD COLUMN discord_message_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		if _, err := tx.Exec(`ALTER TABLE alert_records ADD COLUMN discord_message_id TEXT NOT NULL DEFAULT ''`); err != nil {
 			return fmt.Errorf("discord_message_idカラム追加失敗: %w", err)
 		}
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS notification_groups (group_key TEXT PRIMARY KEY, message_id TEXT NOT NULL)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS notification_groups (group_key TEXT PRIMARY KEY, message_id TEXT NOT NULL)`); err != nil {
 		return fmt.Errorf("通知グループテーブル作成失敗: %w", err)
 	}
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS notification_batches (group_key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL, repo TEXT NOT NULL, fingerprint TEXT NOT NULL, sent_fingerprint TEXT NOT NULL DEFAULT '', due_at INTEGER)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS notification_batches (group_key TEXT PRIMARY KEY, scope TEXT NOT NULL, owner TEXT NOT NULL, repo TEXT NOT NULL, fingerprint TEXT NOT NULL, sent_fingerprint TEXT NOT NULL DEFAULT '', due_at INTEGER)`); err != nil {
 		return fmt.Errorf("通知待機テーブル作成失敗: %w", err)
+	}
+	if _, err := tx.Exec(findingDeliverySchema); err != nil {
+		return fmt.Errorf("create finding delivery receipts: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit base schema migration: %w", err)
 	}
 	return s.migrateSecurity()
 }
@@ -803,9 +828,9 @@ func (s *Store) UpdateDiscordMessageID(alertID int, messageID string) error {
 }
 
 func (s *Store) AddLog(entry model.LogEntry) {
-	s.mu.Lock()
+	s.logsMu.Lock()
 	s.logs = append(s.logs, entry)
-	s.mu.Unlock()
+	s.logsMu.Unlock()
 
 	// 購読者に通知（ブロックしない）
 	s.logSubsMu.Lock()
@@ -819,8 +844,8 @@ func (s *Store) AddLog(entry model.LogEntry) {
 }
 
 func (s *Store) ListLogs() []model.LogEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.logsMu.RLock()
+	defer s.logsMu.RUnlock()
 	result := make([]model.LogEntry, len(s.logs))
 	copy(result, s.logs)
 	return result

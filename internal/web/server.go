@@ -23,6 +23,7 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/queue"
 	"github.com/g-kari/dependabot-alert-notice/internal/risk"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
+	"github.com/g-kari/dependabot-alert-notice/internal/updater"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/renderer/html"
 )
@@ -31,7 +32,10 @@ import (
 var templateFS embed.FS
 
 type Server struct {
-	consoleNow               func() time.Time // Fixed-clock injection for read-only snapshot rendering.
+	feedback                 feedbackState
+	proofs                   *store.ProofSet
+	updates                  *updater.Monitor
+	consoleNow               func() time.Time // Fixed clock for snapshot rendering and settings history.
 	manualRefreshMu          sync.RWMutex
 	manualRefreshController  *enrichmentrefresh.ManualController
 	port                     int
@@ -94,10 +98,14 @@ func (s *Server) SetEvaluatorConfigChanged(fn func(config.Config)) {
 	s.onEvaluatorConfigChanged = fn
 }
 
+//go:embed slack-app.yaml
+var slackAppManifest string
+
 // templateFuncs はテンプレートで使用するカスタム関数
 var templateFuncs = template.FuncMap{
-	"mul100": func(v float64) float64 { return v * 100 },
-	"sub":    func(a, b int) int { return a - b },
+	"slackManifest": func() string { return slackAppManifest },
+	"mul100":        func(v float64) float64 { return v * 100 },
+	"sub":           func(a, b int) int { return a - b },
 	// joinStrings はスライスをセパレータで結合する
 	"joinStrings":       strings.Join,
 	"riskPriorityLabel": riskPriorityLabel,
@@ -137,8 +145,9 @@ var templateFuncs = template.FuncMap{
 
 // render はlayout.html + 指定ページテンプレートをペアでパースして実行する。
 // 全ページを一度にParseすると{{define "content"}}が上書きされるため、ページごとに個別にパースする。
-func (s *Server) render(w http.ResponseWriter, page string, data any) {
-	tmpl, err := template.New("").Funcs(consoleTemplateFuncs(page)).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
+func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, data any) {
+	w.Header().Add("Vary", "Cookie")
+	tmpl, err := template.New("").Funcs(pageTemplateFuncs(page, r)).ParseFS(templateFS, "templates/layout.html", "templates/"+page)
 	if err != nil {
 		slog.Error("テンプレートパース失敗", "page", page, "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -153,11 +162,18 @@ func (s *Server) render(w http.ResponseWriter, page string, data any) {
 // Handler exposes the complete HTTP handler for integration tests and for
 // embedders that provide their own listener/middleware.
 func (s *Server) Handler() http.Handler {
+	return s.serveRoutes(s.routes())
+}
+
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	s.registerTUI(mux)
 	s.registerFindingsAPI(mux)
+	registerOpenAPI(mux)
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
+	s.registerAISettings(mux)
+	s.registerFeedback(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)
 	mux.HandleFunc("GET /alerts/{id}", s.handleDetail)
 	mux.HandleFunc("POST /alerts/{id}/approve", s.handleApprove)
@@ -167,8 +183,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /reports/vulnerabilities/refresh", s.handleVulnerabilityRefresh)
 	mux.HandleFunc("GET /api/logs-stream", s.handleLogsStream)
 	mux.HandleFunc("GET /settings", s.handleSettings)
+	contextForm := http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleFindingContext))
+	for _, path := range []string{"/settings/finding-context/{id}", "/settings/finding-context/{id}/from-asset"} {
+		mux.HandleFunc("GET "+path, s.handleFindingContext)
+		mux.Handle("POST "+path, contextForm)
+	}
 	mux.HandleFunc("GET /settings/repositories", s.handleSettings)
 	mux.HandleFunc("POST /settings", s.handleSettingsSave)
+	mux.HandleFunc("POST /settings/appearance", handleAppearance)
+	mux.Handle("POST /settings/test-notification", s.notificationTestHandler(&http.Client{
+		Timeout:       8 * time.Second,
+		Transport:     &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}))
 	mux.HandleFunc("POST /settings/targets/add", s.handleTargetAdd)
 	mux.HandleFunc("POST /settings/targets/{i}/delete", s.handleTargetDelete)
 	mux.HandleFunc("POST /settings/targets/{i}/excludes/add", s.handleExcludeAdd)
@@ -176,11 +203,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/repositories/exclude", s.handleRepositoryExclude)
 	mux.HandleFunc("POST /settings/repositories/include", s.handleRepositoryInclude)
 	mux.HandleFunc("POST /settings/rss/add", s.handleRSSAdd)
+	mux.HandleFunc("POST /settings/rss/{i}/edit", s.handleRSSEdit)
 	mux.HandleFunc("POST /settings/rss/config", s.handleRSSConfig)
 	mux.HandleFunc("POST /settings/rss/{i}/toggle", s.handleRSSToggle)
 	mux.HandleFunc("POST /settings/rss/{i}/delete", s.handleRSSDelete)
 	mux.HandleFunc("GET /settings/codex/status", s.handleCodexAuthStatus)
 	mux.HandleFunc("POST /settings/codex/login", s.handleCodexLogin)
+	mux.HandleFunc("GET /settings/updates", s.handleUpdates)
 	mux.HandleFunc("GET /settings/connectivity", s.handleConnectivity)
 	mux.HandleFunc("POST /api/connectivity-test", s.handleConnectivityTest)
 	mux.HandleFunc("GET /api/connectivity-stream", s.handleConnectivityStream)
@@ -198,10 +227,25 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(data)
 	})
+	return mux
+}
+
+func (s *Server) serveRoutes(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slog.Debug("HTTP", "method", r.Method, "path", r.URL.Path)
+		if _, protected := r.Context().Value(webRequestKey{}).(webRequest); !protected {
+			slog.Debug("HTTP", "method", r.Method, "path", r.URL.Path)
+		}
 		if nativeConsolePath(r.URL.Path) {
 			if !s.nativeFindingsGET(w, r) {
+				return
+			}
+		}
+		if r.URL.Path == "/security" {
+			// Do not queue a speculative aggregate behind a settings writer or
+			// serve its empty response to a subsequent, intentional navigation.
+			w.Header().Add("Vary", "Sec-Purpose, Purpose")
+			if r.URL.RawQuery == "" && overviewPrefetch(r) {
+				w.WriteHeader(http.StatusNoContent)
 				return
 			}
 		}
@@ -213,11 +257,24 @@ func (s *Server) Handler() http.Handler {
 		if s.serveManualEnrichmentAPI(w, r) {
 			return
 		}
-		mux.ServeHTTP(w, r)
+		scoped := s.withFindingScope(r)
+		if scoped == nil {
+			w.Header().Set("Retry-After", "1")
+			if r.URL.Path == "/security" {
+				s.overviewUnavailable(w, r, "監視設定を更新しています", "最新の監視対象を確認できませんでした。少し待ってから概要を再読み込みしてください。")
+				return
+			}
+			http.Error(w, "監視設定を更新しています。少し待ってから再読み込みしてください。", http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, scoped)
 	})
 }
 
 func issueCSRF(w http.ResponseWriter, r *http.Request) string {
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		return auth.session.token()
+	}
 	if cookie, err := r.Cookie("csrf_token"); err == nil && cookie.Value != "" {
 		return cookie.Value
 	}
@@ -231,6 +288,14 @@ func issueCSRF(w http.ResponseWriter, r *http.Request) string {
 }
 
 func validCSRF(w http.ResponseWriter, r *http.Request) bool {
+	if auth, ok := r.Context().Value(webRequestKey{}).(webRequest); ok {
+		// Protected dispatch consumed this form's session token before entry.
+		if auth.submitted != "" && auth.submitted == r.PostForm.Get("csrf_token") {
+			return true
+		}
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false
+	}
 	cookie, err := r.Cookie("csrf_token")
 	if err != nil || cookie.Value == "" {
 		http.Error(w, "CSRF tokenが必要です", http.StatusForbidden)

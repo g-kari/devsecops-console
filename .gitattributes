@@ -1,0 +1,3 @@
+# The offline CI examples verify the exact report bytes on every platform.
+cmd/import-trivy/testdata/ci/*.json text eol=lf
+internal/adapter/testdata/trivy-v2-synthetic.json text eol=lf

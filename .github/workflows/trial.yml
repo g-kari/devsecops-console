@@ -55,7 +55,7 @@ jobs:
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: v2.20.6
+          version: v2.20.7
           install-only: true
       - name: Build tagless snapshot and verify all checksums
         env:

@@ -1,0 +1,40 @@
+{{define "content"}}
+<header class="finding-page-heading"><h1>今日の対応</h1><a href="/security">概要に戻る</a></header>
+<form class="card" method="get" action="/security">
+  <input type="hidden" name="today" value="1">
+  <div class="finding-filter-grid">
+    <div class="field"><label for="today-owner">担当</label>
+      <select id="today-owner" name="owner">
+        <option value="">すべて</option>
+        <option value="0" {{if eq .Owner 0}}selected{{end}}>未割当</option>
+        {{range .Page.Owners}}<option value="{{.}}" {{if eq $.Owner .}}selected{{end}}>担当グループ {{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field"><label for="today-due">確認する項目</label>
+      <select id="today-due" name="due">
+        <option value="">すべて</option>
+        <option value="overdue" {{if eq .Filter "overdue"}}selected{{end}}>期限超過</option>
+        <option value="review" {{if eq .Filter "review"}}selected{{end}}>例外の再審査</option>
+      </select>
+    </div>
+    <div class="finding-filter-actions"><button class="btn btn-primary interactive-scale" type="submit">絞り込む</button></div>
+  </div>
+</form>
+<section aria-labelledby="today-count">
+  <h2 id="today-count">対応候補 {{.Page.Total}} 件</h2>
+  <p class="finding-section-note">{{findingTime .At}} UTC 時点の検出中・状態不明の記録。再審査、期限超過、再発履歴、本番配備版との一致を優先します。</p>
+  <details><summary>担当と判定の基準</summary>
+    <p>未終了の案件のうち期限が最も早いものを使います。担当番号は監視範囲や案件の変更で変わります。例外の期間は期限を延長しません。再審査の表示は承認や失効処理を行いません。</p>
+    <p>本番配備版は、この検出に対する手入力と検出版を比較します。実際の影響は詳細から確認してください。再審査の候補は、記録した例外の期限切れ、期間中の再発、開始時の観測と比べた重要度上昇です。</p>
+  </details>
+  <ul class="console-record-list">
+  {{range .Page.Items}}
+    <li><h3 class="today-subject"><a href="/findings/{{.ID}}">{{findingOrUnknown .Name}}</a> <span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}不明{{end}}</span></h3>
+      <p>{{if .Owner}}担当グループ {{.Owner}}{{else}}未割当{{end}} ／ {{if .Due.IsZero}}期限未設定{{else}}期限 {{findingTime .Due}} UTC{{end}}</p>
+      <p>{{.Reason}}</p>
+    </li>
+  {{else}}<li>このページに該当する記録はありません。</li>{{end}}
+  </ul>
+  <nav aria-label="今日の対応のページ">{{if .Previous}}<a rel="prev" href="{{.Previous}}">前へ</a>{{end}} {{if .Next}}<a rel="next" href="{{.Next}}">次へ</a>{{end}}</nav>
+</section>
+{{end}}

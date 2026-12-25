@@ -1,0 +1,24 @@
+{{define "nativeInvestigations"}}
+{{if .Investigations}}
+<details class="finding-context">
+  <summary>調査案件（{{len .Investigations}}{{if eq (len .Investigations) 20}}件以上{{else}}件{{end}}）</summary>
+  <p>例外の記録で対応期限や検出状態は変わりません。担当と理由はローカルの case show で確認できます。</p>
+  {{range .Investigations}}
+  <dl class="fc-facts">
+    <div><dt>案件ID</dt><dd><code>{{.ID}}</code></dd></div>
+    <div><dt>進捗</dt><dd>{{if eq .Status "closed"}}終了{{else if eq .Status "in_progress"}}調査中{{else if eq .Status "triaged"}}確認済み{{else}}新規{{end}}</dd></div>
+    <div><dt>対応期限</dt><dd>{{if .Overdue}}<strong>期限超過</strong> {{end}}{{findingTime .Due}}</dd></div>
+    <div><dt>この検出の例外</dt><dd>{{if .Exception}}{{if eq .Exception "expired"}}<strong>失効</strong>{{else if eq .Exception "revoked"}}撤回済み{{else if eq .Exception "pending"}}開始前{{else}}期間内の記録{{end}}（期限 {{findingTime .Until}}）{{else}}記録なし{{end}}</dd></div>
+  </dl>
+  {{end}}
+  {{if eq (len .Investigations) 20}}<p>先頭20件を表示しています。続きは case list --finding {{.Detail.Finding.ID}} --offset 20 で確認できます。</p>{{end}}
+</details>
+{{else if not .HistoryOnly}}
+<details class="finding-context">
+  <summary>調査案件に担当・期限を設定する</summary>
+  <p>この検出には調査案件がありません。端末で本体のコマンド名に続けて実行します。担当、期限、理由、次の作業は実際の内容に置き換えてください。</p>
+  <code>case create --findings {{.Detail.Finding.ID}} --name "配備状況の確認" --owner "担当" --due "YYYY-MM-DDTHH:MM:SS+09:00" --reason "理由" --next "次の作業"</code>
+  <p>複数の検出をまとめる場合は ID をカンマで区切ります。本体のデータベースが別の場所にある場合は <code>--db</code> で指定します。</p>
+</details>
+{{end}}
+{{end}}
