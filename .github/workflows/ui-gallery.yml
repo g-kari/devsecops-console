@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # A queued PR run must not silently follow a regenerated merge ref.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           path: after
           persist-credentials: false
@@ -28,6 +30,8 @@ jobs:
           CREATE_TAG: ${{ github.event.inputs.create_tag }}
         run: |
           set -euo pipefail
+          # Confirm the checkout before using any scripts or parent revisions.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           # A workflow_dispatch may switch to an older tag without the launcher.
           cp scripts/prepare_ci_browser.sh "$RUNNER_TEMP/prepare_ci_browser.sh"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
