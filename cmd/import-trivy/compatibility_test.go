@@ -8,11 +8,14 @@ import (
 )
 
 const (
-	compatLocalError = "input validation failed: invalid or unsupported Trivy JSON"
-	compatCIError    = "CI verification or Trivy report validation failed"
-	compatRepoHint   = "; Trivy repository reports are unsupported; an explicitly scoped filesystem or container_image report is required"
-	compatCDXHint    = "; CycloneDX inventory is not a Trivy vulnerability report; consult the separate import-sbom contract"
-	compatSPDXHint   = "; SPDX inventory is not supported by this importer"
+	compatLocalError     = "input validation failed: invalid or unsupported Trivy JSON"
+	compatCIError        = "CI verification or Trivy report validation failed"
+	compatRepoHint       = "; Trivy repository reports are unsupported; an explicitly scoped filesystem or container_image report is required"
+	compatCDXReportHint  = "; Trivy reports derived from CycloneDX SBOMs are unsupported by this importer"
+	compatSPDXReportHint = "; Trivy reports derived from SPDX SBOMs are unsupported by this importer"
+	compatCDXInventory   = "; CycloneDX inventory is not a Trivy vulnerability report; consult the separate import-sbom contract"
+	compatSPDXInventory  = "; SPDX inventory is not supported by this importer"
+	compatStaleCIError   = "check CI expectation: trusted run is stale"
 )
 
 func TestTrivyUnsupportedReportDiagnostics(t *testing.T) {
@@ -20,10 +23,10 @@ func TestTrivyUnsupportedReportDiagnostics(t *testing.T) {
 		name, report, hint string
 	}{
 		{"repository", `{"SchemaVersion":2,"ArtifactType":"repository","ArtifactName":"PRIVATE-TOKEN","Results":[]}`, compatRepoHint},
-		{"cyclonedx artifact", `{"SchemaVersion":2,"ArtifactType":"cyclonedx","Results":[]}`, compatCDXHint},
-		{"spdx artifact", `{"SchemaVersion":2,"ArtifactType":"spdx","Results":[]}`, compatSPDXHint},
-		{"cyclonedx document", `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}`, compatCDXHint},
-		{"spdx document", `{"spdxVersion":"SPDX-2.3","packages":[]}`, compatSPDXHint},
+		{"cyclonedx artifact", `{"SchemaVersion":2,"ArtifactType":"cyclonedx","Results":[]}`, compatCDXReportHint},
+		{"spdx artifact", `{"SchemaVersion":2,"ArtifactType":"spdx","Results":[]}`, compatSPDXReportHint},
+		{"cyclonedx document", `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}`, compatCDXInventory},
+		{"spdx document", `{"spdxVersion":"SPDX-2.3","packages":[]}`, compatSPDXInventory},
 		{"unknown artifact", `{"SchemaVersion":2,"ArtifactType":"PRIVATE-TOKEN","Results":[]}`, ""},
 		{"unknown schema", `{"SchemaVersion":3,"ArtifactType":"repository","Results":[]}`, ""},
 		{"duplicate artifact", `{"SchemaVersion":2,"ArtifactType":"repository","ArtifactType":"spdx","Results":[]}`, ""},
@@ -38,7 +41,7 @@ func TestTrivyUnsupportedReportDiagnostics(t *testing.T) {
 			for _, mode := range [][]string{{"--db", db}, {"--dry-run"}} {
 				code, out, stderr := execute(t, append(requiredArgs(), mode...), tc.report)
 				if code != 1 || out != "" || stderr != compatLocalError+tc.hint+"\n" {
-					t.Fatalf("mode %v: code=%d stdout=%q stderr=%q; want rejection %q", mode, code, out, stderr, compatLocalError+tc.hint)
+					t.Errorf("mode %v: code=%d stdout=%q stderr=%q; want rejection %q", mode, code, out, stderr, compatLocalError+tc.hint)
 				}
 				assertNoFile(t, db)
 			}
@@ -59,17 +62,17 @@ func TestCIUnsupportedReportDiagnosticsRequireVerifiedReceipt(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			args []string
-			hint string
+			want string
 		}{
-			{"matched receipt", args, compatRepoHint},
-			{"mismatched report hash", replaceCompatibilityArg(args, reportArg, changedFixture(t, args[reportArg], "PRIVATE-TOKEN", "CHANGED")), ""},
-			{"failed manifest export", replaceCompatibilityArg(args, manifestArg, changedFixture(t, args[manifestArg], `"export_status": "success"`, `"export_status": "failed"`)), ""},
-			{"stale expectation", replaceCompatibilityArg(args, expectedArg, changedFixture(t, args[expectedArg], `"1h"`, `"30s"`)), ""},
+			{"matched receipt", args, compatCIError + compatRepoHint},
+			{"mismatched report hash", replaceCompatibilityArg(args, reportArg, changedFixture(t, args[reportArg], "PRIVATE-TOKEN", "CHANGED")), compatCIError},
+			{"failed manifest export", replaceCompatibilityArg(args, manifestArg, changedFixture(t, args[manifestArg], `"export_status": "success"`, `"export_status": "failed"`)), compatCIError},
+			{"stale expectation", replaceCompatibilityArg(args, expectedArg, changedFixture(t, args[expectedArg], `"1h"`, `"30s"`)), compatStaleCIError},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				code, out, stderr := execute(t, append(tc.args, mode...), "")
-				if code != 1 || out != "" || stderr != compatCIError+tc.hint+"\n" {
-					t.Fatalf("mode %v: code=%d stdout=%q stderr=%q; want rejection %q", mode, code, out, stderr, compatCIError+tc.hint)
+				if code != 1 || out != "" || stderr != tc.want+"\n" {
+					t.Fatalf("mode %v: code=%d stdout=%q stderr=%q; want rejection %q", mode, code, out, stderr, tc.want)
 				}
 				assertNoFile(t, db)
 			})
