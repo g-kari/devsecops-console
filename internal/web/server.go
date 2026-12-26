@@ -183,6 +183,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /reports/vulnerabilities/refresh", s.handleVulnerabilityRefresh)
 	mux.HandleFunc("GET /api/logs-stream", s.handleLogsStream)
 	mux.HandleFunc("GET /settings", s.handleSettings)
+	mux.Handle("POST /settings/service-profiles/outage", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleProfileOutageSettings)))
 	contextForm := http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleFindingContext))
 	for _, path := range []string{"/settings/finding-context/{id}", "/settings/finding-context/{id}/from-asset"} {
 		mux.HandleFunc("GET "+path, s.handleFindingContext)
