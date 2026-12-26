@@ -493,6 +493,26 @@ SSH接続やGUIセッションのない環境では、起動スクリプトは�
 
 保存後にアプリを再起動すると設定が反映されます。`--setup` が認識されない既存版では、この機能を含む版への更新が必要です。ソースから試す場合は `go build -o dependabot-alert-notice .` でビルドしてください。
 
+### 保存済みの指摘を CLI で取得する
+
+ローカルで本体を起動したまま、別のターミナルで実行します。ブラウザーは不要です。Windows では `./dependabot-alert-notice` を `.\dependabot-alert-notice.exe` に置き換えます。
+
+```sh
+# 検出元で検出中のものを1件取得
+./dependabot-alert-notice findings --source-status active --limit 1
+# 一覧の items に含まれる id を指定して、資産・出典・観測履歴を確認
+./dependabot-alert-notice findings --id 00000000-0000-0000-0000-000000000001
+# 本体のポートが異なる場合
+./dependabot-alert-notice findings --url http://127.0.0.1:9000 --source dependabot --severity high
+./dependabot-alert-notice findings --help
+```
+
+接続先の既定値は `http://127.0.0.1:8999` です。ローカルの対応一覧 API に GET だけを行い、本体の除外設定を反映します。DB の直接操作、再収集、通知、設定変更は行いません。
+
+標準出力は JSON です。一覧は `items`、総件数 `total`、`limit`（既定50、最大200）、`offset`（既定0）を返します。次のページは `--limit 50 --offset 50` のように指定します。条件なしでは解消済みも含みます。`--source-status` は検出元の状態で、ローカルの対応判断とは別です。`--q`、`--asset-id`、`--cve` も指定できます。
+
+詳細の `--id` は一覧条件と併用できません。対象は `asset.native_id` と `finding.source` を照合してください。観測とイベントは各最新200件までで、省略の有無は `observations_truncated` と `events_truncated` で分かります。該当なしの一覧は `items: []` です。接続失敗・詳細なし・不正な条件・応答上限（32 MiB）超過時は標準エラーに理由を出し、非ゼロで終了します。出力には非公開の資産名などが含まれる場合があります。
+
 ### 設定も操作できるTUI
 
 本体を常駐させたまま、別のターミナルから `--tui` で接続できます。TUIを終了しても本体の監視は続きます。メインメニュー・設定一覧・候補のある項目を矢印キーとEnterで選択できます。

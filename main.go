@@ -33,6 +33,13 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "findings" {
+		if err := runFindingsCLI(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "startup" {
 		launch, err := runStartupCLI(os.Args[2:], os.Stdout)
 		if err != nil {
