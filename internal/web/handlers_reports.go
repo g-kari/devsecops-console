@@ -36,6 +36,8 @@ type reportData struct {
 	CVEFilter  string
 	RepoFilter string
 	FirstURL   string
+	PrevPage   int
+	NextPage   int
 	PrevURL    string
 	NextURL    string
 	RSSEnabled bool
@@ -195,19 +197,21 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		return "/reports/vulnerabilities?" + q.Encode()
 	}
 	firstURL, prevURL, nextURL := "", "", ""
+	prevPage, nextPage := page-1, page+1
 	if page > 1 && result.Total > 0 && len(result.Rows) == 0 {
 		firstURL = pageURL(1)
 	} else if page > 1 && len(result.Rows) > 0 {
-		prevURL = pageURL(page - 1)
+		prevURL = pageURL(prevPage)
 	}
 	if page*pageSize < result.Total {
-		nextURL = pageURL(page + 1)
+		nextURL = pageURL(nextPage)
 	}
 	s.render(w, r, "vulnerability_report.html", reportData{
 		OutOfScope: excluded, Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,
-		FirstURL: firstURL, PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
+		FirstURL: firstURL, PrevPage: prevPage, NextPage: nextPage,
+		PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
 	})
 }
 
