@@ -50,9 +50,41 @@ type reportFeed struct {
 }
 
 type reportItem struct {
-	Item           feed.Item
-	Alerts         []reportAlert
-	ShowLinkSource bool
+	Item        feed.Item
+	Alerts      []reportAlert
+	LinkContext string
+}
+
+func setReportLinkContexts(rows []reportItem) {
+	titles := make(map[string]int)
+	for i := range rows {
+		if rows[i].Item.Link != "" {
+			title := strings.Join(strings.Fields(rows[i].Item.Title), " ")
+			rows[i].LinkContext = title
+			titles[title]++
+		}
+	}
+	groups := make(map[string][]int)
+	for i, row := range rows {
+		if row.Item.Link == "" {
+			continue
+		}
+		label := row.LinkContext
+		if label == "" {
+			label = "配信元 " + row.Item.FeedURL
+		} else if titles[label] > 1 {
+			label += "、配信元 " + row.Item.FeedURL
+		}
+		rows[i].LinkContext = label
+		groups[label] = append(groups[label], i)
+	}
+	for _, indices := range groups {
+		if len(indices) > 1 {
+			for n, i := range indices {
+				rows[i].LinkContext += fmt.Sprintf("、%d件目", n+1)
+			}
+		}
+	}
 }
 
 type reportAlert struct {
@@ -131,14 +163,11 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		byCVE[key] = append(byCVE[key], rec)
 	}
 	view := make([]reportItem, 0, len(result.Rows))
-	linkTitles := make(map[string]int)
 	scores := make(map[int]model.ScoreResult)
 	for _, row := range result.Rows {
 		item := row.Item
 		if link, err := url.Parse(item.Link); err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
 			item.Link = ""
-		} else {
-			linkTitles[item.Title]++
 		}
 		var alerts []reportAlert
 		seen := map[int]bool{}
@@ -158,9 +187,7 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		}
 		view = append(view, reportItem{Item: item, Alerts: alerts})
 	}
-	for i, row := range view {
-		view[i].ShowLinkSource = row.Item.Title == "" || linkTitles[row.Item.Title] > 1
-	}
+	setReportLinkContexts(view)
 	statuses, err := s.store.ListFeedStatuses(r.Context())
 	if err != nil {
 		slog.Error("レポートフィード状態取得失敗", "error", err)
