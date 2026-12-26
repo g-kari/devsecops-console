@@ -203,19 +203,19 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
-<div class="pagination">
+<nav class="pagination" aria-label="CVE別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
-</div>
+</nav>
 {{end}}
 {{else}}
 <div class="card empty-card">
@@ -313,19 +313,19 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
-<div class="pagination">
+<nav class="pagination" aria-label="リポジトリ別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
-</div>
+</nav>
 {{end}}
 {{else}}
 <div class="card empty-card">
