@@ -1,3 +1,4 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 
 export default { id: 'findings', title: '画面例/対応一覧' };
@@ -399,7 +400,7 @@ export const Queue = {
   args: { view: 'list' },
   argTypes: { view: { name: '観点', options: Object.keys(views), control: { type: 'select', labels: views } } },
   render: queue,
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const view = canvas.getByRole('combobox', { name: '観点' });
     const change = canvas.getByRole('button', { name: '切り替え' });
     const initial = view.value;
@@ -443,13 +444,13 @@ export const Queue = {
     await userEvent.click(change);
     change.blur();
     window.scrollTo({ top: 0, behavior: 'instant' });
-  },
+  }),
 };
 
 export const Columns = {
   name: '対応判断と配備記録',
   render: () => queue({ view: 'list', expanded: true }),
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const link = name => canvas.getByRole('link', { name });
     const heading = name => canvas.getByRole('heading', { name });
     await expect(heading('配備記録')).toBeVisible();
@@ -487,7 +488,7 @@ export const Columns = {
     await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
     await userEvent.click(link('配備記録'));
     await expect(heading('配備記録')).toHaveFocus();
-  },
+  }),
 };
 
 export const Empty = {
@@ -544,11 +545,11 @@ export const DeploymentEntry = {
     };
     return el;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
     await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
     await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
     await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
-  },
+  }),
 };

@@ -1,3 +1,4 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 
 export default { id: 'controls', title: '部品/ボタンとフォーム' };
@@ -66,7 +67,7 @@ export const Keyboard = {
     form.onreset = () => { status.textContent = '検索条件をリセットしました。'; };
     return form;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const input = canvas.getByRole('textbox', { name: '検索' });
     const severity = canvas.getByRole('combobox', { name: '重要度' });
     await userEvent.type(input, 'quartz');
@@ -82,5 +83,5 @@ export const Keyboard = {
     await expect(input).toHaveValue('');
     await expect(severity).toHaveValue('すべて');
     await userEvent.tab({ shift: true });
-  },
+  }),
 };
