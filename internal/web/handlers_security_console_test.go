@@ -138,6 +138,30 @@ func TestConsoleAssetsEmptyPageRecovery(t *testing.T) {
 	}
 }
 
+func TestConsoleAssetsPreviousPageRequiresResults(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
+	seedConsoleDependabot(t, db, "other", 2, "CVE-2099-0002")
+	for _, tc := range []struct {
+		query, previous string
+	}{
+		{"q=unmatched&limit=20&offset=1", ""},
+		{"q=service&limit=1&offset=2", ""},
+		{"q=service&limit=1&offset=1", "limit=1&offset=0&provider=github&q=service"},
+		{"limit=1&offset=1", "limit=1&offset=0&provider=github"},
+		{"limit=1&offset=2", "limit=1&offset=1&provider=github"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/assets?provider=github&"+tc.query, http.StatusOK)
+		if tc.previous == "" {
+			if strings.Contains(body, `rel="prev"`) {
+				t.Errorf("%s: previous page has no results but a link was shown", tc.query)
+			}
+		} else if !strings.Contains(html.UnescapeString(body), `rel="prev" href="/assets?`+tc.previous+`"`) {
+			t.Errorf("%s: missing previous link for %q", tc.query, tc.previous)
+		}
+	}
+}
+
 func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	id := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
