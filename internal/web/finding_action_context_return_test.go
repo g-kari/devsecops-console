@@ -109,7 +109,7 @@ func TestActionContextEditorValidatesQueueOffsetAndKeepsOtherPanels(t *testing.T
 		{"decision", "/findings/" + id + "?list=" + url.QueryEscape(list) + "#decision"},
 		{"versions", "/findings/" + id + "?list=" + url.QueryEscape(list) + "#versions"},
 	} {
-		body := nativeConsoleRequest(t, srv, http.MethodGet, path+"?list="+url.QueryEscape(list)+"&panel="+tc.panel, http.StatusOK)
+		body := findingsAPIRequest(t, srv, http.MethodGet, path+"?list="+url.QueryEscape(list)+"&panel="+tc.panel, http.StatusOK).Body.String()
 		if !strings.Contains(body, html.EscapeString(tc.back)) {
 			t.Errorf("existing %s panel return changed", tc.panel)
 		}
@@ -133,7 +133,7 @@ func TestActionContextEditorValidatesQueueOffsetAndKeepsOtherPanels(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			query := url.Values{"limit": {"1"}, "offset": {"0"}, "source": {"dependabot"}, "queue_offset": {tc.canonical}}
 			want := "/findings/actions?" + query.Encode() + "#action-" + id
-			body := nativeConsoleRequest(t, srv, http.MethodGet, editor+"&queue_offset="+tc.input, http.StatusOK)
+			body := findingsAPIRequest(t, srv, http.MethodGet, editor+"&queue_offset="+tc.input, http.StatusOK).Body.String()
 			if !strings.Contains(body, html.EscapeString(want)) {
 				t.Error("valid queue offset not preserved/canonicalized")
 			}
