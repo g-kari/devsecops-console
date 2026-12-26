@@ -43,6 +43,11 @@
   async function refresh() {
     const request = new AbortController();
     active = request;
+    timer = setTimeout(() => {
+      if (active !== request) return;
+      stop();
+      error.textContent = '15秒以内に応答が完了しなかったため、表示の更新を停止しました。「5秒ごとに表示を更新」にチェックを入れると再開できます。';
+    }, 15000);
     try {
       const response = await fetch('/settings/updates', {signal:request.signal,cache:'no-store',redirect:'error'});
       if (!response.ok) throw new Error();
@@ -53,11 +58,13 @@
       if (!next) throw new Error();
       const state = document.getElementById('update-state');
       if (state.textContent !== next.textContent && !state.contains(document.activeElement)) state.replaceWith(next);
+      clearTimeout(timer);
+      active = null;
       timer = setTimeout(refresh,5000);
     } catch {
-      if (request.signal.aborted) return;
-      toggle.checked = false;
-      error.textContent = '表示の更新を停止しました。本体の再起動後に状況を再読み込みしてください。';
+      if (active !== request) return;
+      stop();
+      error.textContent = '更新状況を取得できず、表示の更新を停止しました。「状況を再読み込み」を押すか、「5秒ごとに表示を更新」にチェックを入れて再開してください。';
     }
   }
   function stop() {
