@@ -17,7 +17,7 @@
   let activeSearch;
 
   function cancel() {
-    pending?.abort();
+    pending?.controller.abort();
     pending = null;
     activeSearch = null;
     output.removeAttribute('aria-busy');
@@ -124,7 +124,7 @@
         return;
       }
     }
-    const request = new AbortController();
+    const request = { action, controller: new AbortController() };
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
@@ -137,7 +137,7 @@
         cache: 'no-store',
         redirect: 'error',
         mode: 'same-origin',
-        signal: request.signal,
+        signal: request.controller.signal,
       });
       if (pending !== request) return;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
@@ -403,7 +403,11 @@
     event.preventDefault();
     search('run');
   });
-  form.addEventListener('input', cancel);
+  form.addEventListener('input', event => {
+    // Only a temporary save depends on the name. Keep other searches and their results.
+    if (event.target !== nameInput || pending?.action === 'save') cancel();
+    else if (!pending) status.textContent = '';
+  });
   nameInput.addEventListener('input', updateSaveLabel);
   picker.addEventListener('change', () => restore());
   element('save').addEventListener('click', () => search('save'));
