@@ -13,7 +13,7 @@ function syntheticPage(width = 1366) {
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
       focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
-      replaceChildren(...items) { this.items = items; this.child = items[0]; },
+      replaceChildren(...items) { this.lastElementChild = items.at(-1); this.items = items; this.child = items[0]; },
       reset() {
         for (const [key, control] of controls) {
           if (!['catalog', 'title', 'picker'].includes(key)) control.value = defaults[key] ?? '';
@@ -25,7 +25,7 @@ function syntheticPage(width = 1366) {
   const page = field('window');
   page.innerWidth = width;
   const document = Object.assign(field('document'), {
-    createElement: () => ({}), getElementById: id => field(id.slice(6)),
+    createElement: () => ({ dataset: {} }), getElementById: id => field(id.slice(6)),
   });
   class DOMParser {
     parseFromString(id) {
@@ -544,3 +544,108 @@ for (const width of [1366, 390]) {
     }
   });
 }
+
+for (const mode of ['private', 'temporary', 'standalone']) {
+  for (const moveAway of [false, true]) {
+    test('retry failed pagination with the same query and offset: ' + mode + ', move away: ' + moveAway, async () => {
+      const server = mockSession();
+      const fetch = server.fetch;
+      const attempts = [];
+      server.fetch = async (url, options) => {
+        if (url.endsWith('/results')) {
+          attempts.push([url, options.headers['X-Finding-Search']]);
+          if (attempts.length === 3) throw new TypeError('offline');
+          if (attempts.length === 4) return { ok: false, status: 503 };
+        }
+        return fetch(url, options);
+      };
+      const tab = mode === 'standalone' ? syntheticPage() : await openSyntheticTab(server);
+      const { field, history } = tab;
+      if (mode === 'standalone') tab.start(server.fetch);
+      if (mode === 'private') {
+        tab.selectPrivate();
+        field('open').click();
+      } else {
+        field('q').value = 'sample';
+        field('name').value = 'local';
+        field('save').click();
+      }
+      await settle();
+      const click = button => field('output').click({ target: { closest: () => button } });
+      click({ dataset: { offset: '50' } });
+      await settle();
+      const previous = field('output').child;
+      const before = structuredClone(history);
+      field('heading').textContent = '検索結果 125件（51–100 件目）';
+      let next = { dataset: { offset: '100' } };
+      for (let i = 0; i < 2; i++) {
+        click(next);
+        if (moveAway) field('q').focus();
+        await settle();
+        assert.match(field('message').textContent, /失敗.*51–100/);
+        assert.equal(field('document').activeElement, field(moveAway ? 'q' : 'message'));
+        assert.deepEqual(history, before);
+        assert.equal(field('output').lastElementChild, previous);
+        assert.equal(field(mode === 'private' ? 'severity' : 'q').value, mode === 'private' ? 'high' : 'sample');
+        next = field('output').child;
+        assert.match(next.textContent, /再試行/);
+      }
+      click(next);
+      await settle();
+      assert.equal(attempts.length, 5);
+      assert.deepEqual(attempts[2], attempts[3]);
+      assert.deepEqual(attempts[2], attempts[4]);
+      assert.equal(new URLSearchParams(attempts[4][1]).get('offset'), '100');
+      assert.equal(field('output').items.length, 1);
+      assert.equal(field('document').activeElement, field('heading'));
+      if (mode === 'private') assert.deepEqual(history.at(-1), { search: 'one', offset: 100 });
+    });
+  }
+}
+
+test('failed pagination never restores an unverified page or overwrites a later edit', async () => {
+  for (const mode of ['denied', 'changed', 'read-only', 'revision', 'unavailable', 'edit']) {
+    const server = mockSession();
+    const fetch = server.fetch;
+    server.fetch = async (url, options) => {
+      if (url.endsWith('/results') && server.searches.length === 2) {
+        if (mode === 'denied') return { ok: false, status: 403 };
+        throw new TypeError('offline');
+      }
+      return fetch(url, options);
+    };
+    const tab = await openSyntheticTab(server);
+    await tab.saveLocal();
+    tab.selectPrivate();
+    tab.field('open').click();
+    await settle();
+    if (mode === 'changed') server.context = 'b'.repeat(64);
+    if (mode === 'read-only') server.token = undefined;
+    if (mode === 'revision') server.revision++;
+    if (mode === 'unavailable') server.blocked = true;
+    if (mode === 'edit') server.delayed = Promise.withResolvers();
+    tab.field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+    await settle();
+    assert.equal(server.reads, mode === 'denied' ? 1 : 2);
+    if (mode === 'edit') {
+      const q = tab.field('q');
+      q.value = 'new';
+      q.focus();
+      tab.field('form').input({ target: q });
+      server.delayed.resolve({
+        ok: true, headers: contextHeaders(),
+        json: async () => ({
+          items: [{ id: 'one', revision: 1, conditions: 'severity=high&limit=50' }],
+          csrf_token: server.token,
+        }),
+      });
+      await settle();
+      assert.equal(q.value, 'new');
+      assert.equal(tab.field('document').activeElement, q);
+      assert.equal(tab.field('output').child, undefined);
+    } else {
+      tab.noPreviousData();
+    }
+    assert.equal(server.writes.length, 0);
+  }
+});
