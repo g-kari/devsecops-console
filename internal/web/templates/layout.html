@@ -388,15 +388,15 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    /* CVE別ビュー: col1=リポジトリ(flex), col2=AI評価(160px), col3=ステータス(100px), col4=操作(140px) */
-    .cve-repos th:nth-child(2), .cve-repos td:nth-child(2) { width: 160px; white-space: nowrap; }
-    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 100px; white-space: nowrap; }
-    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 140px; white-space: nowrap; }
-    /* リポジトリ別ビュー: col1=パッケージ(flex), col2=CVE(120px), col3=AI評価(160px), col4=ステータス(100px), col5=操作(140px) */
-    .cve-repos-repo th:nth-child(2), .cve-repos-repo td:nth-child(2) { width: 120px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 160px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 100px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos td:first-child { min-width: 6rem; overflow-wrap: anywhere; }
+    .cve-repos th:nth-child(2), .cve-repos .alert-number { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 160px; white-space: nowrap; }
+    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 100px; white-space: nowrap; }
+    .cve-repos th:nth-child(5), .cve-repos td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 120px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 160px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 100px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(6), .cve-repos-repo td:nth-child(6) { width: 140px; white-space: nowrap; }
     .cve-repos tr:last-child td { border-bottom: none; }
     .cve-repos tbody tr { transition: background 0.15s; }
     .cve-repos tbody tr:hover { background: var(--color-surface); }
