@@ -41,6 +41,10 @@
       <a href="#linear-setup" data-terms="課題 Issue 起票 チーム 連携 接続確認 状態照合" class="interactive-scale">Linear</a>
     </div>
     <div>
+      <strong>リスク前提</strong>
+      <a href="#profile-outage-settings" data-terms="許容停止時間 分 サービスプロファイル 可用性 継承 リスク前提" class="interactive-scale">許容停止時間</a>
+    </div>
+    <div>
       <strong>AIと実行環境</strong>
       <a href="#ai-evaluation" data-terms="評価エンジン AI自動評価 モデル Codex Model Claude Model Hermes model Hermes Proxy endpoint 評価する重要度" class="interactive-scale">AI評価</a>
       <a href="{{if .LocalAI}}/settings/ai{{else}}#ai-setup{{end}}" data-terms="ローカル OpenAI 互換 モデル一覧 要約 翻訳 Hermes" class="interactive-scale">AI 接続先</a>
@@ -110,6 +114,31 @@
     <li class="settings-entry"><strong>Windows の設定を開く</strong><code>.\dependabot-alert-notice.exe startup settings</code></li>
   </ul>
   <p class="field-hint">Trial 版、開発版、一時フォルダーでは登録できません。</p>
+</section>
+<section class="card" id="profile-outage-settings" tabindex="-1" aria-labelledby="profile-outage-title">
+  <h2 id="profile-outage-title">サービスプロファイルの許容停止時間</h2>
+  <p class="field-hint">可用性の評価と確信度に使う設定上の前提（分）です。実際の停止時間を示すものではありません。このプロファイルを参照する後続のリスク評価に使われます（複数の検出に影響する場合があります）。保存後は既存のリスク評価更新処理に通知しますが、評価完了を保証するものではありません。共有・継承元の設定はこの画面では変更できません。</p>
+  {{$page := .}}
+  {{range .ProfileOutageRows}}
+  <div class="settings-entry" id="profile-outage-row-{{.Index}}">
+    <h3>{{.ID}}</h3>
+    <p>保存済みの値: <strong id="outage-raw-{{.Index}}">{{.Raw}}</strong> / 実効値: <strong id="outage-effective-{{.Index}}">{{.Effective}}</strong></p>
+    {{if .Editable}}
+    <form method="POST" action="/settings/service-profiles/outage">
+      <input type="hidden" name="csrf_token" value="{{$page.CSRFToken}}">
+      <input type="hidden" name="revision" value="{{$page.Revision}}">
+      <input type="hidden" name="profile_id" value="{{.ID}}">
+      <div class="field">
+        <label for="outage-minutes-{{.Index}}">許容停止時間（分）</label>
+        <input type="number" id="outage-minutes-{{.Index}}" name="max_outage_minutes" value="{{.Minutes}}" min="0" step="1" required>
+        <p class="field-hint">{{if .HasParent}}0は継承元の値を使用します。{{else}}0は未指定（未確認）です。{{end}}{{if .Legacy}}旧設定値は非負の整数を明示して修正してください。{{end}}このプロファイルの値だけを保存します。</p>
+      </div>
+      <button type="submit" class="btn btn-primary">この許容停止時間を保存</button>
+    </form>
+    {{else if .InvalidConfig}}<p class="field-hint">既存設定の整合性を確認できないため編集できません。</p>
+    {{else}}<p class="field-hint">共有・継承元の設定はこの画面では変更できません。</p>{{end}}
+  </div>
+  {{else}}<p>設定済みサービスプロファイルはありません。ここから新規登録は行いません。</p>{{end}}
 </section>
 <section class="card" id="appearance" tabindex="-1" aria-labelledby="appearance-title">
   <h2 id="appearance-title">表示</h2>
