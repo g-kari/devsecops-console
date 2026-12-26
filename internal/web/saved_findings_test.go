@@ -48,6 +48,25 @@ func TestSavedSearchShellDoesNotPersistOrAcceptURLFilters(t *testing.T) {
 	}
 }
 
+func TestSavedSearchReturnsToFirstWhenPreviousIsAlsoEmpty(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedAPIFinding(t, db, "first", 1, model.SeverityHigh, "open")
+	for _, tt := range []struct{ query, button string }{
+		{"limit=1&offset=2", `data-offset="0">先頭へ`},
+		{"limit=1&offset=1", `data-offset="0">前へ`},
+		{"limit=1&offset=2&environment=not-recorded", ""},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if tt.button == "" {
+			if strings.Contains(body, "data-offset=") {
+				t.Error("no results should not offer empty pages")
+			}
+		} else if !strings.Contains(body, tt.button) || strings.Count(body, "data-offset=") != 1 {
+			t.Errorf("%s: expected only %s", tt.query, tt.button)
+		}
+	}
+}
+
 func TestSavedSearchHeadingReportsDisplayedRange(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	for i, name := range []string{"first", "second", "third"} {

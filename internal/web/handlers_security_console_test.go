@@ -117,6 +117,27 @@ func TestSecurityOverviewFixedClockGlobalCountsAndPartialCollection(t *testing.T
 	nativeConsoleRequest(t, srv, http.MethodGet, "/security?limit=1", http.StatusBadRequest)
 }
 
+func TestConsoleAssetsEmptyPageRecovery(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
+	const filters = "/assets?provider=github&limit=1&q=service"
+	body := nativeConsoleRequest(t, srv, http.MethodGet, filters+"&offset=10", http.StatusOK)
+	for _, want := range []string{"1 件が一致", "このページに資産はありません", `form="asset-search"`, `id="asset-search"`, `name="q" value="service"`, `name="provider" value="github"`, `value="1" selected`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "一致する Asset がありません") || strings.Contains(body, `name="offset"`) {
+		t.Error("empty page must distinguish matching assets and reset the offset")
+	}
+	first := nativeConsoleRequest(t, srv, http.MethodGet, filters, http.StatusOK)
+	empty := nativeConsoleRequest(t, srv, http.MethodGet, "/assets?q=unmatched&offset=10", http.StatusOK)
+	if !strings.Contains(first, "example/service") || !strings.Contains(empty, "一致する Asset がありません") ||
+		strings.Contains(first+empty, `form="asset-search"`) {
+		t.Error("first page or empty result recovery is incorrect")
+	}
+}
+
 func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	id := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")

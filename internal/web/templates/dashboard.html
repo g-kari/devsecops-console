@@ -123,13 +123,13 @@ window.__copyGroupCSV = function(btn) {
   <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
 </form>
 
-{{if eq .ViewMode "cve"}}
-{{if .CVEGroups}}
 {{if gt .Pagination.TotalItems 0}}
 <div class="pagination-info" style="text-align:right;margin-bottom:4px;">
-  {{.Pagination.TotalItems}} 件 / {{.Pagination.TotalPages}} ページ
+  全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
 </div>
 {{end}}
+{{if eq .ViewMode "cve"}}
+{{if .CVEGroups}}
 <div class="cve-list">
   {{range .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
