@@ -30,6 +30,13 @@ for (const theme of ['light', 'dark']) {
     document.body.append(main);
     const bars = [...main.querySelectorAll('.ds-space i')];
     expect(bars).toHaveLength(6);
+    const corners = main.querySelectorAll('.ds-corners i');
+    expect(corners).toHaveLength(4);
+    for (const corner of corners) {
+      const style = getComputedStyle(corner);
+      expect(style.borderTopStyle).toBe('solid');
+      expect(style.borderTopColor).not.toBe(style.backgroundColor);
+    }
     for (const bar of bars) {
       expect(getComputedStyle(bar).backgroundColor).toBe(getComputedStyle(bar.parentElement).color);
     }
