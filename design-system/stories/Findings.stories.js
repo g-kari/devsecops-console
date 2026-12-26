@@ -214,8 +214,18 @@ function factBody(row, key) {
   }
   if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
   if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
-  if (key === 'events') return `<p>2099-05-10 ${row.observed} UTC</p>
-    <p>検出元での状態は「${statuses[row.status]}」です。社内の判断は未確認です。</p>`;
+  if (key === 'events') return `<ol class="investigation-timeline" aria-label="対応履歴">
+    <li><span class="text-muted">2099-05-10T${row.observed}:00Z</span><strong>検出元の状態を記録</strong>
+      <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
+      <div><dt>変更前</dt><dd>記録なし</dd></div>
+      <div><dt>変更後</dt><dd>${statuses[row.status]}</dd></div></dl>
+      <details><summary>イベントIDを確認</summary><code>demo-${row.id}-02</code></details></li>
+    <li><span class="text-muted">2099-05-10T08:00:00Z</span><strong>検出を登録</strong>
+      <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
+      <div><dt>変更前</dt><dd>記録なし</dd></div>
+      <div><dt>変更後</dt><dd>${row.asset}/${row.id}</dd></div></dl>
+      <details><summary>イベントIDを確認</summary><code>demo-${row.id}-01</code></details></li>
+    </ol>`;
   return `<dl class="fc-facts">
     <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
     <div><dt>最終検出</dt><dd>2099-05-10 ${row.observed} UTC</dd></div>
@@ -280,13 +290,18 @@ function queue({ view, expanded = false } = {}) {
     const factLink = key => `<a class="fc-link" id="open-${key}" data-fact="${key}" href="#heading-fact">${facts[key]}</a>`;
     const decision = openPane(link, 'decision', row.title, '対応一覧へ戻る', `
       <h3>次にすること</h3><p><strong>${row.task}</strong></p><p>${row.reason}</p>
-      ${factLink('deployment')}
+      <nav class="investigation-rail" aria-label="調査の切り替え">
+        ${factLink('deployment')}${factLink('summary')}${factLink('events')}
+      </nav>
       <h3>判断の根拠</h3>
       <dl class="fc-facts">
         <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
         <div><dt>未確認</dt><dd>実際の配備版</dd></div>
       </dl>
-      ${factLink('summary')}${factLink('audit')}${factLink('linear')}${factLink('events')}`, tools);
+      ${factLink('audit')}${factLink('linear')}`, tools);
+    const count = document.createElement('span');
+    count.textContent = '2件';
+    decision.querySelector('#open-events').append(count);
     decision.querySelector('.fc-meta').textContent = meta;
     for (const button of decision.querySelectorAll('[data-move]')) {
       button.onclick = () => openDecision(links[index + Number(button.dataset.move)]);
@@ -447,6 +462,17 @@ export const Columns = {
     await expect(link('Linear の課題')).toHaveFocus();
     await userEvent.click(canvas.getByRole('button', { name: '次の案件' }));
     await expect(heading('受注処理の依存関係')).toBeVisible();
+    const history = canvas.getByRole('link', { name: /対応履歴.*2件/ });
+    history.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(heading('対応履歴')).toHaveFocus();
+    await expect(canvas.getByRole('list', { name: '対応履歴' }).children).toHaveLength(2);
+    const ref = canvas.getAllByText('イベントIDを確認')[0];
+    await userEvent.click(ref);
+    await expect(canvas.getByText('demo-A02-02')).toBeVisible();
+    await expect(canvas.getByText('demo-A02-01')).not.toBeVisible();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(history).toHaveFocus();
     await userEvent.click(link('監査結果'));
     await expect(heading('監査結果')).toBeVisible();
     await expect(canvas.queryByRole('link', { name: '元の記録' })).toBeNull();

@@ -74,7 +74,22 @@
 
 {{define "nativeEvents"}}
 <section class="card" aria-labelledby="events-heading"><div class="section-heading"><h2 id="events-heading">履歴</h2><span class="text-muted">{{len .Detail.Events}} 件</span></div>{{if .Detail.EventsTruncated}}<p class="finding-notice">最新 200 件のみ表示しています。古い履歴も保存されています。</p>{{end}}
-{{if .Detail.Events}}<div class="table-wrap finding-evidence" tabindex="0" role="region" aria-label="履歴 (横スクロール可能)"><table><thead><tr><th scope="col">時刻 (UTC)</th><th scope="col">Event / Actor</th><th scope="col">Before / After</th></tr></thead><tbody>{{range .Detail.Events}}<tr><td>{{findingTime .Timestamp}}</td><td>{{.EventType}}<br>{{.Actor}}</td><td>{{.BeforeRef}}<br>{{.AfterRef}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="text-muted">履歴はありません。</p>{{end}}</section>
+{{if .Detail.Events}}
+<ol class="investigation-timeline" aria-label="対応履歴">
+  {{range .Detail.Events}}
+  <li>
+    <span class="text-muted">{{findingTime .Timestamp}}</span>
+    <strong>{{.EventType}}</strong>
+    <dl>
+      <div><dt>記録者</dt><dd>{{if .Actor}}{{.Actor}}{{else}}記録なし{{end}}</dd></div>
+      <div><dt>変更前</dt><dd>{{if .BeforeRef}}{{.BeforeRef}}{{else}}記録なし{{end}}</dd></div>
+      <div><dt>変更後</dt><dd>{{if .AfterRef}}{{.AfterRef}}{{else}}記録なし{{end}}</dd></div>
+    </dl>
+    {{with .ID}}<details><summary>イベントIDを確認</summary><code>{{.}}</code></details>{{end}}
+  </li>
+  {{end}}
+</ol>
+{{else}}<p class="text-muted">履歴はありません。</p>{{end}}</section>
 {{end}}
 
 {{define "nativeObservations"}}

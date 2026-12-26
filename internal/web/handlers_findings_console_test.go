@@ -316,6 +316,15 @@ func TestNativeConsoleEvidenceHistoryIsBoundedAndTruncationIsVisible(t *testing.
 	if strings.Count(body, "最新 200 件のみ表示しています") != 2 || strings.Count(body, "Fingerprint:") != 200 {
 		t.Fatal("bounded evidence or separate truncation messages missing")
 	}
+	if strings.Count(body, "イベントIDを確認") != len(detail.Events) ||
+		!strings.Contains(body, "<code>"+detail.Events[0].ID+"</code>") {
+		t.Fatal("event references missing")
+	}
+	for _, label := range []string{"記録者", "変更前", "変更後"} {
+		if strings.Count(body, "<dt>"+label+"</dt>") != len(detail.Events) {
+			t.Fatalf("timeline lost %s entries", label)
+		}
+	}
 	if after := nativeSnapshot(t, db); after != before {
 		t.Fatal("history render mutated retained evidence")
 	}

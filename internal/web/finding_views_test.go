@@ -133,6 +133,7 @@ func TestFindingColumnsPreserveSelectionAndDistinguishRecordedVersions(t *testin
 		for _, part := range []string{
 			`class="fc-pane fc-queue"`, `id="row-` + id + `" aria-current="true"`,
 			`class="fc-pane fc-decision"`, `href="#versions"`, `id="versions"`,
+			`<nav class="investigation-rail" aria-label="調査の切り替え">`, `href="#summary"`,
 			`href="#original"`, `id="original"`, `href="#events"`, `id="events"`,
 			`#row-` + id + `"`, "配備記録", "実際の配備版", "未確認", "AI要約・和訳", "監査結果",
 		} {
