@@ -69,29 +69,45 @@ for(const file of ['layout.html','logs.html']) {
     assert.equal(status.className,'badge badge-approved');
     stale.onerror();assert.equal(status.textContent,'● ライブ','stale errors must not alter restored status');
     assert.equal(container.innerHTML,'','restored log history replaces old snapshot');
-    assert.equal(container.childElementCount,2);
-    assert.match(container.children[0].innerHTML,/second/);
-    assert.match(container.children[1].innerHTML,/synthetic/);
-    assert(container.children.every(row=>row.className==='log-entry'));
+    const rows=()=>container.children.flatMap(group=>group.className==='log-group' ? group.children : [group]);
+    assert.equal(rows().length,2);
+    assert.match(rows()[0].innerHTML,/second/);
+    assert.match(rows()[1].innerHTML,/synthetic/);
+    assert(rows().every(row=>row.className==='log-entry'));
     send('live');
-    assert.match(container.children[0].innerHTML,/live/);
-    assert.match(container.children[0].className,/log-entry-new/);
+    assert.match(rows()[0].innerHTML,/live/);
+    assert.match(rows()[0].className,/log-entry-new/);
     current.onerror();current.onopen();send('partial');
     assert.equal(status.textContent,'履歴を読み込み中…');
     current.onerror();
     current.handlers.ready();
     send('late');
     assert.equal(status.textContent,'● 切断');
-    assert.equal(container.childElementCount,3);
-    assert.match(container.children[0].innerHTML,/live/);
+    assert.equal(rows().length,3);
+    assert.match(rows()[0].innerHTML,/live/);
     current.onopen();current.handlers.ready();
     assert.equal(status.textContent,'● ライブ');
     assert.equal(container.childElementCount,0);
     assert.equal(nodes.get('empty-msg').hidden,false);
     send('after reconnect');
     assert.equal(nodes.get('empty-msg').hidden,true);
-    assert.equal(container.childElementCount,1);
-    assert.match(container.children[0].innerHTML,/after reconnect/);
+    assert.equal(rows().length,1);
+    assert.match(rows()[0].innerHTML,/after reconnect/);
+
+    current.onerror();current.onopen();
+    for(let i=0;i<245;i++)send('row-'+i);
+    current.handlers.ready();
+    for(let i=245;i<415;i++)send('row-'+i);
+    assert(container.childElementCount>1,'long histories must span multiple paint groups');
+    for(const group of container.children) {
+      assert.equal(group.className,'log-group');
+      assert(group.childElementCount>0 && group.childElementCount<=100);
+    }
+    assert.equal(rows().length,415);
+    rows().forEach((row,index)=>{
+      assert(row.innerHTML.endsWith('>row-'+(414-index)+'</span>'));
+      assert.equal(row.className,index<170?'log-entry log-entry-new':'log-entry');
+    });
   }
   for(let i=0;i<12;i++){fire('pagehide');fire('pageshow');assert.equal(streams.filter(s=>!s.closed).length,1,'repeat navigation leaks streams');}
   fire('pagehide');assert(streams.every(s=>s.closed));
