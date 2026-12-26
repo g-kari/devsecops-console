@@ -52,6 +52,12 @@ var dailyTrendSchema string
 //go:embed migrations/014_sbom.sql
 var sbomSchema string
 
+//go:embed migrations/015_asset_deployment_observations.sql
+var assetDeploymentSchema string
+
+//go:embed migrations/016_cloudflare_deployment_bindings.sql
+var cloudflareDeploymentBindingSchema string
+
 func securityID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -165,6 +171,12 @@ func (s *Store) migrateSecurity() error {
 	}
 	if _, err := tx.ExecContext(ctx, sbomSchema); err != nil {
 		return fmt.Errorf("migrate SBOM history: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, assetDeploymentSchema); err != nil {
+		return fmt.Errorf("migrate asset deployment observations: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, cloudflareDeploymentBindingSchema); err != nil {
+		return fmt.Errorf("migrate cloudflare deployment bindings: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, sourceTrendLookupSchema); err != nil {
 		return fmt.Errorf("検出元傾向索引 migration: %w", err)

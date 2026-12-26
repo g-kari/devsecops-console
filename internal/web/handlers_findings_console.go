@@ -508,6 +508,9 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 	if page == "finding_detail.html" {
 		files = append(files, "templates/finding_columns.html", "templates/finding_investigations.html")
 	}
+	if page == "asset_detail.html" {
+		files = append(files, "templates/asset_deployment_evidence.html")
+	}
 	tmpl, err := template.New("").Funcs(funcs).ParseFS(templateFS, files...)
 	var body bytes.Buffer
 	if err == nil {
