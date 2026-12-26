@@ -647,7 +647,13 @@ function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
     if(t<lastView) {
       if(!ordered)return 'run';
       if(boundaries.some(m=>Math.abs(m-t)<=1))return 'unknown';
-      return labels[boundaries.filter(m=>m<t).length];
+      const label=labels[boundaries.filter(m=>m<t).length];
+      if(label!=='setup')return label;
+      // Only refine setup when the Browser.getVersion reply is ordered.
+      const ready=marks.handshake;
+      if(!Number.isSafeInteger(ready)||ready<start||ready>marks.desktopCases)return label;
+      if(Math.abs(ready-t)<=1)return 'unknown';
+      return t<ready?'pre_handshake':'desktop_setup';
     }
     return t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
   }
@@ -1343,6 +1349,18 @@ async function selfTest() {
       assert.deepEqual(classify(time).map(row=>[row.began,row.socket_end]),[[label,'mobile_flows'],[label,'mobile_flows']]);
     }
     for(const desktopClose of [undefined,124,161,NaN])assert.equal(classify(130,{...timeline,desktopClose})[0].began,'run');
+    const ready={...timeline,handshake:105};
+    for(const [time,label] of [[102,'pre_handshake'],[104,'unknown'],[105,'unknown'],[106,'unknown'],
+        [107,'desktop_setup'],[109,'unknown'],[112,'desktop_cases']]) {
+      assert.equal(classify(time,ready)[0].began,label);
+    }
+    for(const handshake of [undefined,99,111,NaN,104.5])assert.equal(classify(103,{...timeline,handshake})[0].began,'setup');
+    classify(102,ready);
+    probe.events[9].time='107';
+    const startup=tcpSummary(probe,[7,8],origins,'http://127.0.0.1:126',ready);
+    assert.deepEqual(startup.pending.map(row=>[row.began,row.socket_end]),
+      [['pre_handshake','desktop_setup'],['pre_handshake','desktop_setup']]);
+    assert(JSON.stringify(tcpSummary(probe,Array(100).fill(8),origins,'http://127.0.0.1:126',ready)).length<1024);
     probe.events[8].time=probe.events[9].time='130';
     assert(JSON.stringify(tcpSummary(probe,Array(100).fill(8),origins,'http://127.0.0.1:126',timeline)).length<1024);
     const inFlight=netlogAudit(duringRun,origins,policy.endpoints);
@@ -2069,6 +2087,7 @@ async function main() {
       }
     });
     const handshake=await browserHandshake(client);
+    tcpMarks.handshake=monotonicMs();
     checks.browser=handshake.result;
     checks.startup.handshake_attempts=handshake.attempts;
     checks.startup.handshake_timeout_ms=HANDSHAKE_TIMEOUT_MS;
