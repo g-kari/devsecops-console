@@ -116,6 +116,17 @@ func (s *Server) handleRSSConfig(w http.ResponseWriter, r *http.Request) {
 		if err != nil || retention < 1 || retention > 3650 {
 			return fmt.Errorf("%w: 保存期間は1〜3650日で指定してください", errRSSInput)
 		}
+		// Older clients omit this field. Only an explicit form field changes the timeout.
+		if values, present := r.PostForm["request_timeout"]; present {
+			if len(values) != 1 {
+				return fmt.Errorf("%w: 取得タイムアウトは1つ指定してください", errRSSInput)
+			}
+			timeout, err := time.ParseDuration(values[0])
+			if err != nil || timeout <= 0 {
+				return fmt.Errorf("%w: 取得タイムアウトは正の時間で指定してください（例: 10s、1m）", errRSSInput)
+			}
+			cfg.RSS.RequestTimeout = timeout
+		}
 		cfg.RSS.Enabled = r.FormValue("enabled") == "true"
 		cfg.RSS.RefreshInterval = interval
 		cfg.RSS.MaxItemsPerFeed = maxItems
