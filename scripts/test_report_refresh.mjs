@@ -12,8 +12,10 @@ const end = html.indexOf('</script>', start);
 assert.ok(end > start + marker.length);
 
 function fixture() {
-  const input = {};
+  const input = { value: '30', defaultValue: '30' };
+  const repo = { value: 'org/demo', defaultValue: 'org/demo' };
   const form = {
+    querySelectorAll(selector) { assert.equal(selector, 'input'); return [input, repo]; },
     contains: node => node === input,
     addEventListener(type, handler) { this[type] = handler; },
   };
@@ -29,8 +31,18 @@ function fixture() {
     clearTimeout(fn) { assert.equal(fn, this.next); this.next = null; },
   };
   runInNewContext(html.slice(start + marker.length, end), { document, window });
-  return { input, form, document, window, status };
+  return { input, repo, form, document, window, status };
 }
+
+test('history restoration without an input event preserves unsent filters after blur', () => {
+  const { repo, document, window, status } = fixture();
+  repo.value = '';
+  document.activeElement = document.body;
+  window.next();
+  assert.equal(window.loads, 0);
+  assert.equal(window.next, null);
+  assert.match(status.textContent, /「検索」/);
+});
 
 test('idle page reloads after focus leaves unchanged filters', () => {
   const { input, document, window } = fixture();
