@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -76,6 +78,16 @@ func TestFindingsCLIReadSaved(t *testing.T) {
 	}
 }
 
+func TestFindingsCLIHelpWriteError(t *testing.T) {
+	reader, writer := io.Pipe()
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := runFindingsCLI(t.Context(), []string{"--help"}, writer); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("help write error = %v, want closed pipe", err)
+	}
+}
+
 func TestFindingsCLIErrors(t *testing.T) {
 	for _, status := range []int{200, 302, 400, 403, 404, 500} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +97,9 @@ func TestFindingsCLIErrors(t *testing.T) {
 				t.Error("followed redirect")
 			}
 			w.WriteHeader(status)
-			fmt.Fprint(w, `{"error":"private-marker"}`)
+			if _, err := fmt.Fprint(w, `{"error":"private-marker"}`); err != nil {
+				t.Error(err)
+			}
 		}))
 		var out bytes.Buffer
 		err := runFindingsCLI(t.Context(), []string{"--url", srv.URL}, &out)
