@@ -491,6 +491,7 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 	funcs := pageTemplateFuncs(page, r)
 	nativeFuncs := map[string]any{
 		"findingTime": nativeFindingTime, "findingSeverityClass": nativeFindingSeverityClass,
+		"eventPosition": func(index int) int { return index + 1 },
 		"findingOrUnknown": func(value string) string {
 			if value == "" {
 				return "不明"
