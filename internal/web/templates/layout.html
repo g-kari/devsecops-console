@@ -296,7 +296,9 @@
       align-items: baseline;
       gap: 10px;
     }
-    .log-entry:last-child { border-bottom: none; }
+    .log-group { contain: layout paint; }
+    #log-container > .log-entry:last-child,
+    .log-group:last-child > .log-entry:last-child { border-bottom: none; }
     .log-ts { color: var(--color-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .log-msg { flex: 1; }
     @keyframes log-flash { from { background: color-mix(in srgb, var(--color-accent) 15%, transparent); } to { background: transparent; } }
