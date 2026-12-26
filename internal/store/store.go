@@ -844,9 +844,17 @@ func (s *Store) AddLog(entry model.LogEntry) {
 }
 
 func (s *Store) ListLogs() []model.LogEntry {
+	return s.LogsFrom(0)
+}
+
+// LogsFrom は起動中に追記されたログのうち、先頭 offset 件を除いたコピーを返す。
+func (s *Store) LogsFrom(offset int) []model.LogEntry {
 	s.logsMu.RLock()
 	defer s.logsMu.RUnlock()
-	result := make([]model.LogEntry, len(s.logs))
-	copy(result, s.logs)
+	if offset < 0 || offset > len(s.logs) {
+		return nil
+	}
+	result := make([]model.LogEntry, len(s.logs)-offset)
+	copy(result, s.logs[offset:])
 	return result
 }

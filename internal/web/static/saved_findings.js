@@ -17,7 +17,7 @@
   let activeSearch;
 
   function cancel() {
-    pending?.abort();
+    pending?.controller.abort();
     pending = null;
     activeSearch = null;
     output.removeAttribute('aria-busy');
@@ -104,6 +104,8 @@
 
   async function search(action, offset = 0, item = null) {
     if (personal && !personal.ready()) return;
+    // Detach the last successful page while loading, including on repeated retries.
+    const previous = action === 'page' && output.lastElementChild;
     cancel();
     const values = item ? { id: item.id, revision: item.revision } : read();
     if (!values) return;
@@ -124,10 +126,14 @@
         return;
       }
     }
-    const request = new AbortController();
+    const request = { action, controller: new AbortController() };
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
+    // The page button was removed. Keep a focus target until the reader moves on.
+    if (action === 'page') status.focus();
+    // Retry transport and server failures only, never a rejected or malformed result.
+    let retryable = true;
     try {
       // Keep query terms out of browser history, links and URLs.
       const response = await fetch(item ? '/findings/saved/private/results' : '/findings/saved/results', {
@@ -135,9 +141,11 @@
         cache: 'no-store',
         redirect: 'error',
         mode: 'same-origin',
-        signal: request.signal,
+        signal: request.controller.signal,
       });
       if (pending !== request) return;
+      if (previous && response.status >= 500) throw new Error();
+      retryable = false;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
         personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
@@ -155,7 +163,9 @@
         return;
       }
       if (!response.ok) throw new Error();
+      retryable = true;
       const html = await response.text();
+      retryable = false;
       if (pending !== request) return;
       const fragment = new DOMParser().parseFromString(html, 'text/html').getElementById('saved-result');
       if (!fragment) throw new Error();
@@ -173,9 +183,24 @@
         refreshPicker(key);
       }
       status.textContent = (action === 'save' ? 'この画面に保存しました。' : '') + element('heading').textContent;
-      if (action === 'page') element('heading').focus();
+      if (action === 'page' && document.activeElement === status) element('heading').focus();
     } catch {
       if (pending !== request) return;
+      if (previous && retryable) {
+        const allowed = !personal || await personal.canRestore(item, request.controller.signal);
+        if (pending !== request) return;
+        if (allowed) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'btn btn-ghost interactive-scale';
+          retry.dataset.offset = String(offset);
+          retry.textContent = 'ページ移動を再試行';
+          output.replaceChildren(retry, previous);
+          activeSearch = item;
+          status.textContent = 'ページ移動に失敗しました。移動前の' + element('heading').textContent + 'を表示しています。';
+          return;
+        }
+      }
       if (personal) discard();
       status.textContent = personal ? '検索に失敗しました。一覧を再取得してください。'
         : '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
@@ -259,6 +284,27 @@
       return item;
     }
 
+    function validCatalog(data) {
+      return Array.isArray(data.items) &&
+        (data.csrf_token === undefined || (typeof data.csrf_token === 'string' && data.csrf_token.length > 0));
+    }
+
+    // Recheck the session without resetting the form or moving focus.
+    async function canRestore(item, signal) {
+      try {
+        const response = await fetch('/findings/saved/private', {
+          signal, cache: 'no-store', mode: 'same-origin', redirect: 'error',
+        });
+        if (!response.ok || !personal.matches(response)) return false;
+        const data = await response.json();
+        if (!validCatalog(data) || (token && !data.csrf_token)) return false;
+        return !item || data.items.some(next => next.id === item.id &&
+          next.revision === item.revision && next.conditions === item.conditions);
+      } catch {
+        return false;
+      }
+    }
+
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '') {
@@ -303,10 +349,7 @@
         if (typeof next !== 'string' || !/^[a-f0-9]{64}$/.test(next)) throw new Error();
         const data = await response.json();
         if (transfer !== request) return;
-        if (!Array.isArray(data.items) ||
-            (data.csrf_token !== undefined && (typeof data.csrf_token !== 'string' || !data.csrf_token))) {
-          throw new Error();
-        }
+        if (!validCatalog(data)) throw new Error();
         token = data.csrf_token;
         if (held) {
           if (held.context === next && (!held.writable || token)) {
@@ -389,7 +432,7 @@
       else load();
     });
     return {
-      load, forget, deselect,
+      load, forget, deselect, canRestore,
       ready: () => !!context,
       matches: response => !!context && response.headers.get('X-Finding-Context') === context,
     };
@@ -401,7 +444,11 @@
     event.preventDefault();
     search('run');
   });
-  form.addEventListener('input', cancel);
+  form.addEventListener('input', event => {
+    // Only a temporary save depends on the name. Keep other searches and their results.
+    if (event.target !== nameInput || pending?.action === 'save') cancel();
+    else if (!pending) status.textContent = '';
+  });
   nameInput.addEventListener('input', updateSaveLabel);
   picker.addEventListener('change', () => restore());
   element('save').addEventListener('click', () => search('save'));

@@ -1,9 +1,9 @@
 {{define "content"}}
 <section id="saved-result" aria-labelledby="saved-heading">
   <div class="section-heading finding-list-header">
-    <h2 id="saved-heading" tabindex="-1">検索結果 {{.Page.Total}}件</h2>
+    <h2 id="saved-heading" tabindex="-1">検索結果 {{.Page.Total}}件{{if .First}}（{{.First}}–{{.Last}} 件目）{{else if .Page.Total}}（このページは0件）{{end}}</h2>
   </div>
-  <p class="finding-section-note">参照時刻 {{.Checked}}（UTC）。閲覧範囲内で条件に一致した全 {{.Page.Total}} 件のうち、{{if .First}}{{.First}}–{{.Last}} 件目を表示しています。{{else}}このページの表示は 0 件です。{{end}}分類は表示中の記録が対象です。詳細と資産は別タブで開きます。</p>
+  <p class="finding-section-note">参照時刻 {{.Checked}}（UTC）。総件数は閲覧範囲内で条件に一致した記録の数です。分類は表示中の記録が対象です。詳細と資産は別タブで開きます。</p>
   {{with .Filters.Priority}}<p class="finding-section-note">優先度の基準試算　{{if eq . "unavailable"}}試算対象外{{else}}{{riskPriorityLabel .}}{{end}}（実際の期限とは異なります）</p>{{end}}
   {{with .Filters.Assignment}}<p class="finding-section-note">調査案件　{{if eq . "assigned"}}担当あり{{else}}担当未設定{{end}}</p>{{end}}
   <p class="finding-section-note">「指標と記録」で KEV・EPSS の鮮度を確認できます。公表と観測がともに参照時刻から過去72時間以内なら Fresh です。証拠がない場合は不明です。古い KEV 掲載は過去の記録です。</p>
@@ -21,7 +21,13 @@
     <p>このページに一致する記録がありません。未収集のデータは含まれません。</p>
   {{end}}
   <nav class="pagination" aria-label="検索結果のページ">
-    {{if gt .Page.Offset 0}}<button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Previous}}">前へ</button>{{end}}
+    {{if and .Page.Total (gt .Page.Offset 0)}}
+      {{if ge .Previous .Page.Total}}
+        <button type="button" class="btn btn-ghost interactive-scale" data-offset="0">先頭へ</button>
+      {{else}}
+        <button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Previous}}">前へ</button>
+      {{end}}
+    {{end}}
     <span class="pagination-info">{{.First}}{{if ne .First .Last}}–{{.Last}}{{end}} / {{.Page.Total}} 件</span>
     {{if and (lt .Next .Page.Total) (le .Next 1000000)}}<button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Next}}">次へ</button>{{end}}
   </nav>

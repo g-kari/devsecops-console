@@ -4,6 +4,8 @@
 
 Go の Web 画面と同じ CSS を読み込み、配色、文字、フォーム、一覧などを Storybook で確認できます。サンプルには架空のデータを使います。アプリの起動や外部サービスへの接続は不要です。
 
+公開版の用例では、閲覧者が自分で入力や選択を試せるように自動操作を止めています。操作を伴う `play` は `stories/interaction.js` の `interaction` で包んでください。開発時と Vitest では自動実行します。静的ビルドでは `iframe.html` の URL に `&runInteractions=1` を追加すると再生できます。`test/manual-preview.js` で通常表示と自動操作の両方を検査します。
+
 ## Material Design 3 の適用
 
 アプリ全体で `internal/web/templates/layout.html` の CSS を共有します。外部フォントや UI ライブラリの読み込みは不要です。
@@ -64,10 +66,16 @@ npm run build-storybook
 
 [Storybook の Vitest アドオン](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon)を使って全ストーリーをライトとダークで実行します。操作例の `play` が失敗した場合や [axe が違反を検出した場合](https://storybook.js.org/docs/writing-tests/accessibility-testing)はテストが失敗します。Storybook の開発サーバーを別途起動する必要はありません。
 
+同じコマンドで強制配色のブラウザー試験も実行します。明暗それぞれで色見本と表示中のトークン値が一致し、説明文はシステム配色、余白の棒は文字と同じ色になることを確認します。
+
 既に Chrome がある Linux 環境では、`design-system` で次のように実行します。
 
 ```sh
 CHROME_PATH="$(command -v google-chrome)" npm run test:stories
+# build-storybook の後、設定用例の幅変更と入力保持を静的ビルドで検査
+CHROME_PATH="$(command -v google-chrome)" node test/settings-resize.js
+CHROME_PATH="$(command -v google-chrome)" node test/investigation-rail.js
+CHROME_PATH="$(command -v google-chrome)" node test/manual-preview.js
 ```
 
 Playwright の Chromium を使う場合は、初回にブラウザをインストールします。
@@ -78,3 +86,7 @@ npm run test:stories
 ```
 
 各テーマの対象ファイルを調べるには `npx vitest list --filesOnly` を使います。このコマンドだけではブラウザテストは実行されません。
+
+## 用例を追加するとき
+
+新しいストーリーの ID と日本語のリンク名を `stories/guide-links.js` の該当する見出しに追加します。見出しは `DESIGN.md` の第2レベルと揃えます。`npm run build-storybook` で先頭ページと配信対象の全用例を照合し、リンク切れ、重複、案内漏れがある場合は公開前に停止します。
