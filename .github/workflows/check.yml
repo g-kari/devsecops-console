@@ -45,6 +45,8 @@ jobs:
         run: node --test scripts/test_saved_findings.mjs
       - name: Codex status response ordering
         run: node --test scripts/test_codex_status.mjs
+      - name: Update status polling
+        run: node --test scripts/test_update_poll.mjs
       - name: Verify Mac packaging helpers
         run: python3 scripts/test_macos_tools.py
       - name: Verify CJK font preparation contract
