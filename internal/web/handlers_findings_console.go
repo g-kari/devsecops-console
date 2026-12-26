@@ -27,6 +27,8 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
+	SavedAlertNumber string
+
 	Provenance  *findingProvenance
 	Context     deploymentView
 	DigestAsset bool

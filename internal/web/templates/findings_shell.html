@@ -29,7 +29,7 @@
         {{range .Context.Entries}}<span class="deployment-manual">{{.Environment}}{{with .DeployedVersion}} · {{.}}{{end}}（手入力）</span>{{end}}
       {{end}}
       {{if .Context.EditURL}}
-        <a class="deployment-edit"{{if not .InQueue}} id="deployment-{{.ID}}"{{end}} href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}</span></a>
+        <a class="deployment-edit"{{if not .InQueue}} id="deployment-{{.ID}}"{{end}} href="{{.Context.EditURL}}">{{if .Context.Entries}}編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}<span aria-hidden="true">＋ </span>環境を入力{{end}}<span class="assistive">　{{.AssetNativeID}} {{.PackageName}} {{.VulnerabilityID}}{{if .SavedAlertNumber}}　{{.Source}}　アラート {{.SavedAlertNumber}}{{end}}</span></a>
       {{else if not .AssetEnvironment}}環境不明{{end}}
     </div>
   </div>
@@ -42,7 +42,7 @@
         {{end}}
         <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
       </span>
-      {{template "findingLinkContext" .}}
+      {{template "findingLinkContext" .}}{{with .SavedAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
     </a></h3>
   </div>
   <div class="finding-status">
@@ -52,7 +52,7 @@
   </div>
   {{with .Provenance}}{{template "findingProvenance" .}}{{end}}
   <details class="finding-origin">
-    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span></summary>
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .SavedAlertNumber}}<span class="assistive">　{{.AssetNativeID}}　アラート {{.SavedAlertNumber}}</span>{{end}}</summary>
     <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
     <dl class="finding-row-states">
       {{with .Assignment}}{{if .CaseID}}<div><dt>並べ替えに使った案件ID</dt><dd>{{.CaseID}}</dd></div>{{end}}{{end}}
