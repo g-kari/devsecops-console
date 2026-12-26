@@ -29,6 +29,38 @@ func saveUniqueAlert(s *store.Store, number int, pkg, cve string, sev model.Seve
 	})
 }
 
+func TestDashboard_Pagination_Navigation(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	for i := 1; i <= dashboardPageSize+1; i++ {
+		if !s.Save(&model.AlertRecord{
+			Alert: model.Alert{
+				Number: i, Owner: "testorg", Repo: fmt.Sprintf("repo-%03d", i),
+				CVEID: fmt.Sprintf("CVE-2026-%04d", i), PackageName: "lodash",
+				Severity: model.SeverityHigh, CreatedAt: time.Now(),
+			},
+			State: model.AlertStatePending, NotifiedAt: time.Now(),
+		}) {
+			t.Fatal("could not save test alert")
+		}
+	}
+	for view, label := range map[string]string{"cve": "CVE別", "repo": "リポジトリ別"} {
+		for page, direction := range map[int]string{1: "次へ", 2: "前へ"} {
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?view=%s&page=%d&q=lodash", view, page), nil)
+			w := httptest.NewRecorder()
+			srv.handleDashboard(w, req)
+			_, tail, found := strings.Cut(w.Body.String(), `<nav class="pagination" aria-label="`+label+`のページ移動">`)
+			nav, _, closed := strings.Cut(tail, "</nav>")
+			target := 3 - page
+			if !found || !closed || strings.Count(nav, "<a ") != 1 ||
+				!strings.Contains(nav, fmt.Sprintf(`aria-label="%s、%dページ目"`, direction, target)) ||
+				!strings.Contains(nav, fmt.Sprintf("view=%s&page=%d&q=lodash", view, target)) {
+				t.Errorf("view=%s page=%d: unexpected navigation %s", view, page, nav)
+			}
+		}
+	}
+}
+
 // TestDashboard_Pagination_DefaultPage1 はpage未指定でページ1が表示されることを確認
 func TestDashboard_Pagination_DefaultPage1(t *testing.T) {
 	srv, s, _ := newTestServer(t)

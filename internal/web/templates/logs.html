@@ -28,6 +28,7 @@
   let es = null;
   function connectLogStream() {
     if (es) return;
+    // undefined while disconnected, a fragment during replay, null when live.
     let replay;
     status.textContent = '接続中...';
     status.className = 'badge badge-pending';
@@ -37,8 +38,8 @@
     source.onopen = function() {
       if (es !== source) return;
       replay = document.createDocumentFragment();
-      status.textContent = '● ライブ';
-      status.className = 'badge badge-approved';
+      status.textContent = '履歴を読み込み中…';
+      status.className = 'badge badge-pending';
     };
 
     // Keep the last complete snapshot visible until the stream finishes replaying.
@@ -47,10 +48,12 @@
       emptyMsg.hidden = replay.childElementCount > 0;
       container.replaceChildren(replay);
       replay = null;
+      status.textContent = '● ライブ';
+      status.className = 'badge badge-approved';
     });
 
     source.onmessage = function(e) {
-      if (es !== source) return;
+      if (es !== source || replay === undefined) return;
       const log = JSON.parse(e.data);
 
       const div = document.createElement('div');
@@ -71,6 +74,7 @@
 
     source.onerror = function() {
       if (es !== source) return;
+      replay = undefined;
       status.textContent = '● 切断';
       status.className = 'badge badge-error';
     };
