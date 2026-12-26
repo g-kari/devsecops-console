@@ -498,18 +498,14 @@
   <div class="table-wrap">
     <table>
       <tbody>
-        {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}
-        <tr>
+        <tr data-eval-providers="claude">
           <th><label for="claude_path">claude パス</label></th>
           <td><input type="text" id="claude_path" name="claude_path" value="{{.Config.ClaudePath}}"></td>
         </tr>
-        {{end}}
-        {{if eq .Config.Evaluator.Provider "codex"}}
-        <tr>
+        <tr data-eval-providers="codex">
           <th><label for="codex_path">codex パス</label></th>
           <td><input type="text" id="codex_path" name="codex_path" value="{{.Config.CodexPath}}"></td>
         </tr>
-        {{end}}
         <tr>
           <th><label for="gh_path">gh パス</label></th>
           <td><input type="text" id="gh_path" name="gh_path" value="{{.Config.GhPath}}"></td>
@@ -521,21 +517,17 @@
 
 <div class="card" id="ai-evaluation" tabindex="-1">
   <h2>AI評価</h2>
+  <p class="field-hint">エンジンを選択してモデル・接続設定を入力し、まとめて保存できます。選択しただけでは現在の設定は変わらず、接続確認や評価も行いません。CLIパスは「CLI のパス」で入力できます。認証・隔離の表示は保存済みのエンジンに基づきます。</p>
+  <p id="eval-provider-state" role="status" class="field-hint">保存済みのエンジン設定を表示しています。</p>
   <p>保存済みの評価は対応一覧から「AI の一次整理」で確認できます。公開資料の手動翻訳には <a href="{{if .LocalAI}}/settings/ai{{else}}#ai-setup{{end}}">AI 接続先</a> を使います。</p>
   <div class="table-wrap">
     <table>
       <tbody>
         <tr><th><label for="eval_provider">評価エンジン</label></th><td><select id="eval_provider" name="eval_provider" aria-describedby="eval-provider-help"><option value="claude" {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}selected{{end}}>Claude CLI</option><option value="codex" {{if eq .Config.Evaluator.Provider "codex"}}selected{{end}}>Codex CLI</option><option value="hermes" {{if eq .Config.Evaluator.Provider "hermes"}}selected{{end}}>Hermes Proxy</option></select><p id="eval-provider-help" class="field-hint">Hermes Proxyを選ぶと、評価対象のアラート情報は選択モデルへ送信されます。Hermes Agentのツールは実行されず、CLIや隔離コンテナも不要です。</p></td></tr>
-        {{if eq .Config.Evaluator.Provider "codex"}}
-        <tr><th><label for="eval_codex_model">Codex Model</label></th><td><div class="input-row"><input type="text" id="eval_codex_model" name="eval_codex_model" value="{{.Config.Evaluator.CodexModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Codex CLIで使用。</span></div></td></tr>
-        {{end}}
-        {{if or (eq .Config.Evaluator.Provider "") (eq .Config.Evaluator.Provider "claude")}}
-        <tr><th><label for="eval_claude_model">Claude Model</label></th><td><div class="input-row"><input type="text" id="eval_claude_model" name="eval_claude_model" value="{{.Config.Evaluator.ClaudeModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Claude CLIで使用。</span></div></td></tr>
-        {{end}}
-        {{if eq .Config.Evaluator.Provider "hermes"}}
-        <tr><th><label for="eval_hermes_model">Hermes model</label></th><td><input id="eval_hermes_model" type="text" name="eval_hermes_model" value="{{.Config.Evaluator.HermesModel}}" placeholder="Hermes-4-70B" maxlength="128"></td></tr>
-        <tr><th><label for="eval_hermes_base_url">Proxy endpoint</label></th><td><input id="eval_hermes_base_url" type="url" name="eval_hermes_base_url" value="{{.Config.Evaluator.HermesBaseURL}}" aria-describedby="hermes-endpoint-help"><p id="hermes-endpoint-help" class="field-hint">ローカル Hermes Proxy のみ許可。別プロセスで <code>hermes proxy start</code> を起動してください。Codex / Claude CLI と隔離コンテナは不要です。</p></td></tr>
-        {{end}}
+        <tr data-eval-providers="codex"><th><label for="eval_codex_model">Codex Model</label></th><td><div class="input-row"><input type="text" id="eval_codex_model" name="eval_codex_model" value="{{.Config.Evaluator.CodexModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Codex CLIで使用。</span></div></td></tr>
+        <tr data-eval-providers="claude"><th><label for="eval_claude_model">Claude Model</label></th><td><div class="input-row"><input type="text" id="eval_claude_model" name="eval_claude_model" value="{{.Config.Evaluator.ClaudeModel}}" placeholder="CLIの既定値" maxlength="128"><span class="field-hint">Claude CLIで使用。</span></div></td></tr>
+        <tr data-eval-providers="hermes"><th><label for="eval_hermes_model">Hermes model</label></th><td><input id="eval_hermes_model" type="text" name="eval_hermes_model" value="{{.Config.Evaluator.HermesModel}}" placeholder="Hermes-4-70B" maxlength="128"></td></tr>
+        <tr data-eval-providers="hermes"><th><label for="eval_hermes_base_url">Proxy endpoint</label></th><td><input id="eval_hermes_base_url" type="url" name="eval_hermes_base_url" value="{{.Config.Evaluator.HermesBaseURL}}" aria-describedby="hermes-endpoint-help"><p id="hermes-endpoint-help" class="field-hint">ローカル Hermes Proxy のみ許可。別プロセスで <code>hermes proxy start</code> を起動してください。Codex / Claude CLI と隔離コンテナは不要です。</p></td></tr>
         <tr>
           <th><label for="auto_eval">AI自動評価</label></th>
           <td>
@@ -755,6 +747,31 @@ function initSettings(root, view) {
   }
 }
 initSettings(document, window);
+</script>
+<script data-cfasync="false" id="settings-evaluator-provider-js">
+(function() {
+  const provider = document.getElementById('eval_provider');
+  if (!provider) return;
+  const saved = provider.value;
+  const state = document.getElementById('eval-provider-state');
+  const groups = Array.from(document.querySelectorAll('[data-eval-providers]'), row => ({
+    row,
+    controls: Array.from(row.querySelectorAll('input,select,textarea,button'), control => ({control, disabled: control.disabled})),
+  }));
+  function sync() {
+    for (const {row, controls} of groups) {
+      const active = row.dataset.evalProviders.split(' ').includes(provider.value);
+      row.hidden = !active;
+      for (const {control, disabled} of controls) control.disabled = disabled || !active;
+    }
+    if (state) state.textContent = provider.value === saved ?
+      '保存済みの評価エンジンを選択中。入力した変更は保存するまで反映されません。' :
+      '保存前のエンジン変更です。設定を入力して保存してください。';
+  }
+  provider.addEventListener('change', sync);
+  provider.closest('form')?.addEventListener('reset', () => setTimeout(sync, 0));
+  sync();
+})();
 </script>
 <script data-cfasync="false" id="settings-feedback-js">
 (() => {
