@@ -191,6 +191,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /settings/repositories", s.handleSettings)
 	mux.HandleFunc("POST /settings", s.handleSettingsSave)
 	mux.HandleFunc("POST /settings/appearance", handleAppearance)
+	mux.HandleFunc("POST /settings/business-calendar", s.handleBusinessCalendarSettings)
 	mux.Handle("POST /settings/test-notification", s.notificationTestHandler(&http.Client{
 		Timeout:       8 * time.Second,
 		Transport:     &http.Transport{DisableKeepAlives: true},
@@ -249,7 +250,7 @@ func (s *Server) serveRoutes(mux *http.ServeMux) http.Handler {
 				return
 			}
 		}
-		if r.Method == http.MethodPost && (r.URL.Path == "/reports/vulnerabilities/refresh" || r.URL.Path == "/settings/repositories/exclude" || r.URL.Path == "/settings/repositories/include" || r.URL.Path == "/settings/codex/login" || strings.HasPrefix(r.URL.Path, "/settings/rss/")) {
+		if r.Method == http.MethodPost && (r.URL.Path == "/reports/vulnerabilities/refresh" || r.URL.Path == "/settings/repositories/exclude" || r.URL.Path == "/settings/repositories/include" || r.URL.Path == "/settings/codex/login" || r.URL.Path == "/settings/business-calendar" || strings.HasPrefix(r.URL.Path, "/settings/rss/")) {
 			if !validCSRF(w, r) {
 				return
 			}
