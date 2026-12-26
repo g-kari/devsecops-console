@@ -1,8 +1,10 @@
 package web
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +128,38 @@ func TestFilterBySearch_NoMatch(t *testing.T) {
 	got := filterBySearch(records, "zzz-no-match")
 	if len(got) != 0 {
 		t.Errorf("len = %d, want 0", len(got))
+	}
+}
+
+func TestDashboardViewSwitchPreservesSearch(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	for _, view := range []string{"cve", "repo"} {
+		for _, term := range []string{"", "決済 + A&B#1%"} {
+			req := httptest.NewRequest(http.MethodGet, "/?view="+view+"&page=2&q="+url.QueryEscape(term), nil)
+			w := httptest.NewRecorder()
+			srv.handleDashboard(w, req)
+			body := w.Body.String()
+			for _, target := range []string{"cve", "repo"} {
+				_, tail, found := strings.Cut(body, `href="/?view=`+target)
+				href, attrs, _ := strings.Cut(tail, `"`)
+				attrs, _, _ = strings.Cut(attrs, ">")
+				want := url.Values{"view": {target}}
+				if term != "" {
+					want.Set("q", term)
+				}
+				got, err := url.ParseQuery("view=" + target + html.UnescapeString(href))
+				if !found || err != nil || got.Encode() != want.Encode() {
+					t.Errorf("view %s to %s: got %v, want %v", view, target, got, want)
+				}
+				if strings.Contains(attrs, `aria-current="page"`) != (target == view) {
+					t.Errorf("view %s: incorrect current state on %s", view, target)
+				}
+			}
+			clearLink := `href="/?view=` + view + `" class="btn btn-ghost btn-sm">クリア`
+			if strings.Contains(body, clearLink) != (term != "") {
+				t.Errorf("view %s: invalid clear link", view)
+			}
+		}
 	}
 }
 

@@ -113,7 +113,10 @@ function controls() {
         <div class="field">
           <label for="finding-source">検出元</label>
           <input id="finding-source" name="source" type="text" maxlength="64" list="finding-sources" placeholder="すべて">
-          <datalist id="finding-sources"><option value="dependabot"><option value="trivy"></datalist>
+          <datalist id="finding-sources">
+            <option value="dependabot"><option value="trivy">
+            <option value="github_code_scanning"><option value="github_secret_scanning">
+          </datalist>
         </div>
         <div class="field">
           <label for="finding-severity">深刻度</label>

@@ -50,8 +50,12 @@ for(const file of ['layout.html','logs.html']) {
     assert.equal(last.role,'alert');assert(last.children[0].textContent.trim());
     assert.equal(last.children[1].href,'/logs');
   } else {
-    const status=nodes.get('stream-status');current.onopen();assert.equal(status.textContent,'● ライブ');
-    stale.onerror();assert.equal(status.textContent,'● ライブ','stale errors must not alter restored status');
+    const status=nodes.get('stream-status');
+    current.onopen();
+    assert.equal(status.textContent,'履歴を読み込み中…');
+    assert.equal(status.className,'badge badge-pending');
+    stale.onerror();
+    assert.equal(status.textContent,'履歴を読み込み中…','stale errors must not alter restored status');
     const container=nodes.get('log-container');container.innerHTML='old history';
     current.onmessage({data:JSON.stringify({message:'synthetic',level:'info',ts:'00:00'})});
     const send=message=>current.onmessage({data:JSON.stringify({message,level:'info',ts:'00:01'})});
@@ -59,7 +63,11 @@ for(const file of ['layout.html','logs.html']) {
     assert.equal(container.innerHTML,'old history','partial replay must not erase the last snapshot');
     stale.handlers.ready();
     assert.equal(container.innerHTML,'old history');
+    assert.equal(status.textContent,'履歴を読み込み中…');
     current.handlers.ready();
+    assert.equal(status.textContent,'● ライブ');
+    assert.equal(status.className,'badge badge-approved');
+    stale.onerror();assert.equal(status.textContent,'● ライブ','stale errors must not alter restored status');
     assert.equal(container.innerHTML,'','restored log history replaces old snapshot');
     assert.equal(container.childElementCount,2);
     assert.match(container.children[0].innerHTML,/second/);
@@ -69,7 +77,15 @@ for(const file of ['layout.html','logs.html']) {
     assert.match(container.children[0].innerHTML,/live/);
     assert.match(container.children[0].className,/log-entry-new/);
     current.onerror();current.onopen();send('partial');
-    current.onerror();current.onopen();current.handlers.ready();
+    assert.equal(status.textContent,'履歴を読み込み中…');
+    current.onerror();
+    current.handlers.ready();
+    send('late');
+    assert.equal(status.textContent,'● 切断');
+    assert.equal(container.childElementCount,3);
+    assert.match(container.children[0].innerHTML,/live/);
+    current.onopen();current.handlers.ready();
+    assert.equal(status.textContent,'● ライブ');
     assert.equal(container.childElementCount,0);
     assert.equal(nodes.get('empty-msg').hidden,false);
     send('after reconnect');
