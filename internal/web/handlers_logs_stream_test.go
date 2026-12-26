@@ -55,7 +55,7 @@ func TestLogsStream_ExistingLogsOnConnect(t *testing.T) {
 	page := httptest.NewRecorder()
 	srv.handleLogs(page, httptest.NewRequest(http.MethodGet, "/logs", nil))
 	html := page.Body.String()
-	if strings.Index(html, "既存ログ2") < 0 || strings.Index(html, "既存ログ2") >= strings.Index(html, "既存ログ1") {
+	if !strings.Contains(html, "既存ログ2") || strings.Index(html, "既存ログ2") >= strings.Index(html, "既存ログ1") {
 		t.Error("初期画面は新しい順に表示する必要があります")
 	}
 }
