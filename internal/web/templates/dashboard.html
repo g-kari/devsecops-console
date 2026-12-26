@@ -11,6 +11,14 @@
 
   // ページロード時に状態を復元
   document.addEventListener('DOMContentLoaded', function() {
+    // 件数が再び増えても、更新で補正前のページへ戻らないようにする。
+    var page = document.getElementById('alert-search').form.dataset.page;
+    var url = new URL(location.href);
+    if (Number(url.searchParams.get('page')) > Number(page)) {
+      url.searchParams.set('page', page);
+      history.replaceState(history.state, '', url);
+    }
+
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
       if (openKeys.indexOf(d.dataset.key) !== -1) d.open = true;
@@ -122,7 +130,7 @@ window.__copyGroupCSV = function(btn) {
   <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
-<form method="GET" action="/" class="search-form field">
+<form method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
   <input type="hidden" name="view" value="{{.ViewMode}}">
   <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
