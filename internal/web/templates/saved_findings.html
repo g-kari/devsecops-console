@@ -22,7 +22,7 @@
   <p class="field-hint">下の条件を保存します。検索語は空にし、資産 ID は UUID で指定してください。検出元と環境は入力欄の候補から選べます。</p>
   <datalist id="saved-sources">{{range .Sources}}<option value="{{.}}"></option>{{end}}</datalist>
   <datalist id="saved-environments">{{range .Environments}}<option value="{{.}}"></option>{{end}}</datalist>
-  <p class="field-hint" id="saved-access" role="status"></p>
+  <p class="field-hint" id="saved-access" role="status" tabindex="-1"></p>
 </section>
 <h2>このページの一時保存</h2>
 {{end}}

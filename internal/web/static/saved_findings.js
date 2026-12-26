@@ -25,14 +25,22 @@
     status.textContent = '';
   }
 
+  function labelTarget(action, target) {
+    const button = element(action);
+    button.ariaLabel = target ? button.textContent + '（' + target + '）' : null;
+  }
+
   function updateSaveLabel() {
-    element('save').textContent = picker.value && picker.value === name()
-      ? '保存条件を上書き' : '条件を一時保存';
+    const overwrite = picker.value && picker.value === name();
+    element('save').textContent = overwrite ? '保存条件を上書き' : '条件を一時保存';
+    labelTarget('save', overwrite && picker.value);
   }
 
   function describe() {
     const selected = saved.get(picker.value);
     element('recall').disabled = element('clear').disabled = !selected;
+    labelTarget('recall', selected && picker.value);
+    labelTarget('clear', selected && picker.value);
     element('label').textContent = selected
       ? '保存中の項目　' + keys.filter(k => selected[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
       : saved.size ? 'この画面に' + saved.size + '件保存中です。' : '保存した条件はありません。';
@@ -233,6 +241,8 @@
       element('delete').disabled = busy || !token || !item;
       title.disabled = element('write').disabled = busy || !token || !!(item && !item.conditions);
       element('write').textContent = item ? '本人用の条件を更新' : '本人用に保存';
+      // The title can be an unsaved rename. Actions still target the catalog entry.
+      for (const action of ['open', 'write', 'delete']) labelTarget(action, item?.name);
     }
 
     function deselect() {
@@ -308,12 +318,15 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '') {
+      // The delete button becomes disabled while the catalog is reloaded.
+      const deleting = command?.get('action') === 'delete' && document.activeElement === element('delete');
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      if (deleting) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -379,12 +392,15 @@
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
         }
-        return true;
       } catch {
         if (transfer !== request) return;
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
       }
+      if (deleting && document.activeElement === access) {
+        (catalog.disabled ? element('refresh') : catalog).focus();
+      }
+      return !!context;
     }
 
     function change(remove) {
