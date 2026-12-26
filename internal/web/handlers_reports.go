@@ -283,7 +283,21 @@ func (s *Server) handleVulnerabilityRefresh(w http.ResponseWriter, r *http.Reque
 			slog.Error("RSS手動更新失敗", "error", err)
 		}
 	}()
-	http.Redirect(w, r, "/reports/vulnerabilities", http.StatusSeeOther)
+	http.Redirect(w, r, reportRefreshLocation(r), http.StatusSeeOther)
+}
+
+func reportRefreshLocation(r *http.Request) string {
+	const path = "/reports/vulnerabilities"
+	q := url.Values{}
+	for _, key := range []string{"days", "feed", "cve", "repo"} {
+		if value := r.PostFormValue(key); value != "" {
+			q.Set(key, value)
+		}
+	}
+	if len(q) == 0 {
+		return path
+	}
+	return path + "?" + q.Encode()
 }
 
 // RunFeedScheduler は設定変更を監視し、有効なRSSフィードを定期更新する。
