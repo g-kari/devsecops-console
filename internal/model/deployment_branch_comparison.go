@@ -135,9 +135,9 @@ func compareDeploymentBranchValue(a, b string) DeploymentBranchResult {
 	}
 }
 
-func deploymentBuildBranchRecord(id DeploymentIdentity, versionID string, row DeploymentBuildBranchEvidence, now time.Time, maxAge time.Duration, v DeploymentVersionBranchComparison) DeploymentVersionBranchComparison {
+func deploymentBuildBranchRecord(id DeploymentIdentity, version DeployedVersion, row DeploymentBuildBranchEvidence, now time.Time, maxAge time.Duration, v DeploymentVersionBranchComparison) DeploymentVersionBranchComparison {
 	build := row.Build
-	if build.Identity != id || build.VersionID != versionID ||
+	if build.Identity != id || build.VersionID != version.VersionID ||
 		!deploymentRecordID.MatchString(build.BuildID) || !observedDeploymentTime(build.ObservedAt, now) {
 		v.BuildState = DeploymentBranchRejected
 		return v
@@ -146,15 +146,20 @@ func deploymentBuildBranchRecord(id DeploymentIdentity, versionID string, row De
 		v.BuildState = DeploymentBranchStale
 		return v
 	}
-	switch build.Outcome {
-	case CloudflareBuildOutcomeSuccess:
-		v.BuildOutcome = build.Outcome
-	case CloudflareBuildOutcomeNonSuccess:
-		v.BuildOutcome = build.Outcome
-		return v
-	default:
+	if build.Outcome != CloudflareBuildOutcomeSuccess {
+		if build.Outcome == CloudflareBuildOutcomeNonSuccess {
+			v.BuildOutcome = build.Outcome
+		}
 		return v
 	}
+	// A retained commit observation is already validated by ProjectDeployment.
+	// Contradictory exact version evidence cannot establish a current match.
+	// Missing SHA in the new build record never borrows the retained SHA.
+	if evidence := version.CommitEvidence; evidence != nil && validDeploymentSHA(build.SHA) && evidence.SHA != build.SHA {
+		v.BuildState = DeploymentBranchRejected
+		return v
+	}
+	v.BuildOutcome = build.Outcome
 	v.BuildState = DeploymentBranchVerified
 	v.BuildID = build.BuildID
 	v.BuildObservedAt = build.ObservedAt
@@ -236,7 +241,7 @@ func ProjectDeploymentBranchComparison(in DeploymentBranchComparisonInput, now t
 		}
 		if projected.State == DeploymentStateValid && in.LookupState == CloudflareBuildLookupSuccess {
 			if row, ok := in.Builds[version.VersionID]; ok {
-				result = deploymentBuildBranchRecord(in.Identity, version.VersionID, row, now, maxAge, result)
+				result = deploymentBuildBranchRecord(in.Identity, version, row, now, maxAge, result)
 				result.BranchMatch = compareDeploymentBranchValue(result.ObservedBranch, out.ExpectedBranch)
 				if out.ConfiguredHead != nil {
 					result.HeadMatch = compareDeploymentBranchValue(result.BuildSHA, out.ConfiguredHead.SHA)
