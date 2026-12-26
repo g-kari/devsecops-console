@@ -36,8 +36,23 @@
   gap: var(--space-2) var(--space-4);
   align-items: center;
 }
-.ds-space dd { display: flex; align-items: center; gap: var(--space-3); }
-.ds-space i { background: var(--color-text); height: var(--space-3); }
+.ds-space dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.ds-space i { flex: none; background: var(--color-text); height: var(--space-3); }
+.ds-corners {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.ds-corners li { display: flex; align-items: center; gap: var(--space-3); overflow-wrap: anywhere; }
+.ds-corners i {
+  flex: 0 0 5rem;
+  height: 3rem;
+  border: 2px solid var(--color-text);
+  background: var(--md-sys-color-secondary-container);
+}
+.ds-corners code { display: block; white-space: normal; color: var(--color-muted); }
 
 @media (forced-colors: active) {
   /* Only the color chip represents a literal token. Keep labels in system colors. */
