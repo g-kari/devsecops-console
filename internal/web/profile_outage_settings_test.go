@@ -81,6 +81,7 @@ func TestProfileOutageSettingsFormShowsRawEffectiveAndLeafOnly(t *testing.T) {
 		`id="outage-effective-4">未確認`,
 		"共有・継承元の設定はこの画面では変更できません",
 		"実際の停止時間を示すものではありません",
+		"このプロファイルを参照する後続のリスク評価に使われます（複数の検出に影響する場合があります）。",
 	} {
 		if !strings.Contains(page, needle) {
 			t.Errorf("outage settings missing %q", needle)
