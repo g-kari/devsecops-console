@@ -241,7 +241,7 @@ func (t *terminal) settings(ctx context.Context, c *Client) error {
 			}
 			t.print("設定を保存しました (revision %d)。\n", saved.Revision)
 			if saved.RestartRequired {
-				t.print("通知接続・監視間隔・待受・保存先などの反映には、本体の再起動が必要です。\n")
+				t.print("通知接続・待受・保存先などの反映には、本体の再起動が必要です。\n")
 			}
 			return nil
 		}
