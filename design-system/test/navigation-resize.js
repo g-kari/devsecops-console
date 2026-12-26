@@ -16,6 +16,7 @@ try {
   const first = nav.getByRole('link').first();
   const second = nav.getByRole('link').nth(1);
   const input = page.locator('input');
+  const session = await page.context().newCDPSession(page);
   async function check(target, open) {
     assert.ok(await target.evaluate(el => el === document.activeElement), `expected focus on ${target}`);
     assert.ok(await target.isVisible());
@@ -23,6 +24,16 @@ try {
     const narrow = page.viewportSize().width <= 900;
     assert.equal(await toggle.isVisible(), narrow || target === toggle);
     assert.equal(await nav.isVisible(), open || !narrow || target === first || target === second);
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    const disclosure = nodes.find(node => node.role.value === 'DisclosureTriangle');
+    assert.equal(!!disclosure, narrow || target === toggle);
+    assert.equal(nodes.some(node => node.role.value === 'navigation'), await nav.isVisible());
+    if (disclosure) {
+      assert.equal(disclosure.properties.find(p => p.name === 'expanded')?.value.value, open);
+      const temporary = narrow && !open && await nav.isVisible();
+      const label = narrow ? (temporary ? 'メニュー一時表示中' : 'メニュー') : '狭い画面のメニュー';
+      assert.equal(disclosure.name.value.replace(/\s/g, ''), label);
+    }
   }
   async function resize(width, target, open) {
     await page.setViewportSize({ width, height: 844 });
@@ -62,7 +73,29 @@ try {
   assert.equal(await input.inputValue(), 'draft');
   await press('Shift+Tab');
   await check(toggle, false);
-  console.log('Verified keyboard focus across console navigation breakpoints');
+  for (const [small, wide] of [[390, 1440], [900, 901]]) {
+    await resize(wide, toggle, false);
+    await press('Enter');
+    await check(toggle, true);
+    await resize(small, toggle, true);
+    await resize(wide, toggle, true);
+    await press('Space');
+    await check(toggle, false);
+    await press('Tab');
+    await check(first, false);
+    await resize(small, first, false);
+    await toggle.click();
+    await check(toggle, true);
+    await press('Enter');
+    await check(toggle, false);
+    await press('Tab');
+    await resize(wide, input, false);
+    await resize(small, input, false);
+    assert.equal(await input.inputValue(), 'draft');
+    await press('Shift+Tab');
+    await check(toggle, false);
+  }
+  console.log('Verified keyboard focus and disclosure labels across console navigation breakpoints');
 } finally {
   await browser.close();
 }
