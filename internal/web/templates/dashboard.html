@@ -108,8 +108,8 @@ window.__copyGroupCSV = function(btn) {
 </div>
 
 <div class="view-tabs">
-  <a href="/?view=cve" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}">CVE別</a>
-  <a href="/?view=repo" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}">リポジトリ別</a>
+  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
+  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
 <form method="GET" action="/" class="search-form field">
