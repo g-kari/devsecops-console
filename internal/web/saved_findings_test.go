@@ -48,6 +48,25 @@ func TestSavedSearchShellDoesNotPersistOrAcceptURLFilters(t *testing.T) {
 	}
 }
 
+func TestSavedSearchHeadingReportsDisplayedRange(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i, name := range []string{"first", "second", "third"} {
+		seedAPIFinding(t, db, name, i+1, model.SeverityHigh, "open")
+	}
+	for _, tt := range []struct{ query, heading string }{
+		{"limit=2", "検索結果 3件（1–2 件目）"},
+		{"limit=2&offset=2", "検索結果 3件（3–3 件目）"},
+		{"view=focus&offset=1", "検索結果 3件（2–2 件目）"},
+		{"limit=2&offset=4", "検索結果 3件（このページは0件）"},
+		{"environment=not-recorded", "検索結果 0件"},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if !strings.Contains(body, `<h2 id="saved-heading" tabindex="-1">`+tt.heading+"</h2>") {
+			t.Errorf("query %s: expected focusable heading %q", tt.query, tt.heading)
+		}
+	}
+}
+
 func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedAPIFinding(t, db, "early", 1, model.SeverityHigh, "open")
