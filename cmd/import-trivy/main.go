@@ -146,7 +146,14 @@ func prepareImport(opts options, stdin io.Reader) (model.IngestRun, []model.Secu
 		// back to the local run identity when CI verification fails.
 		run, items, err := trivyingest.Prepare(opts.scope, expected, manifest, report)
 		if err != nil {
-			return model.IngestRun{}, nil, errors.New("CI verification or Trivy report validation failed")
+			message := "CI verification or Trivy report validation failed"
+			// Only a report-stage rejection can produce a format hint.
+			// Missing or oversized reports have no hint; other report
+			// envelope errors occur after the existing receipt/hash check.
+			if errors.Is(err, trivyartifact.ErrReport) {
+				message += trivyartifact.UnsupportedReportHint(report)
+			}
+			return model.IngestRun{}, nil, errors.New(message)
 		}
 		return run, items, nil
 	}
@@ -157,7 +164,7 @@ func prepareImport(opts options, stdin io.Reader) (model.IngestRun, []model.Secu
 		Scope: opts.scope, RunID: opts.runID, ObservedAt: opts.observedAt,
 	})
 	if err != nil {
-		return model.IngestRun{}, nil, errors.New("input validation failed: invalid or unsupported Trivy JSON")
+		return model.IngestRun{}, nil, errors.New("input validation failed: invalid or unsupported Trivy JSON" + trivyartifact.UnsupportedReportHint(report))
 	}
 	at := opts.observedAt
 	digest := sha256.Sum256(report)
