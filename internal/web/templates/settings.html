@@ -31,6 +31,7 @@
       <a href="#github-app" data-terms="GitHub App 接続 監視 認証 gh インストール" class="interactive-scale">GitHub App</a>
       {{if .Repositories}}<a href="#observed-repos" data-terms="監視中 対象外" class="interactive-scale">取得済みリポジトリ</a>{{end}}
       <a href="#rss-feeds" data-terms="追加 フィード名 RSS / Atom URL 配信元 レポート 定期取得 更新間隔 最大件数 / フィード 保存期間（日）" class="interactive-scale">RSS・Atom</a>
+      <a href="#threat-timeout-settings" data-terms="脅威情報 KEV EPSS 取得タイムアウト 待ち時間" class="interactive-scale">脅威情報</a>
       <a href="#poll-settings" data-terms="ポーリング間隔 ログレベル 閲覧専用 承認/却下機能 取得する重要度 直近活動フィルタ" class="interactive-scale">監視間隔・ログ</a>
     </div>
     <div>
@@ -217,6 +218,22 @@
   </ul>
 </section>
 {{end}}
+
+<section class="card" id="threat-timeout-settings" tabindex="-1">
+  <h2>脅威情報の取得（KEV / EPSS）</h2>
+  <form method="POST" action="/settings/threat/timeout" class="form-row">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field field-grow">
+      <label for="threat-timeout">取得タイムアウト</label>
+      <input type="text" id="threat-timeout" name="timeout" value="{{if gt .Config.Threat.Timeout 0}}{{.Config.Threat.Timeout}}{{else}}10s{{end}}" required aria-describedby="threat-timeout-help">
+      <p class="field-hint" id="threat-timeout-help">既存のKEV・EPSSそれぞれの取得に許す待ち時間です。例: 10s、1m。保存後は次回の取得から適用されます。この保存操作で取得を開始しません。</p>
+      {{if le .Config.Threat.Timeout 0}}<p class="field-hint">保存済みの値: {{.Config.Threat.Timeout}}、実効値: 10s。欄には既定の10sを表示しています。保存する場合は正の時間を指定してください。</p>{{end}}
+      {{if .Config.Threat.Enabled}}<p class="field-hint">設定上は収集が有効です。実際の収集成功を示すものではありません。</p>{{else}}<p class="field-hint">収集は停止中です。タイムアウトを保存しても収集は有効になりません。</p>{{end}}
+    </div>
+    <button type="submit" class="btn btn-primary">タイムアウトを保存</button>
+  </form>
+</section>
 
 <section class="card" id="rss-feeds" tabindex="-1">
   <div class="section-heading">

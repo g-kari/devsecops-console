@@ -207,6 +207,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /settings/rss/config", s.handleRSSConfig)
 	mux.HandleFunc("POST /settings/rss/{i}/toggle", s.handleRSSToggle)
 	mux.HandleFunc("POST /settings/rss/{i}/delete", s.handleRSSDelete)
+	mux.Handle("POST /settings/threat/timeout", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.handleThreatTimeout)))
 	mux.HandleFunc("GET /settings/codex/status", s.handleCodexAuthStatus)
 	mux.HandleFunc("POST /settings/codex/login", s.handleCodexLogin)
 	mux.HandleFunc("GET /settings/updates", s.handleUpdates)
