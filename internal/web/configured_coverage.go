@@ -162,7 +162,10 @@ func describeConfiguredCoverage(repo coverage.Repository, at time.Time, interval
 		row.Reason = "評価時点より後の記録です。評価時点の状態は不明です。"
 	case coverage.AttemptRecordedFull:
 		row.Label = "全範囲の成功記録"
-		row.Review = row.Old
+		row.Review = row.Old || interval <= 0
+		if interval <= 0 {
+			row.Reason = "有効な収集間隔が未設定のため、鮮度を判定できません。設定値を確認してください。"
+		}
 	case coverage.AttemptRecordedSuccess, coverage.AttemptRecordedPartial:
 		if repo.AttemptState == coverage.AttemptRecordedPartial || (run != nil && run.Coverage == model.IngestCoveragePartial) {
 			row.Label = "一部取得"
