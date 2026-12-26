@@ -72,6 +72,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
+        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>
       </a></h3>
     </div>
     <div class="finding-status">
@@ -409,6 +410,12 @@ export const Queue = {
     await userEvent.click(change);
     await expect(canvas.getByText('CVE の指定なし')).toBeVisible();
     await expect(canvas.getAllByRole('article')).toHaveLength(rows.length);
+    const sameCVE = canvas.getAllByRole('link', { name: /CVE-2099-0001/ });
+    await expect(sameCVE).toHaveLength(2);
+    for (const record of sameCVE) {
+      const row = rows.find(item => item.id === record.dataset.record);
+      await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + '$'));
+    }
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
     await userEvent.click(canvas.getByRole('button', { name: '次の1件' }));

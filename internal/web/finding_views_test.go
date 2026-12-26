@@ -8,6 +8,29 @@ import (
 	"testing"
 )
 
+func TestFindingLinkContextDistinguishesAssets(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i, repo := range []string{"service", "portal"} {
+		seedConsoleDependabot(t, db, repo, i+1, "CVE-2099-0001")
+	}
+	for _, route := range []string{"/security", "/findings", "/findings?view=cve"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, route, http.StatusOK)
+		for _, repo := range []string{"service", "portal"} {
+			label := `<span class="assistive">　資産 example/` + repo + "　検出元 dependabot</span>"
+			if strings.Count(body, label) != 1 {
+				t.Errorf("%s missing unique link context for %s", route, repo)
+				continue
+			}
+			before, after, _ := strings.Cut(body, label)
+			start := strings.LastIndex(before, "<h3><a ")
+			if start < 0 || !strings.HasPrefix(strings.TrimSpace(after), "</a></h3>") ||
+				strings.Contains(before[start:], "</a>") || !strings.Contains(before[start:], "CVE-2099-0001") {
+				t.Errorf("%s context for %s outside finding link", route, repo)
+			}
+		}
+	}
+}
+
 func TestFindingViewsGroupOnlyVisibleRecordsAndKeepOriginals(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	first := seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
