@@ -519,8 +519,12 @@ export const DeploymentEntry = {
       <section class="deployment-entry" hidden>
         <h2>環境と配備情報</h2>
         <form class="deployment-fields">
-          <div class="field deployment-name"><label for="demo-env">環境名（必須）</label><input id="demo-env" name="env" type="text" required maxlength="64" placeholder="例　本番、検証、開発"></div>
-          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" placeholder="未確認"></div>
+          <div class="field deployment-name">
+            <label for="demo-env">環境名（必須）</label>
+            <input id="demo-env" name="env" type="text" required maxlength="64" aria-describedby="demo-env-error" placeholder="例　本番、検証、開発">
+            <span id="demo-env-error" role="alert"></span>
+          </div>
+          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" maxlength="128" placeholder="未確認"></div>
           <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
           <button class="btn btn-primary" type="submit">保存して戻る</button>
         </form>
@@ -528,15 +532,28 @@ export const DeploymentEntry = {
     const add = el.querySelector('button');
     const panel = el.querySelector('section');
     const form = el.querySelector('form');
+    const environment = form.querySelector('#demo-env');
+    const error = form.querySelector('#demo-env-error');
+    environment.oninput = () => {
+      environment.setCustomValidity('');
+      error.textContent = '';
+    };
     add.onclick = () => {
       panel.hidden = false;
-      form.querySelector('input').focus();
+      environment.focus();
     };
     form.onsubmit = (event) => {
       event.preventDefault();
       const fields = new FormData(form);
+      const name = environment.value.trim();
+      if (!name) {
+        error.textContent = '環境名には空白以外の文字を入力してください。';
+        environment.setCustomValidity(error.textContent);
+        environment.focus();
+        return;
+      }
       const line = document.createElement('p');
-      line.textContent = [fields.get('env'), fields.get('version') || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
+      line.textContent = [name, fields.get('version').trim() || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
       el.querySelector('[data-entries]').append(line);
       form.reset();
       panel.hidden = true;
@@ -547,9 +564,21 @@ export const DeploymentEntry = {
   },
   play: interaction(async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
-    await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
+    const environment = canvas.getByLabelText('環境名（必須）');
+    const version = canvas.getByLabelText('配備版（任意）');
+    await userEvent.type(environment, '　 ');
+    await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+    await expect(environment).toHaveFocus();
+    await expect(environment).toBeInvalid();
+    await expect(canvas.getByRole('alert')).toHaveTextContent('空白以外');
+    await expect(version).toHaveAttribute('maxlength', '128');
+    await userEvent.clear(environment);
+    await userEvent.type(environment, ' 本番　');
+    await userEvent.type(version, '　 ');
+    await expect(environment).toBeValid();
     await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
     await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
+    await expect(canvas.getByText(/本番 ／ 配備版未確認/).textContent).toBe('本番 ／ 配備版未確認 ／ 未確認 ／ 手入力');
     await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
   }),
 };
