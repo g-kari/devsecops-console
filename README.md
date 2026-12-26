@@ -495,6 +495,8 @@ SSH接続やGUIセッションのない環境では、起動スクリプトは�
 
 ### 保存済みの指摘を CLI で取得する
 
+`findings` は実行ファイルの直後に指定します。`--config config.yaml findings` のように本体のオプションを先に書くと、通常起動せず終了します。接続先を変えるには `findings --url` を使います。
+
 ローカルで本体を起動したまま、別のターミナルで実行します。ブラウザーは不要です。Windows では `./dependabot-alert-notice` を `.\dependabot-alert-notice.exe` に置き換えます。
 
 ```sh
