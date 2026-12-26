@@ -12,7 +12,7 @@ try {
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(5000);
-    await page.goto(new URL('iframe.html?id=members--directory&viewMode=story', server.resolvedUrls.local[0]).href);
+    await page.goto(new URL('iframe.html?id=members--directory&viewMode=story&runInteractions=1', server.resolvedUrls.local[0]).href);
     const search = page.getByRole('searchbox', { name: '設定を探す' });
     const toggle = page.locator('.settings-search button');
     const links = page.locator('#settings-links');
