@@ -31,8 +31,8 @@ func TestLogsStream_Headers(t *testing.T) {
 
 func TestLogsStream_ExistingLogsOnConnect(t *testing.T) {
 	srv, st, _ := newTestServer(t)
-	st.AddLog(model.LogEntry{Timestamp: time.Now(), Level: "info", Message: "既存ログ1"})
-	st.AddLog(model.LogEntry{Timestamp: time.Now(), Level: "error", Message: "既存ログ2"})
+	st.AddLog(model.LogEntry{Timestamp: time.Unix(2, 0), Level: "error", Message: "既存ログ2"})
+	st.AddLog(model.LogEntry{Timestamp: time.Unix(1, 0), Level: "info", Message: "既存ログ1"})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/logs-stream", nil)
 	ctx, cancel := withTimeout(req.Context(), 50*time.Millisecond)
@@ -48,6 +48,15 @@ func TestLogsStream_ExistingLogsOnConnect(t *testing.T) {
 	}
 	if !strings.Contains(body, "既存ログ2") {
 		t.Error("接続時の既存ログ2がSSEに含まれていない")
+	}
+	if strings.Index(body, "既存ログ1") >= strings.Index(body, "既存ログ2") {
+		t.Error("履歴は古い順に送信する必要があります")
+	}
+	page := httptest.NewRecorder()
+	srv.handleLogs(page, httptest.NewRequest(http.MethodGet, "/logs", nil))
+	html := page.Body.String()
+	if !strings.Contains(html, "既存ログ2") || strings.Index(html, "既存ログ2") >= strings.Index(html, "既存ログ1") {
+		t.Error("初期画面は新しい順に表示する必要があります")
 	}
 }
 

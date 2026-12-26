@@ -41,7 +41,7 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 既存ログを新しい順で送信
+	// 既存ログを古い順で送信し、ログ画面では先頭に追加して新しい順に表示する。
 	existing := s.store.ListLogs()
 	sort.Slice(existing, func(i, j int) bool {
 		return existing[i].Timestamp.Before(existing[j].Timestamp)
