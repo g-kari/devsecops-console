@@ -240,6 +240,9 @@ func (s *Server) handleNativeAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	data := nativeAssetsPage{Title: "Assets", Query: query, Page: page}
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets", consoleAssetValues(query), page.Total, page.Limit, page.Offset)
+	if max(0, page.Offset-page.Limit) >= page.Total {
+		data.PreviousURL = ""
+	}
 	s.renderNativeFindings(w, r, http.StatusOK, "assets.html", data)
 }
 func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
