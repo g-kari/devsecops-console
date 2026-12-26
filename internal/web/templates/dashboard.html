@@ -206,10 +206,10 @@ window.__copyGroupCSV = function(btn) {
             <td class="action-cell">
               {{if and (eq (printf "%s" .State) "pending") (not $.DisableApproval)}}
               <form method="POST" action="/alerts/{{.Alert.ID}}/approve" class="inline-form">
-                <button type="submit" class="btn btn-approve btn-sm">承認</button>
+                <button type="submit" class="btn btn-approve btn-sm" aria-label="承認、{{template "dashboardAlertTarget" .Alert}}">承認</button>
               </form>
               <form method="POST" action="/alerts/{{.Alert.ID}}/reject" class="inline-form">
-                <button type="submit" class="btn btn-reject btn-sm">却下</button>
+                <button type="submit" class="btn btn-reject btn-sm" aria-label="却下、{{template "dashboardAlertTarget" .Alert}}">却下</button>
               </form>
               {{end}}
             </td>
@@ -311,10 +311,10 @@ window.__copyGroupCSV = function(btn) {
             <td class="action-cell">
               {{if and (eq (printf "%s" .State) "pending") (not $.DisableApproval)}}
               <form method="POST" action="/alerts/{{.Alert.ID}}/approve" class="inline-form">
-                <button type="submit" class="btn btn-approve btn-sm">承認</button>
+                <button type="submit" class="btn btn-approve btn-sm" aria-label="承認、{{template "dashboardAlertTarget" .Alert}}">承認</button>
               </form>
               <form method="POST" action="/alerts/{{.Alert.ID}}/reject" class="inline-form">
-                <button type="submit" class="btn btn-reject btn-sm">却下</button>
+                <button type="submit" class="btn btn-reject btn-sm" aria-label="却下、{{template "dashboardAlertTarget" .Alert}}">却下</button>
               </form>
               {{end}}
             </td>
@@ -351,4 +351,6 @@ window.__copyGroupCSV = function(btn) {
 
 {{define "dashboardAlertSuffix"}}{{with or .CVEID .GHSAID}}、{{.}}{{end}}、アラート #{{.Number}}{{end}}
 
-{{define "dashboardGitHubLink"}}{{if .HTMLURL}}<a href="{{.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く" aria-label="GitHubで開く、{{.Owner}}/{{.Repo}}、{{.PackageName}}{{template "dashboardAlertSuffix" .}}">↗</a>{{end}}{{end}}
+{{define "dashboardAlertTarget"}}{{.Owner}}/{{.Repo}}、{{.PackageName}}{{template "dashboardAlertSuffix" .}}{{end}}
+
+{{define "dashboardGitHubLink"}}{{if .HTMLURL}}<a href="{{.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く" aria-label="GitHubで開く、{{template "dashboardAlertTarget" .}}">↗</a>{{end}}{{end}}
