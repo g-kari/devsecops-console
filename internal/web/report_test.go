@@ -33,6 +33,40 @@ func TestReportRefreshLocation(t *testing.T) {
 	}
 }
 
+func TestVulnerabilityReportArticleLinks(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	srv.feedRefreshing = true
+	now := time.Now().UTC()
+	const title = "Atlas Server 4.2 セキュリティ更新"
+	const vendor = "https://vendor.example/rss"
+	const news = "https://news.example/rss"
+	articles := []struct{ source, title, link, labelSuffix string }{
+		{vendor, "Atlas CLI & SDK 更新", "https://vendor.example/cli?a=1&b=2", "Atlas CLI & SDK 更新"},
+		{vendor, title, "https://vendor.example/server", title + "、配信元 " + vendor},
+		{news, title, "https://news.example/atlas", title + "、配信元 " + news},
+		{news, "", "https://news.example/bulletin", "配信元 " + news},
+	}
+	for i, a := range articles {
+		item := feed.Item{ExternalID: fmt.Sprint(i), Title: a.title, Link: a.link, Published: now.Add(-time.Duration(i) * time.Minute)}
+		if err := s.SaveFeedItems(context.Background(), a.source, []feed.Item{item}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	body := html.UnescapeString(w.Body.String())
+	for _, a := range articles {
+		want := fmt.Sprintf(`href="%s" target="_blank" rel="noopener noreferrer" aria-label="配信元の記事を開く ↗、%s">配信元の記事を開く ↗</a>`, a.link, a.labelSuffix)
+		if !strings.Contains(body, want) {
+			t.Errorf("missing article link %s", want)
+		}
+	}
+}
+
 func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() { _ = s.Close() })

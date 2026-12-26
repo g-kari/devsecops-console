@@ -50,8 +50,9 @@ type reportFeed struct {
 }
 
 type reportItem struct {
-	Item   feed.Item
-	Alerts []reportAlert
+	Item           feed.Item
+	Alerts         []reportAlert
+	ShowLinkSource bool
 }
 
 type reportAlert struct {
@@ -130,11 +131,14 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		byCVE[key] = append(byCVE[key], rec)
 	}
 	view := make([]reportItem, 0, len(result.Rows))
+	linkTitles := make(map[string]int)
 	scores := make(map[int]model.ScoreResult)
 	for _, row := range result.Rows {
 		item := row.Item
 		if link, err := url.Parse(item.Link); err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
 			item.Link = ""
+		} else {
+			linkTitles[item.Title]++
 		}
 		var alerts []reportAlert
 		seen := map[int]bool{}
@@ -153,6 +157,9 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		view = append(view, reportItem{Item: item, Alerts: alerts})
+	}
+	for i, row := range view {
+		view[i].ShowLinkSource = row.Item.Title == "" || linkTitles[row.Item.Title] > 1
 	}
 	statuses, err := s.store.ListFeedStatuses(r.Context())
 	if err != nil {
