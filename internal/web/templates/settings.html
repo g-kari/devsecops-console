@@ -627,7 +627,7 @@
 </div>
 </div>
 <script data-cfasync="false" id="settings-directory-js">
-function initSettings(root, view) {
+function initSettings(root, view, signal) {
   const workspace = root.querySelector('.settings-workspace');
   const directory = workspace.querySelector('.settings-directory');
   const field = directory.querySelector('#settings-search');
@@ -729,7 +729,8 @@ function initSettings(root, view) {
   // all groups before the browser focuses the first invalid control.
   general.addEventListener('invalid', () => select(content.id, false), true);
   view?.addEventListener('hashchange', fromLocation);
-  if (view) narrow.addEventListener('change', () => showLinks(Boolean(field.value)));
+  // Storybook follows viewport changes without taking over the frame's URL.
+  narrow.addEventListener('change', () => showLinks(Boolean(field.value)), { signal });
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
   fromLocation();
