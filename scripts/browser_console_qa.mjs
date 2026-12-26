@@ -1754,6 +1754,8 @@ async function main() {
     }, session);
     await key(session, 'Enter', 'Enter', 13);
     await until(session, "document.readyState==='complete'&&new URL(location.href).searchParams.get('q')==='browser'", 'keyboard filter submission');
+    const assetWidth=await ev(session, 'document.documentElement.scrollWidth');
+    assert(assetWidth<=viewport.width+1, `asset results overflow the viewport: ${assetWidth} > ${viewport.width}`);
     await hoverContrast(session, '.btn-primary', 'native primary');
     const next=await follow(session, 'a[rel="next"]');
     assert.equal(new URL(next).searchParams.get('source'), 'dependabot');
