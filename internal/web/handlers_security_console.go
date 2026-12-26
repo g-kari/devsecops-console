@@ -25,10 +25,11 @@ type nativeOverviewPage struct {
 	CollectionsURL  string
 }
 type nativeAssetsPage struct {
-	Title                string
-	Query                store.ConsoleAssetQuery
-	Page                 store.ConsoleAssetPage
-	PreviousURL, NextURL string
+	Title                    string
+	Query                    store.ConsoleAssetQuery
+	Page                     store.ConsoleAssetPage
+	PreviousURL, NextURL     string
+	PreviousRange, NextRange string
 }
 type nativeAssetPage struct {
 	Title                                      string
@@ -223,6 +224,14 @@ func consoleAssetValues(query store.ConsoleAssetQuery) url.Values {
 	}
 	return values
 }
+func assetPageRange(offset, limit, total int) string {
+	first, last := offset+1, min(offset+limit, total)
+	if first == last {
+		return fmt.Sprintf("%d件目", first)
+	}
+	return fmt.Sprintf("%d件目から%d件目", first, last)
+}
+
 func (s *Server) handleNativeAssets(w http.ResponseWriter, r *http.Request) {
 	if !s.nativeFindingsGET(w, r) {
 		return
@@ -240,8 +249,14 @@ func (s *Server) handleNativeAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	data := nativeAssetsPage{Title: "Assets", Query: query, Page: page}
 	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets", consoleAssetValues(query), page.Total, page.Limit, page.Offset)
-	if max(0, page.Offset-page.Limit) >= page.Total {
+	previous := max(0, page.Offset-page.Limit)
+	if previous >= page.Total {
 		data.PreviousURL = ""
+	} else if data.PreviousURL != "" {
+		data.PreviousRange = assetPageRange(previous, page.Limit, page.Total)
+	}
+	if data.NextURL != "" {
+		data.NextRange = assetPageRange(page.Offset+page.Limit, page.Limit, page.Total)
 	}
 	s.renderNativeFindings(w, r, http.StatusOK, "assets.html", data)
 }

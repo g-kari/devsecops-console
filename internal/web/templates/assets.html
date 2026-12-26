@@ -21,5 +21,5 @@
   <button class="btn btn-ghost interactive-scale" type="submit" form="asset-search">検索条件で先頭へ戻る</button>
 </div>
 {{else}}<div class="finding-empty"><h3>一致する Asset がありません</h3><p>検索条件を確認してください。記録がない対象を、未検査または安全とは判定できません。</p><a href="/assets">条件をリセット</a></div>{{end}}
-<nav class="pagination" aria-label="Assets のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}">前へ</a>{{end}}<span class="pagination-info">最大 {{.Page.Limit}} 件ずつ表示</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}">次へ</a>{{end}}</nav></section>
+<nav class="pagination" aria-label="Assets のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}" aria-label="前へ、{{.PreviousRange}}">前へ</a>{{end}}<span class="pagination-info">最大 {{.Page.Limit}} 件ずつ表示</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}" aria-label="次へ、{{.NextRange}}">次へ</a>{{end}}</nav></section>
 {{end}}
