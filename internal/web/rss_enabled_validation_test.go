@@ -48,7 +48,7 @@ func TestRSSSettingsEnabledRequiresExplicitBodyChoice(t *testing.T) {
 				Enabled:         tc.initial,
 				RefreshInterval: time.Hour,
 				RequestTimeout:  9 * time.Second,
-				MaxItemsPerFeed:  100,
+				MaxItemsPerFeed: 100,
 				RetentionDays:   90,
 				Feeds:           []config.RSSFeed{{Name: "Synthetic", URL: "https://fixture.invalid/feed.xml", Enabled: false}},
 			}
