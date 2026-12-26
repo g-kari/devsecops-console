@@ -5,7 +5,13 @@ import { setImmediate } from 'node:timers/promises';
 import vm from 'node:vm';
 
 const template = readFileSync(new URL('../internal/web/templates/updates.html', import.meta.url), 'utf8');
-const script = template.match(/<script>([\s\S]*?)<\/script>/)[1];
+const marker = '<script id="update-poll-script">';
+const start = template.indexOf(marker);
+assert.notEqual(start, -1, 'missing update polling script');
+assert.equal(template.lastIndexOf(marker), start, 'duplicate update polling script');
+const end = template.indexOf('</script>', start + marker.length);
+assert.ok(end > start + marker.length, 'missing update polling script body or end tag');
+const script = template.slice(start + marker.length, end);
 
 function fixture() {
   const timers = new Map();
