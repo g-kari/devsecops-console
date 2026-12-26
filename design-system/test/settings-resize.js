@@ -21,6 +21,7 @@ try {
     await search.press('Escape');
     async function resize(width, expanded) {
       await page.setViewportSize({ width, height: 844 });
+      await toggle.waitFor({ state: width < 1040 ? 'visible' : 'hidden' });
       await links.waitFor({ state: expanded ? 'visible' : 'hidden' });
       assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded));
       assert.equal(await toggle.isVisible(), width < 1040);
@@ -28,8 +29,25 @@ try {
     await resize(390, false);
     await resize(1440, true);
     assert.equal(await links.getByRole('link').count(), 4);
+    const focused = locator => locator.evaluate(el => el === el.ownerDocument.activeElement);
+    const first = links.getByRole('link').first();
+    await search.press('Tab');
+    assert.ok(await focused(first));
+    await resize(390, true);
+    assert.ok(await focused(first), 'keep the current link when the directory becomes collapsible');
+    await first.press('Escape');
+    await links.waitFor({ state: 'hidden' });
+    assert.ok(await focused(search));
+    await search.press('Tab');
+    assert.ok(await focused(toggle));
+    await resize(1440, true);
+    assert.ok(await focused(search), 'return focus to search before hiding the toggle');
     const channel = page.getByRole('textbox', { name: 'チャンネルID' });
     await channel.fill('C123');
+    await resize(390, false);
+    assert.ok(await focused(channel));
+    await resize(1440, true);
+    assert.ok(await focused(channel));
     await search.fill('slack');
     await resize(1039, true);
     assert.equal(await links.getByRole('link').count(), 1);

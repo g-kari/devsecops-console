@@ -1107,9 +1107,6 @@
     }
     .settings-content { min-width: 0; scroll-margin-block-start: 7rem; }
     .settings-content:focus-visible, .settings-content .card:focus-visible { outline-offset: 4px; }
-    @media (min-width: 1040px) {
-      .settings-search .btn { display: none; }
-    }
     @media (max-width: 1039px) {
       .settings-workspace { grid-template-columns: minmax(0, 1fr); gap: 0; }
       .settings-directory { position: static; padding: var(--space-2) 0; max-height: none; border-inline-end: 0; border-bottom: 1px solid var(--color-border); }
@@ -1229,6 +1226,41 @@
       margin: .45rem .25rem .45rem auto;
     }
     .fc-link:hover { background: var(--color-surface); }
+    .investigation-rail {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+      gap: .375rem; margin-block: 1rem;
+    }
+    .investigation-rail .fc-link {
+      justify-content: center; flex-wrap: wrap; gap: .25rem; padding: .5rem;
+      border: 1px solid var(--color-border); border-radius: 1rem; text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .investigation-rail .fc-link::after { display: none; }
+    .investigation-rail span { font-size: .875em; }
+    .fc-board .investigation-rail .fc-link:is(:hover, [aria-current]),
+    .fc-board:has(#versions:target, #original:target) .investigation-rail #open-versions,
+    .fc-board:has(#summary:target) .investigation-rail #open-summary,
+    .fc-board:has(#events:target) .investigation-rail #open-events {
+      background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+      border-color: currentColor; box-shadow: none; text-decoration: underline; text-underline-offset: .2em;
+    }
+    .investigation-timeline { list-style: none; margin: 1rem 0; padding: 0; overflow-wrap: anywhere; }
+    .investigation-timeline li { position: relative; padding: 0 0 1.25rem 1.5rem; }
+    .investigation-timeline li:not(:last-child)::before {
+      content: ""; position: absolute; inset: .75rem auto -.75rem .375rem;
+      border-inline-start: 2px solid var(--color-border);
+    }
+    .investigation-timeline li::after {
+      content: ""; position: absolute; inset: .375rem auto auto 0; width: .875rem; height: .875rem;
+      border: 3px solid var(--md-sys-color-primary); background: var(--color-surface);
+      box-sizing: border-box; border-radius: 50%;
+    }
+    .investigation-timeline strong { display: block; margin-block: .25rem; }
+    .investigation-timeline dl, .investigation-timeline dd { margin: 0; }
+    .investigation-timeline dl > div { display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: .5rem; }
+    .investigation-timeline dt { color: var(--color-muted); }
+    .investigation-timeline summary { cursor: pointer; padding-block: .625rem; min-height: 44px; }
+    .investigation-timeline code { white-space: normal; overflow-wrap: anywhere; }
     .fc-link + .fc-tools { margin-block-start: 1rem; }
     .finding-context code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
     .fc-facts { margin-block: .625rem 1rem; }

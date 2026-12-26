@@ -72,6 +72,7 @@ npm run build-storybook
 CHROME_PATH="$(command -v google-chrome)" npm run test:stories
 # build-storybook の後、設定用例の幅変更と入力保持を静的ビルドで検査
 CHROME_PATH="$(command -v google-chrome)" node test/settings-resize.js
+CHROME_PATH="$(command -v google-chrome)" node test/investigation-rail.js
 ```
 
 Playwright の Chromium を使う場合は、初回にブラウザをインストールします。

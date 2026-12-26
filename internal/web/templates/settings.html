@@ -730,7 +730,15 @@ function initSettings(root, view, signal) {
   general.addEventListener('invalid', () => select(content.id, false), true);
   view?.addEventListener('hashchange', fromLocation);
   // Storybook follows viewport changes without taking over the frame's URL.
-  narrow.addEventListener('change', () => showLinks(Boolean(field.value)), { signal });
+  function syncDirectoryWidth() {
+    // Move focus before hiding the toggle. CSS alone would drop it onto the body.
+    const active = directory.ownerDocument.activeElement;
+    if (!narrow.matches && active === toggle) field.focus();
+    toggle.hidden = !narrow.matches;
+    showLinks(Boolean(field.value) || groups.contains(active));
+  }
+  narrow.addEventListener('change', syncDirectoryWidth, { signal });
+  syncDirectoryWidth();
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
   fromLocation();
