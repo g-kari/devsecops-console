@@ -1,16 +1,24 @@
 {
   "schemaVersion": 1,
   "project": "DevSecOps Console",
-  "checkedAt": "2026-12-26T00:39:30Z",
+  "checkedAt": "2026-12-26T01:42:00Z",
   "publishedSnapshotAt": "2026-12-16T16:49:39Z",
-  "lastSubstantiveProgressAt": "2026-12-26T00:05:24Z",
-  "lastSubstantiveProgressLabel": "#315は既存の防御的評価候補件数上限をWebから編集・保存する候補。期待28失敗→全対象CI成功（macOSログ末尾00:05:18Z）。#297は新main追従後のロードマップJSON候補全対象CI成功（00:05:24Z）。両者未統合・未配布、個別実機検証と正式統合は別。",
+  "lastSubstantiveProgressAt": "2026-12-26T01:06:28Z",
+  "lastSubstantiveProgressLabel": "#316は既存の構造化脅威情報（KEV/EPSS）取得タイムアウトのWeb設定候補。期待29失敗→Web GREEN、初回文書分類ガード失敗→文書節境界の修正で全Go GREEN、最終対象CI全成功（Macログ末尾01:06:28Z）。#297旧head6370766aも全対象CI成功（01:01:14Z）。両者未統合、実外部取得・個別実機・正式配布は別。",
   "lastCodeMergeAt": "2026-12-25T23:14:03Z",
   "mainSha": "76830c35ee4ab37144aef7170ee57c915f5044b3",
   "repository": "https://github.com/g-kari/devsecops-console",
   "scopeNote": "コード統合、各変更の検証、正式版収録、本番稼働を分ける。main SHA・PR一覧・CIはcheckedAt時点の観測値。成果時刻と公開JSONの配信commitは別。資料更新の統合・配信確認は対応するPRと作業記録で追跡する。 掲載PRはcheckedAt時点の歴史的観測であり、配信後の現在一覧を自動追跡した結果ではない。 各rowのlastCheckedAtと既存履歴の観測時刻を保持し、全工程の再検証を意味しない。PR期間は観測された作成〜統合期間であり、連続実装労働時間ではない。",
-  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#305設定部分保存修正の統合後Check／Design／Trial成功。#295配備先限定停止GUI、#298監視間隔、#300評価エンジン、#294 AI要約接続先、#296保存SBOM表示・#299来歴参照はmain 0c3a5e8f追従headの全対象CI成功、未統合。#292はmain 0646fcbb追従head全対象CI成功。#307任意活動月数の保存・極端値による誤除外を修正、#308 SBOM欠落と0件・誤照合を区別、両headの全対象CI成功・未統合。#306開発依存更新main 0646fcbbの統合後Check／Trial成功。#309は #306のCI開始前統合を防ぐK470の期待RED→設定候補正式Check／UI／Trial成功。ただし実自動マージは未確認。#310は正常SBOM取込後の汎用収集履歴回帰を既存source契約を維持して修正、期待RED→正式Check／Design／UI／Trial全成功。両候補未統合。#297 head 22177002 と 47518fd1 のCheck／UI／Trial全成功（後者は当時main 0646fcbb に対する検証）。旧head 9db3b739 のbefore/base側未完TCP試行によるUI失敗は履歴保持し、根因・JSON差分の因果・誤検出は未確定。最新版 #297 head 98030400 は現main 76830c35 追従後のCheck／UI／Trial全対象成功（Macログ末尾00:05:24Z）。観測資料は未統合。実認証・対象台帳・登録／再有効化・実API／地域／露出・格納設定と実配備物照合は未完。K453 #312は既存拒否後の形式別CLI案内のみ、正式Check／UI／Trial全成功、GUI・実検査は未実装。#286は候補8ファイル不変で当時のmain追従し全対象CI成功、旧不明TCP guardの原因は未確定。#311 GitHub疎通の不正件数を確認不能として扱う候補は通常試験・race・UI・Trial成功、正式Checkは未完TCP guardで失敗（実通信・原因不明、誤検出としない）。未統合。#165 当時のmain追従headのCheck／UI／Trial全成功、Windows x64で旧v0.5.0からの合成引継ぎ4段階成功（最新正式v0.6.9・実端末未検証）。#313はK423既存統合を維持した別回帰K476、先行3期待失敗→正式Check／Design／UI／Trial全成功、両候補未統合。#293当時のmain追従head 2a2769bd のCheck／Design／UI／Trial全成功。#287当時のmain同期head d8d2dc77 の全対象CI成功。#287 head 7f17606 は既存Node回帰テストを正式CIに追加（workflow2行のみ、製品・保護設定不変）。実CIで専用5/5、既存合成ブラウザーを含むCheck全6、Design／UI成功。TrialのLinux build／Windows／macOS smoke全成功。#314 head 913adc57 は設定YAML分類の静的ガード。既存表61行・未分類43・古い集合行3を実CIで期待失敗として検出し、既存58キーを保ち101葉を分類した（認証専用要整理7・Web編集未確認53）。同headのCheck全6／UI／Trial全成功後、23:14:03Zにmain 76830c35へ統合。統合後Check全6／Trial全9（後者は6 ready含む）成功、最後のready完了23:33:13Z。製品設定操作・稼働反映やCLI／環境変数／独立ストアの網羅は別。#315は既存の防御的評価候補件数上限をWebから編集・保存する候補。実CIで28期待失敗→全Go GREEN、最終head 37d5bd1 のCheck全6／UI／Design／Trial全対象成功（Macログ末尾00:05:18Z）。候補のYAML分類は全101件中Webフォーム確認28・編集未確認52、統合済みmainは27・53のまま。個別数値入力・保存の実ブラウザー操作、他候補との結合、統合・配布は未確認。現在の21候補は未統合・未配布。以前のbaseで得た合格は新mainへ引き継がない。公開PRの正式レビューは0件、残る統合条件・公開JSON反映・配布は別工程。",
+  "currentFocus": "正式版 v0.6.9（配布物13件）は別工程。#305設定部分保存修正の統合後Check／Design／Trial成功。#295配備先限定停止GUI、#298監視間隔、#300評価エンジン、#294 AI要約接続先、#296保存SBOM表示・#299来歴参照はmain 0c3a5e8f追従headの全対象CI成功、未統合。#292はmain 0646fcbb追従head全対象CI成功。#307任意活動月数の保存・極端値による誤除外を修正、#308 SBOM欠落と0件・誤照合を区別、両headの全対象CI成功・未統合。#306開発依存更新main 0646fcbbの統合後Check／Trial成功。#309は #306のCI開始前統合を防ぐK470の期待RED→設定候補正式Check／UI／Trial成功。ただし実自動マージは未確認。#310は正常SBOM取込後の汎用収集履歴回帰を既存source契約を維持して修正、期待RED→正式Check／Design／UI／Trial全成功。両候補未統合。#297 head 22177002 と 47518fd1 のCheck／UI／Trial全成功（後者は当時main 0646fcbb に対する検証）。旧head 9db3b739 のbefore/base側未完TCP試行によるUI失敗は履歴保持し、根因・JSON差分の因果・誤検出は未確定。最新版 #297 head 98030400 は現main 76830c35 追従後のCheck／UI／Trial全対象成功（Macログ末尾00:05:24Z）。後続 #297 head 6370766a のCheck／UI／Trial全対象成功（Macログ末尾01:01:14Z）。観測資料は未統合。実認証・対象台帳・登録／再有効化・実API／地域／露出・格納設定と実配備物照合は未完。K453 #312は既存拒否後の形式別CLI案内のみ、正式Check／UI／Trial全成功、GUI・実検査は未実装。#286は候補8ファイル不変で当時のmain追従し全対象CI成功、旧不明TCP guardの原因は未確定。#311 GitHub疎通の不正件数を確認不能として扱う候補は通常試験・race・UI・Trial成功、正式Checkは未完TCP guardで失敗（実通信・原因不明、誤検出としない）。未統合。#165 当時のmain追従headのCheck／UI／Trial全成功、Windows x64で旧v0.5.0からの合成引継ぎ4段階成功（最新正式v0.6.9・実端末未検証）。#313はK423既存統合を維持した別回帰K476、先行3期待失敗→正式Check／Design／UI／Trial全成功、両候補未統合。#293当時のmain追従head 2a2769bd のCheck／Design／UI／Trial全成功。#287当時のmain同期head d8d2dc77 の全対象CI成功。#287 head 7f17606 は既存Node回帰テストを正式CIに追加（workflow2行のみ、製品・保護設定不変）。実CIで専用5/5、既存合成ブラウザーを含むCheck全6、Design／UI成功。TrialのLinux build／Windows／macOS smoke全成功。#314 head 913adc57 は設定YAML分類の静的ガード。既存表61行・未分類43・古い集合行3を実CIで期待失敗として検出し、既存58キーを保ち101葉を分類した（認証専用要整理7・Web編集未確認53）。同headのCheck全6／UI／Trial全成功後、23:14:03Zにmain 76830c35へ統合。統合後Check全6／Trial全9（後者は6 ready含む）成功、最後のready完了23:33:13Z。製品設定操作・稼働反映やCLI／環境変数／独立ストアの網羅は別。#315は既存の防御的評価候補件数上限をWebから編集・保存する候補。実CIで28期待失敗→全Go GREEN、最終head 37d5bd1 のCheck全6／UI／Design／Trial全対象成功（Macログ末尾00:05:18Z）。候補のYAML分類は全101件中Webフォーム確認28・編集未確認52、統合済みmainは27・53のまま。個別数値入力・保存の実ブラウザー操作、他候補との結合、統合・配布は未確認。#316は既存の構造化脅威情報（KEV/EPSS）の待ち時間設定だけをWebで編集・保存する候補。実CI期待29失敗→Web GREEN、初回候補の既存YAML分類テスト失敗は文書の節境界を修正して最終全Go GREEN、head 7bc45987 Check／UI／Design／Trial全対象成功（Macログ末尾01:06:28Z）。単独候補の分類は専用導線11・Web編集未確認52、mainは10・53のまま。#315の候補とは合算しない。個別入力／保存の実ブラウザー操作・実外部取得・結合・正式配布は未確認。現在の22候補は未統合・未配布。以前のbaseで得た合格は新mainへ引き継がない。公開PRの正式レビューは0件、残る統合条件・公開JSON反映・配布は別工程。",
   "openPullRequests": [
+    {
+      "number": 316,
+      "title": "feat: 脅威情報フィードの取得タイムアウトをWebから設定 (KAZAMI-450)",
+      "headSha": "7bc45987346360eb4dd618ebe5405a80ac51352c",
+      "state": "open",
+      "draft": false,
+      "url": "https://github.com/g-kari/devsecops-console/pull/316"
+    },
     {
       "number": 315,
       "title": "feat: AI自動評価の取得単位上限をWebから設定する (KAZAMI-450)",
@@ -102,7 +110,7 @@
     {
       "number": 297,
       "title": "docs: 設定・配備版・SBOMの未統合候補とCIをロードマップに反映",
-      "headSha": "980304003b7037d1f6343b43a781ce479ccd997e",
+      "headSha": "6370766a8d9dc6e695c96adaa3f663ee0fd8dc08",
       "state": "open",
       "draft": false,
       "url": "https://github.com/g-kari/devsecops-console/pull/297"
@@ -184,7 +192,7 @@
     "status": "success",
     "label": "main 76830c35：#314 YAML設定分類ゲート統合後、Check全6／Trial artifacts全9（6 ready含む）成功。最終ready完了23:33:13Z。正式配布・実運用の証明ではない。",
     "url": "https://github.com/g-kari/devsecops-console/actions/runs/51862680880",
-    "checkedAt": "2026-12-26T00:39:30Z"
+    "checkedAt": "2026-12-26T01:42:00Z"
   },
   "rows": [
     {
@@ -2236,17 +2244,57 @@
       "phase": "画面",
       "status": "partial",
       "owner": "風見一姫（DevSecOps）",
-      "lastCheckedAt": "2026-12-26T00:39:30Z",
-      "lastProgressAt": "2026-12-26T00:05:18Z",
-      "activityAt": "2026-12-26T00:05:18Z",
-      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース確認、14行は編集導線未確認（統合済み基準）。#292 RSSタイムアウト、#293営業日、#294 AI要約接続先、#298監視間隔の4候補はいずれも当時のheadの対象CI成功、未統合。#294は端末のOS資格情報ストアを使う8枠を選択・個別入力・保存・保存済みモデル一覧確認・削除できる候補。保存と確認を別にし、古い保存版の結果やキー再表示を防止。全Goテスト3864 PASSイベント（4skip）、限定race・vet/build成功、正式CIのCheck/Design/UI/Trial成功。#298は監視間隔の入力・保存・稼働反映とTUI表示を修正、旧headのCheck/Trial/UI成功。 #300では、評価エンジンを選択し、対応するモデル・既存の接続先・CLIパスを保存前に編集。未選択の入力は送信されず、選択を戻すと入力途中の値を保持。Go 3859 PASS（4 skip）、Node 3/3、正式Check/Design/UI/Trial成功。 #300はmain #301を取り込んだ head a364ebaa のCheck/Design/UI/Trialも成功。最新main #302は設計資料・独自ドメイン設定の統合で、評価エンジン候補とは別。 #305では部分保存で省略された取得最低重要度・AI自動評価を維持し、明示値だけを反映。重複・不正値は変更前に拒否し、low選択肢も追加。限定race77件と独立レビュー、対象CI Check／Design／UI／Trial成功。12:16:25Zにmain 0c3a5e8fへ統合、統合後Check／Design／Trial成功。設定全項目のWeb対応や正式配布完了ではない。 #305統合時のmain 0c3a5e8f 追従head ef4564be（#298）・14dc750a（#300）で後続の正式Check／UI／Trial（#300はDesignも）が全成功。選択・保存・実行状態の区別と既存機能を維持、各PR未統合。 #294のmain 0c3a5e8f追従head c85fde83、#292のmain 0646fcbb追従head 1fb1dbdaは正式Check／Design／UI／Trial全成功。#307では任意の直近活動月数が非候補値だと保存で0に置換され、曖昧入力も保存される問題を回帰テストで確認（期待8 HTTP＋2 UI失敗）。月数の明示保存・省略時維持・重複／不正値拒否、数値入力＋候補を追加。巨大整数月数で日時が将来に巻き戻る3期待失敗を正式CIで再現し、未知日時／0の意味を保った暦月差による境界を追加。独立ソースレビューと固定offset合成日付158,760比較で差異なし（Go実行とは別）。最終head 82284458 の正式Check／Design／UI／Trial全成功。未統合・未配布。 #311はGitHub疎通の空・不正・負数・範囲超過・合算overflowを確認不能にする候補。既存の正常0件、orgコマンド失敗時のみのfallbackを維持し、SSE/JSONの判断を共通化。合成fixture第1期待23失敗、第2期待24失敗の後、通常全体試験GREEN。最終head 300d6672 のrace・UI・Trial成功、正式CheckはNative browser offline guardのTCP終了記録不足で失敗。実通信や原因は未確定、誤検出とも断定しない。独立ソースreview阻害なし、実資格情報やAPI対象・権限を変更せず、未統合・未配布。 #293 当時main 0646fcbb追従head 2a2769bd は4ファイルの差分保持を独立確認し、正式Check／Design／UI／Trial全成功（最終Trial macOSログ末尾21:10:17Z）。営業日設定の個別実ブラウザー・同時統合・本番は未検証。 #314 head 913adc57 は設定YAML分類の静的ガード。既存表61行・未分類43・古い集合行3を実CIで期待失敗として検出し、既存58キーを保ち101葉を分類した（認証専用要整理7・Web編集未確認53）。同headのCheck全6／UI／Trial全対象成功（macOSログ末尾23:02:52Z）。 設定値・資格情報・製品コード・権限は変更しない。分類漏れ検出はWeb操作・保存・実効反映やCLI／環境変数／別ストア網羅の証明ではない。 実coverageはmerge checkout 7fd0c96（913adc57＋0646fcbb）、configを含む全Go成功。UI比較ログ末尾22:45:26Z。 #314は23:14:03Zにmain 76830c35へ統合。統合後の2対象blobを照合し、Check全6／Trial全9（6 readyを含む）が成功。mainのTrial build原ログSOURCE_SHA一致・6 OS tar checksum OK、最後のready完了23:33:13Z。101葉の分類ゲートのみの統合であり、53葉のWeb編集・7葉の認証専用整理、CLI／環境変数／独立ストア、実GUI・保存・稼働反映は未確認。 #315は既存の防御的アラート一次評価における取得ターゲットごとの候補件数上限をWebから編集・保存する候補。0は既定10、明示された正の整数を保存し、省略時と既存旧負値の保持を区別。不正・重複入力・古い設定・CSRF・保存失敗では設定を誤って変更しない。実CIテストのみhead 3805d8f の期待28失敗を確認、最終head 37d5bd1 の全Go GREEN・Check全6／UI／Design／Trial全対象成功（Macログ末尾00:05:18Z）。合成取得での設定反映を確認したが、個別数値入力・保存自体の実ブラウザー操作や実評価先・実データでの確認は未完。設定以外の実行処理・自動評価有効化・認証・権限は変えていない。候補YAML表は全101件中Webフォーム確認28・編集未確認52（認証専用要整理7）、統合済みmainは27・53のまま。未統合・未配布。",
-      "waitReason": "正式レビュー・保護条件、全設定の網羅、選択と保存済み認証／隔離状態の整合、個別実ブラウザー、実OS資格情報ストア、実接続・生成・評価は未確認。#292／#293／#294／#298／#300／#307は未統合。#305はmain統合済み、正式版収録と実運用確認は別。個別CI成功は最新mainとの同時統合や全設定網羅の証明ではない。 #311の正式Check失敗を保持。実際の疎通・網羅的件数・通信結果は未確認。正式条件・独立失敗切り分けを待つ。 #314の限定分類ガードはmain統合・事後CI成功。既存58行分類維持、53件はWeb編集未確認、7件は認証専用要整理。残る候補の新mainとの組合せ・実機・正式配布は未確認。 #315は公式CI全対象成功だが、正式統合条件、個別数値入力・保存自体の実ブラウザー操作、他未統合候補との結合、正式配布は未確認。",
-      "nextAction": "未統合候補と最新mainの差分を照合し正式統合条件を確認。選択中の入力と保存済みの認証・隔離状態を区別し、選択だけで適用されないことを検証。実効設定・接続結果・未確認を分離し、統合済み#314の分類ガードを維持し、未確認キーのWeb導線・CLI／環境変数・独立ストアの網羅、実際の編集・保存・稼働反映を次工程にする。#307は個別実ブラウザーで確認する。 #311の失敗は保護ガードを緩和せず原因を切り分け、全正式CIと統合条件の検証を行う。 #315は独立評価済みの合成テストを維持しつつ、個別Web入力・保存の実ブラウザー確認、他設定候補との統合試験、正式統合条件を確認する。",
+      "lastCheckedAt": "2026-12-26T01:42:00Z",
+      "lastProgressAt": "2026-12-26T01:06:28Z",
+      "activityAt": "2026-12-26T01:06:28Z",
+      "latestAchievement": "PR #289統合済み。YAMLの61行を分類し、一般画面27行・専用導線10行をソース確認、14行は編集導線未確認（統合済み基準）。#292 RSSタイムアウト、#293営業日、#294 AI要約接続先、#298監視間隔の4候補はいずれも当時のheadの対象CI成功、未統合。#294は端末のOS資格情報ストアを使う8枠を選択・個別入力・保存・保存済みモデル一覧確認・削除できる候補。保存と確認を別にし、古い保存版の結果やキー再表示を防止。全Goテスト3864 PASSイベント（4skip）、限定race・vet/build成功、正式CIのCheck/Design/UI/Trial成功。#298は監視間隔の入力・保存・稼働反映とTUI表示を修正、旧headのCheck/Trial/UI成功。 #300では、評価エンジンを選択し、対応するモデル・既存の接続先・CLIパスを保存前に編集。未選択の入力は送信されず、選択を戻すと入力途中の値を保持。Go 3859 PASS（4 skip）、Node 3/3、正式Check/Design/UI/Trial成功。 #300はmain #301を取り込んだ head a364ebaa のCheck/Design/UI/Trialも成功。最新main #302は設計資料・独自ドメイン設定の統合で、評価エンジン候補とは別。 #305では部分保存で省略された取得最低重要度・AI自動評価を維持し、明示値だけを反映。重複・不正値は変更前に拒否し、low選択肢も追加。限定race77件と独立レビュー、対象CI Check／Design／UI／Trial成功。12:16:25Zにmain 0c3a5e8fへ統合、統合後Check／Design／Trial成功。設定全項目のWeb対応や正式配布完了ではない。 #305統合時のmain 0c3a5e8f 追従head ef4564be（#298）・14dc750a（#300）で後続の正式Check／UI／Trial（#300はDesignも）が全成功。選択・保存・実行状態の区別と既存機能を維持、各PR未統合。 #294のmain 0c3a5e8f追従head c85fde83、#292のmain 0646fcbb追従head 1fb1dbdaは正式Check／Design／UI／Trial全成功。#307では任意の直近活動月数が非候補値だと保存で0に置換され、曖昧入力も保存される問題を回帰テストで確認（期待8 HTTP＋2 UI失敗）。月数の明示保存・省略時維持・重複／不正値拒否、数値入力＋候補を追加。巨大整数月数で日時が将来に巻き戻る3期待失敗を正式CIで再現し、未知日時／0の意味を保った暦月差による境界を追加。独立ソースレビューと固定offset合成日付158,760比較で差異なし（Go実行とは別）。最終head 82284458 の正式Check／Design／UI／Trial全成功。未統合・未配布。 #311はGitHub疎通の空・不正・負数・範囲超過・合算overflowを確認不能にする候補。既存の正常0件、orgコマンド失敗時のみのfallbackを維持し、SSE/JSONの判断を共通化。合成fixture第1期待23失敗、第2期待24失敗の後、通常全体試験GREEN。最終head 300d6672 のrace・UI・Trial成功、正式CheckはNative browser offline guardのTCP終了記録不足で失敗。実通信や原因は未確定、誤検出とも断定しない。独立ソースreview阻害なし、実資格情報やAPI対象・権限を変更せず、未統合・未配布。 #293 当時main 0646fcbb追従head 2a2769bd は4ファイルの差分保持を独立確認し、正式Check／Design／UI／Trial全成功（最終Trial macOSログ末尾21:10:17Z）。営業日設定の個別実ブラウザー・同時統合・本番は未検証。 #314 head 913adc57 は設定YAML分類の静的ガード。既存表61行・未分類43・古い集合行3を実CIで期待失敗として検出し、既存58キーを保ち101葉を分類した（認証専用要整理7・Web編集未確認53）。同headのCheck全6／UI／Trial全対象成功（macOSログ末尾23:02:52Z）。 設定値・資格情報・製品コード・権限は変更しない。分類漏れ検出はWeb操作・保存・実効反映やCLI／環境変数／別ストア網羅の証明ではない。 実coverageはmerge checkout 7fd0c96（913adc57＋0646fcbb）、configを含む全Go成功。UI比較ログ末尾22:45:26Z。 #314は23:14:03Zにmain 76830c35へ統合。統合後の2対象blobを照合し、Check全6／Trial全9（6 readyを含む）が成功。mainのTrial build原ログSOURCE_SHA一致・6 OS tar checksum OK、最後のready完了23:33:13Z。101葉の分類ゲートのみの統合であり、53葉のWeb編集・7葉の認証専用整理、CLI／環境変数／独立ストア、実GUI・保存・稼働反映は未確認。 #315は既存の防御的アラート一次評価における取得ターゲットごとの候補件数上限をWebから編集・保存する候補。0は既定10、明示された正の整数を保存し、省略時と既存旧負値の保持を区別。不正・重複入力・古い設定・CSRF・保存失敗では設定を誤って変更しない。実CIテストのみhead 3805d8f の期待28失敗を確認、最終head 37d5bd1 の全Go GREEN・Check全6／UI／Design／Trial全対象成功（Macログ末尾00:05:18Z）。合成取得での設定反映を確認したが、個別数値入力・保存自体の実ブラウザー操作や実評価先・実データでの確認は未完。設定以外の実行処理・自動評価有効化・認証・権限は変えていない。候補YAML表は全101件中Webフォーム確認28・編集未確認52（認証専用要整理7）、統合済みmainは27・53のまま。未統合・未配布。 #316は既存の構造化脅威情報（KEV/EPSS）取得タイムアウトだけをWebから編集・保存する候補。既存0以下は実効既定10秒と保存値を別表示し、変更時は正のdurationを検証。重複・古い設定・CSRF・cross-origin・保存失敗などでは設定を誤変更しない。取得元・有効化・間隔・取得契機・権限を変更せず、保存から取得を起動しない。毎回の既存設定snapshot参照はソース確認であり、実外部取得は未実施。実CIでテストのみhead4f9e93b8に29期待失敗、初回ac779afdはWeb回帰GREENながら既存YAML分類テストが文書節境界で失敗。説明の専用H2境界のみ修正して最終head7bc45987は全Go GREEN・Check全6／UI／Design／Trial全対象成功（Macログ末尾01:06:28Z）。分類表101件の単独差分は専用導線11・Web編集未確認52、mainの10・53は不変、#315との合算・統合済み扱いはしない。個別入力・保存の実ブラウザー操作・実外部取得・他候補結合・正式配布は未確認。",
+      "waitReason": "正式レビュー・保護条件、全設定の網羅、選択と保存済み認証／隔離状態の整合、個別実ブラウザー、実OS資格情報ストア、実接続・生成・評価は未確認。#292／#293／#294／#298／#300／#307は未統合。#305はmain統合済み、正式版収録と実運用確認は別。個別CI成功は最新mainとの同時統合や全設定網羅の証明ではない。 #311の正式Check失敗を保持。実際の疎通・網羅的件数・通信結果は未確認。正式条件・独立失敗切り分けを待つ。 #314の限定分類ガードはmain統合・事後CI成功。既存58行分類維持、53件はWeb編集未確認、7件は認証専用要整理。残る候補の新mainとの組合せ・実機・正式配布は未確認。 #315は公式CI全対象成功だが、正式統合条件、個別数値入力・保存自体の実ブラウザー操作、他未統合候補との結合、正式配布は未確認。 #316も全対象CI成功の候補段階で、field固有のブラウザー操作、実外部取得、他候補の結合、正式統合・配布は未確認。",
+      "nextAction": "未統合候補と最新mainの差分を照合し正式統合条件を確認。選択中の入力と保存済みの認証・隔離状態を区別し、選択だけで適用されないことを検証。実効設定・接続結果・未確認を分離し、統合済み#314の分類ガードを維持し、未確認キーのWeb導線・CLI／環境変数・独立ストアの網羅、実際の編集・保存・稼働反映を次工程にする。#307は個別実ブラウザーで確認する。 #311の失敗は保護ガードを緩和せず原因を切り分け、全正式CIと統合条件の検証を行う。 #315は独立評価済みの合成テストを維持しつつ、個別Web入力・保存の実ブラウザー確認、他設定候補との統合試験、正式統合条件を確認する。 #316の個別入力・保存と他設定候補の結合を検証し、実効値と実取得の証拠は別に扱う。統合済み分類ガードを維持する。",
       "dependencies": [
         "K445",
         "K286"
       ],
       "evidence": [
+        {
+          "label": "今回更新前の固定保存版（旧根拠を保持）",
+          "url": "https://github.com/g-kari/devsecops-console/blob/6370766a8d9dc6e695c96adaa3f663ee0fd8dc08/docs/site-roadmap.json"
+        },
+        {
+          "label": "#316 脅威情報取得待ち時間Web設定（候補）",
+          "url": "https://github.com/g-kari/devsecops-console/pull/316"
+        },
+        {
+          "label": "#316 テストのみ期待RED",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872356381/job/160372310527"
+        },
+        {
+          "label": "#316 初回候補・分類文書境界の失敗",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872680247/job/160373448801"
+        },
+        {
+          "label": "#316 最終全Go GREEN",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975404/job/160374387931"
+        },
+        {
+          "label": "#316 最終Check全6成功",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975404"
+        },
+        {
+          "label": "#316 UI比較成功",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975459"
+        },
+        {
+          "label": "#316 Design成功",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975468"
+        },
+        {
+          "label": "#316 Trial全対象成功",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975498"
+        },
+        {
+          "label": "#316 Trial Mac実ログ",
+          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975498/job/160378399721"
+        },
         {
           "label": "今回更新前の固定保存版（旧根拠を保持）",
           "url": "https://github.com/g-kari/devsecops-console/blob/980304003b7037d1f6343b43a781ce479ccd997e/docs/site-roadmap.json"
@@ -2326,46 +2374,6 @@
         {
           "label": "#314 実CI期待RED",
           "url": "https://github.com/g-kari/devsecops-console/actions/runs/51858972392/job/160329221849"
-        },
-        {
-          "label": "#314 現head 全Go coverage成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51859213346/job/160330088671"
-        },
-        {
-          "label": "#293 現main追従Check成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51845810886"
-        },
-        {
-          "label": "#293 現main追従Design成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51845810877"
-        },
-        {
-          "label": "#293 現main追従UI成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51845810914"
-        },
-        {
-          "label": "#293 現main追従Trial成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51845810874"
-        },
-        {
-          "label": "前回固定保存版（旧根拠を保持）",
-          "url": "https://github.com/g-kari/devsecops-console/blob/d9c38eefc9df4b8931c88c859cc994454d682627/docs/site-roadmap.json"
-        },
-        {
-          "label": "#311 GitHub疎通件数候補（未統合）",
-          "url": "https://github.com/g-kari/devsecops-console/pull/311"
-        },
-        {
-          "label": "#311 第1期待RED",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51808692392/job/160168410477"
-        },
-        {
-          "label": "#311 第2期待RED",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51808989709/job/160169457551"
-        },
-        {
-          "label": "#311 通常全体試験成功",
-          "url": "https://github.com/g-kari/devsecops-console/actions/runs/51809422391/job/160170813050"
         }
       ],
       "plannedStart": null,
@@ -3412,10 +3420,40 @@
   ],
   "updates": [
     {
-      "at": "2026-12-26T00:39:30Z",
+      "at": "2026-12-26T01:42:00Z",
       "type": "履歴アーカイブ",
       "text": "表示上限を超える過去履歴・根拠を直前の固定保存版から追跡可能。従来アーカイブ連鎖も保持。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/980304003b7037d1f6343b43a781ce479ccd997e/docs/site-roadmap.json"
+      "url": "https://github.com/g-kari/devsecops-console/blob/6370766a8d9dc6e695c96adaa3f663ee0fd8dc08/docs/site-roadmap.json"
+    },
+    {
+      "at": "2026-12-26T01:06:28Z",
+      "type": "検証",
+      "text": "#316 最終head 7bc45987 Check／UI／Design／Trial全対象成功。既存の取得待ち時間設定候補、実外部取得・個別実ブラウザー・統合・配布未確認。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975498"
+    },
+    {
+      "at": "2026-12-26T01:01:14Z",
+      "type": "検証",
+      "text": "#297 現main追従 head 6370766a Check／UI／Trial全対象成功。K305根因未確定、公開JSON未統合。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872260827"
+    },
+    {
+      "at": "2026-12-26T00:48:30Z",
+      "type": "検証",
+      "text": "#316 exact head 7bc45987 全Go GREEN。文書節境界の最小修正で既存YAML分類テスト成功、Web回帰も維持。候補単独の分類のみ。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872975404/job/160374387931"
+    },
+    {
+      "at": "2026-12-26T00:46:10Z",
+      "type": "試験・不合格",
+      "text": "#316 初回候補 ac779afd のWeb回帰は成功したが、既存分類テストの文書節境界エラーが発生（全体不合格）。修正前観測を保持。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872680247/job/160373448801"
+    },
+    {
+      "at": "2026-12-26T00:42:56Z",
+      "type": "試験",
+      "text": "#316 テストのみ head 4f9e93b8 の実CIでフォーム・保存・異常入力等の29期待失敗を確認。",
+      "url": "https://github.com/g-kari/devsecops-console/actions/runs/51872356381/job/160372310527"
     },
     {
       "at": "2026-12-26T00:05:24Z",
@@ -3980,36 +4018,6 @@
       "type": "概要の読み込み待ちを制限し、対応一覧で対象と修正版を読み取りやすくする",
       "text": "PR #222 を main に統合。概要の待機対策と一覧の読みやすさを改善。",
       "url": "https://github.com/g-kari/devsecops-console/pull/222"
-    },
-    {
-      "at": "2026-12-16T16:03:12Z",
-      "type": "Linear 課題との連携",
-      "text": "PR #221 を main に統合。Linear 連携の端末操作を追加。実接続は別工程。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/221"
-    },
-    {
-      "at": "2026-12-16T02:46:59Z",
-      "type": "管理画面とStorybookを統合",
-      "text": "PR #213で6表示、複数設定、明暗テーマとStorybookを統合。#213統合直後のCheckは取消、後続mainのCheck・Trial・Design systemは成功。正式配布・実機確認とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/213"
-    },
-    {
-      "at": "2026-12-16T01:03:57Z",
-      "type": "デモをREADMEへ掲載",
-      "text": "PR #211で合成データを使った30秒デモを掲載。サムネイルからMP4を開ける。同じmainのCheckとTrialは成功。製品機能や配布物の変更ではない。",
-      "url": "https://github.com/g-kari/devsecops-console/pull/211"
-    },
-    {
-      "at": "2026-12-16T00:49:55Z",
-      "type": "正式版公開",
-      "text": "v0.6.2を公開。Windows／macOS／Linux向けとチェックサムを確認。既存端末への適用やWindows初回設定・トレイの受入確認とは別。",
-      "url": "https://github.com/g-kari/devsecops-console/releases/tag/v0.6.2"
-    },
-    {
-      "at": "2026-12-15T23:42:38Z",
-      "type": "画面仕様の決定",
-      "text": "対応の優先順と5表示、AI要約・和訳と互換接続、参照用OpenAPI、Xpsd、ログ保護、収集と照合、Windowsの受入条件を明文化。機能の提供開始や正式配布は含みません。",
-      "url": "https://github.com/g-kari/devsecops-console/blob/main/docs/findings-ui-spec.md"
     }
   ],
   "updateMode": "public-json",
