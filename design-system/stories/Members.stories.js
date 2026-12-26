@@ -51,7 +51,7 @@ export const Approvers = {
 
 export const Directory = {
   name: '設定を探して切り替える',
-  render: () => {
+  render: (_, { abortSignal }) => {
     const page = document.createElement('div');
     page.className = 'settings-page';
     page.innerHTML = `
@@ -99,7 +99,7 @@ export const Directory = {
         </div>
       </div>`;
     page.querySelector('form').onsubmit = event => event.preventDefault();
-    initSettings(page);
+    initSettings(page, undefined, abortSignal);
     return page;
   },
   play: async ({ canvas, userEvent }) => {
@@ -124,5 +124,6 @@ export const Directory = {
     await expect(channel).toHaveValue('C123');
     await userEvent.click(canvas.getByRole('button', { name: '変更を取り消す' }));
     await expect(channel).toHaveValue('');
+    search.setAttribute('data-directory-ready', '');
   },
 };
