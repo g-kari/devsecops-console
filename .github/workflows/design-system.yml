@@ -49,3 +49,4 @@ jobs:
         run: |
           chrome="$(command -v google-chrome)"
           CHROME_PATH="$chrome" npm run test:stories
+          CHROME_PATH="$chrome" node test/settings-resize.js

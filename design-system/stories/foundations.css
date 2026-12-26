@@ -38,3 +38,9 @@
 }
 .ds-space dd { display: flex; align-items: center; gap: var(--space-3); }
 .ds-space i { background: var(--color-text); height: var(--space-3); }
+
+@media (forced-colors: active) {
+  /* Only the color chip represents a literal token. Keep labels in system colors. */
+  .ds-specimens i { forced-color-adjust: none; outline-color: CanvasText; }
+  .ds-space i { background: CanvasText; }
+}
