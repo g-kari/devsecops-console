@@ -112,13 +112,15 @@ window.__copyGroupCSV = function(btn) {
   <a href="/?view=repo" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}">リポジトリ別</a>
 </div>
 
-<form method="GET" action="/" class="search-form">
+<form method="GET" action="/" class="search-form field">
   <input type="hidden" name="view" value="{{.ViewMode}}">
+  <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
-    <input type="text" name="q" value="{{.SearchQuery}}" placeholder="リポジトリ、パッケージ、CVE..." class="search-input">
+    <input type="text" id="alert-search" name="q" value="{{.SearchQuery}}" aria-describedby="alert-search-hint" class="search-input">
     <button type="submit" class="btn btn-primary btn-sm">検索</button>
     {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
+  <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
 </form>
 
 {{if eq .ViewMode "cve"}}
