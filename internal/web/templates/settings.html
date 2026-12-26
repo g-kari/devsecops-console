@@ -941,15 +941,19 @@ initMembers(document);
 <script>
 (function() {
   const badge = document.getElementById('codex-auth-status');
+  let latest = 0;
   async function refresh() {
+    const check = ++latest;
     badge.textContent = '確認中';
     badge.className = 'badge badge-pending';
     try {
       const response = await fetch('/settings/codex/status', {cache: 'no-store'});
       const result = await response.json();
+      if (check !== latest) return;
       badge.textContent = result.message;
       badge.className = 'badge ' + (result.ok ? 'badge-approved' : 'badge-warn');
     } catch (_) {
+      if (check !== latest) return;
       badge.textContent = '認証状態を確認できません';
       badge.className = 'badge badge-warn';
     }
