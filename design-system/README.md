@@ -78,3 +78,7 @@ npm run test:stories
 ```
 
 各テーマの対象ファイルを調べるには `npx vitest list --filesOnly` を使います。このコマンドだけではブラウザテストは実行されません。
+
+## 用例を追加するとき
+
+新しいストーリーの ID と日本語のリンク名を `stories/guide-links.js` の該当する見出しに追加します。見出しは `DESIGN.md` の第2レベルと揃えます。`npm run build-storybook` で先頭ページと配信対象の全用例を照合し、リンク切れ、重複、案内漏れがある場合は公開前に停止します。
