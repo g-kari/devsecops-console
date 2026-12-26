@@ -12,7 +12,7 @@
 {{end}}
 {{define "monitoringSetup"}}
 <p>初めて使う場合は監視対象を登録してください。登録済みの場合は除外設定と取得状況を確認できます。</p>
-<div class="finding-jumps"><a href="/settings#monitor-targets">監視対象を設定</a><a href="/settings#github-app">GitHub 接続の設定</a><a href="/integrations">連携の記録</a></div>
+<div class="finding-jumps"><a href="/settings#first-run-checklist">初回導入・運用チェックリスト</a><a href="/settings#monitor-targets">監視対象を設定</a><a href="/settings#github-app">GitHub 接続の設定</a><a href="/integrations">連携の記録</a></div>
 {{end}}
 {{define "caseOrderNote"}}
 <p class="finding-section-note">未終了の調査案件のうち、期限が最も早い案件を使います。{{if eq .Query.View "owner"}}担当ごとに{{end}}期限の早い順で、未設定は最後です。担当番号は検索結果ごとに変わります。担当名は端末の <code>case show --id 案件ID</code> で確認できます。</p>

@@ -34,6 +34,8 @@ jobs:
         run: go test ./... -race -count=1
       - name: Build
         run: go build ./...
+      - name: Settings onboarding navigation lifecycle
+        run: node --test scripts/test_settings_checklist_navigation.mjs
       - name: Verify browser launch and offline audit
         run: |
           python3 scripts/test_ci_browser.py
