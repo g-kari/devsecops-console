@@ -11,7 +11,7 @@ function syntheticPage(width = 1366) {
   const field = name => {
     if (!controls.has(name)) controls.set(name, {
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
-      focus() {}, setAttribute() {}, removeAttribute() {},
+      focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
       replaceChildren(...items) { this.items = items; this.child = items[0]; },
       reset() {
@@ -35,6 +35,62 @@ function syntheticPage(width = 1366) {
   const start = fetch => runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
   return { field, page, start };
 }
+
+for (const moveAway of [false, true]) {
+  test('pagination respects focus while waiting, moved away: ' + moveAway, async () => {
+    const { field, start } = syntheticPage();
+    const request = Promise.withResolvers();
+    start(() => request.promise);
+    field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+    const waiting = field('document').activeElement;
+    if (moveAway) field('q').focus();
+    request.resolve({ ok: true, status: 200, text: async () => 'second page' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(field('output').child.id, 'second page');
+    assert.equal(field('document').activeElement, field(moveAway ? 'q' : 'heading'));
+    assert.equal(waiting, field('message'));
+  });
+}
+
+test('editing only the temporary name preserves searches but cancels an unfinished save', async () => {
+  const { field, start } = syntheticPage();
+  const requests = [];
+  start((url, options) => {
+    const request = Promise.withResolvers();
+    requests.push({ ...request, signal: options.signal });
+    return request.promise;
+  });
+  const edit = value => {
+    field('name').value = value;
+    field('name').input();
+    field('form').input({ target: field('name') });
+  };
+  async function finish(index) {
+    requests[index].resolve({ ok: true, status: 200, text: async () => index });
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  field('q').value = 'example';
+  field('form').submit({ preventDefault() {} });
+  edit('first');
+  assert.equal(requests[0].signal.aborted, false);
+  await finish(0);
+  edit('second');
+  assert.equal(field('output').child.id, 0);
+  field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+  edit('third');
+  await finish(1);
+  assert.equal(field('output').child.id, 1);
+  field('form').input({ target: field('q') });
+  assert.equal(field('output').child, undefined);
+  field('save').click();
+  edit('fourth');
+  assert.equal(requests[2].signal.aborted, true);
+  await finish(2);
+  assert.equal(field('name').value, 'fourth');
+  assert.equal(field('picker').value, '');
+  assert.equal(field('output').child, undefined);
+  assert.equal(requests.length, 3);
+});
 
 function contextHeaders(value = 'a'.repeat(64)) {
   return { get: key => key === 'X-Finding-Context' ? value : null };

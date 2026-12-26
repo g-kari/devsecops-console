@@ -41,8 +41,12 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 既存ログを新しい順で送信
+	// 履歴の取得前から購読し、通知は追記分を読むきっかけとしてのみ使う。
+	// 履歴と通知が重なっても、通知がバッファに収まらなくても、送信位置は一つ。
+	ch := s.store.SubscribeLogs()
+	defer s.store.UnsubscribeLogs(ch)
 	existing := s.store.ListLogs()
+	offset := len(existing)
 	sort.Slice(existing, func(i, j int) bool {
 		return existing[i].Timestamp.Before(existing[j].Timestamp)
 	})
@@ -56,19 +60,21 @@ func (s *Server) handleLogsStream(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	// 新着ログを購読
-	ch := s.store.SubscribeLogs()
-	defer s.store.UnsubscribeLogs(ch)
-
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case e, ok := <-ch:
+		case _, ok := <-ch:
 			if !ok {
 				return
 			}
-			sendEvent(e)
+			for _, entry := range s.store.LogsFrom(offset) {
+				if r.Context().Err() != nil {
+					return
+				}
+				sendEvent(entry)
+				offset++
+			}
 		}
 	}
 }

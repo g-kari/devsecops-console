@@ -4,6 +4,8 @@
 
 Go の Web 画面と同じ CSS を読み込み、配色、文字、フォーム、一覧などを Storybook で確認できます。サンプルには架空のデータを使います。アプリの起動や外部サービスへの接続は不要です。
 
+公開版の用例では、閲覧者が自分で入力や選択を試せるように自動操作を止めています。操作を伴う `play` は `stories/interaction.js` の `interaction` で包んでください。開発時と Vitest では自動実行します。静的ビルドでは `iframe.html` の URL に `&runInteractions=1` を追加すると再生できます。`test/manual-preview.js` で通常表示と自動操作の両方を検査します。
+
 ## Material Design 3 の適用
 
 アプリ全体で `internal/web/templates/layout.html` の CSS を共有します。外部フォントや UI ライブラリの読み込みは不要です。
@@ -73,6 +75,7 @@ CHROME_PATH="$(command -v google-chrome)" npm run test:stories
 # build-storybook の後、設定用例の幅変更と入力保持を静的ビルドで検査
 CHROME_PATH="$(command -v google-chrome)" node test/settings-resize.js
 CHROME_PATH="$(command -v google-chrome)" node test/investigation-rail.js
+CHROME_PATH="$(command -v google-chrome)" node test/manual-preview.js
 ```
 
 Playwright の Chromium を使う場合は、初回にブラウザをインストールします。

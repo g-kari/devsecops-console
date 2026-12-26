@@ -1,3 +1,4 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 
 export default { id: 'findings', title: '画面例/対応一覧' };
@@ -72,6 +73,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
+        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>
       </a></h3>
     </div>
     <div class="finding-status">
@@ -111,7 +113,10 @@ function controls() {
         <div class="field">
           <label for="finding-source">検出元</label>
           <input id="finding-source" name="source" type="text" maxlength="64" list="finding-sources" placeholder="すべて">
-          <datalist id="finding-sources"><option value="dependabot"><option value="trivy"></datalist>
+          <datalist id="finding-sources">
+            <option value="dependabot"><option value="trivy">
+            <option value="github_code_scanning"><option value="github_secret_scanning">
+          </datalist>
         </div>
         <div class="field">
           <label for="finding-severity">深刻度</label>
@@ -398,7 +403,7 @@ export const Queue = {
   args: { view: 'list' },
   argTypes: { view: { name: '観点', options: Object.keys(views), control: { type: 'select', labels: views } } },
   render: queue,
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const view = canvas.getByRole('combobox', { name: '観点' });
     const change = canvas.getByRole('button', { name: '切り替え' });
     const initial = view.value;
@@ -409,6 +414,12 @@ export const Queue = {
     await userEvent.click(change);
     await expect(canvas.getByText('CVE の指定なし')).toBeVisible();
     await expect(canvas.getAllByRole('article')).toHaveLength(rows.length);
+    const sameCVE = canvas.getAllByRole('link', { name: /CVE-2099-0001/ });
+    await expect(sameCVE).toHaveLength(2);
+    for (const record of sameCVE) {
+      const row = rows.find(item => item.id === record.dataset.record);
+      await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + '$'));
+    }
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
     await userEvent.click(canvas.getByRole('button', { name: '次の1件' }));
@@ -436,13 +447,13 @@ export const Queue = {
     await userEvent.click(change);
     change.blur();
     window.scrollTo({ top: 0, behavior: 'instant' });
-  },
+  }),
 };
 
 export const Columns = {
   name: '対応判断と配備記録',
   render: () => queue({ view: 'list', expanded: true }),
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const link = name => canvas.getByRole('link', { name });
     const heading = name => canvas.getByRole('heading', { name });
     await expect(heading('配備記録')).toBeVisible();
@@ -480,7 +491,7 @@ export const Columns = {
     await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
     await userEvent.click(link('配備記録'));
     await expect(heading('配備記録')).toHaveFocus();
-  },
+  }),
 };
 
 export const Empty = {
@@ -511,8 +522,12 @@ export const DeploymentEntry = {
       <section class="deployment-entry" hidden>
         <h2>環境と配備情報</h2>
         <form class="deployment-fields">
-          <div class="field deployment-name"><label for="demo-env">環境名（必須）</label><input id="demo-env" name="env" type="text" required maxlength="64" placeholder="例　本番、検証、開発"></div>
-          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" placeholder="未確認"></div>
+          <div class="field deployment-name">
+            <label for="demo-env">環境名（必須）</label>
+            <input id="demo-env" name="env" type="text" required maxlength="64" aria-describedby="demo-env-error" placeholder="例　本番、検証、開発">
+            <span id="demo-env-error" role="alert"></span>
+          </div>
+          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" maxlength="128" placeholder="未確認"></div>
           <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
           <button class="btn btn-primary" type="submit">保存して戻る</button>
         </form>
@@ -520,15 +535,28 @@ export const DeploymentEntry = {
     const add = el.querySelector('button');
     const panel = el.querySelector('section');
     const form = el.querySelector('form');
+    const environment = form.querySelector('#demo-env');
+    const error = form.querySelector('#demo-env-error');
+    environment.oninput = () => {
+      environment.setCustomValidity('');
+      error.textContent = '';
+    };
     add.onclick = () => {
       panel.hidden = false;
-      form.querySelector('input').focus();
+      environment.focus();
     };
     form.onsubmit = (event) => {
       event.preventDefault();
       const fields = new FormData(form);
+      const name = environment.value.trim();
+      if (!name) {
+        error.textContent = '環境名には空白以外の文字を入力してください。';
+        environment.setCustomValidity(error.textContent);
+        environment.focus();
+        return;
+      }
       const line = document.createElement('p');
-      line.textContent = [fields.get('env'), fields.get('version') || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
+      line.textContent = [name, fields.get('version').trim() || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
       el.querySelector('[data-entries]').append(line);
       form.reset();
       panel.hidden = true;
@@ -537,11 +565,23 @@ export const DeploymentEntry = {
     };
     return el;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
-    await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
+    const environment = canvas.getByLabelText('環境名（必須）');
+    const version = canvas.getByLabelText('配備版（任意）');
+    await userEvent.type(environment, '　 ');
+    await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+    await expect(environment).toHaveFocus();
+    await expect(environment).toBeInvalid();
+    await expect(canvas.getByRole('alert')).toHaveTextContent('空白以外');
+    await expect(version).toHaveAttribute('maxlength', '128');
+    await userEvent.clear(environment);
+    await userEvent.type(environment, ' 本番　');
+    await userEvent.type(version, '　 ');
+    await expect(environment).toBeValid();
     await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
     await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
+    await expect(canvas.getByText(/本番 ／ 配備版未確認/).textContent).toBe('本番 ／ 配備版未確認 ／ 未確認 ／ 手入力');
     await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
-  },
+  }),
 };
