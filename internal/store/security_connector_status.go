@@ -197,13 +197,14 @@ func (s *Store) queryConnectorStatusPage(ctx context.Context, query ConnectorSta
 }
 
 func connectorStatusWhere(query ConnectorStatusQuery, includeFeeds bool) (string, []any) {
-	// AWS has its own checkpoint view. Preserve both frozen receipt APIs
-	// and continue rejecting genuinely unrecognized connector kinds.
-	clauses := []string{"connector NOT IN (?,?,?)"}
-	args := []any{awscollect.ASFF, awscollect.OCSF, awscollect.GuardDuty}
+	// AWS has its own checkpoint view; SBOM imports have distribution-specific
+	// current and history records. Keep these known origins outside both
+	// frozen generic receipt APIs without hiding genuinely unknown kinds.
+	clauses := []string{"connector NOT IN (?,?,?,?,?)"}
+	args := []any{awscollect.ASFF, awscollect.OCSF, awscollect.GuardDuty, "cyclonedx", "sbom_feed"}
 	if !includeFeeds {
-		// Exclude only the two origins newly recognized by v2. Do not whitelist
-		// v1 sources here: unknown retained kinds must still fail projection.
+		// Additionally exclude the two origins recognized only by v2. Do not
+		// whitelist v1 sources: unknown retained kinds must still fail projection.
 		clauses = append(clauses, "connector NOT IN (?,?)")
 		args = append(args, "epss_feed", "kev_feed")
 	}
