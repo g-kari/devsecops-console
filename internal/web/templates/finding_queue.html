@@ -85,7 +85,7 @@
     </div>
   {{end}}
   <nav class="pagination" aria-label="Findings のページ">
-    {{if and .Page.Total .PreviousURL}}<a class="btn btn-ghost interactive-scale" rel="prev" href="{{.PreviousURL}}">{{if eq .Query.View "focus"}}前の1件{{else}}前へ{{end}}</a>{{end}}
+    {{if and .Page.Total .PreviousURL (lt (sub .Page.Offset .Page.Limit) .Page.Total)}}<a class="btn btn-ghost interactive-scale" rel="prev" href="{{.PreviousURL}}">{{if eq .Query.View "focus"}}前の1件{{else}}前へ{{end}}</a>{{end}}
     <span class="pagination-info">{{.First}}{{if ne .First .Last}}–{{.Last}}{{end}} / {{.Page.Total}} 件</span>
     {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">{{if eq .Query.View "focus"}}次の1件{{else}}次へ{{end}}</a>{{end}}
   </nav>
