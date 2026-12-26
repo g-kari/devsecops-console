@@ -833,7 +833,9 @@
       color: var(--color-bg); background: var(--color-text); border: 0;
     }
     .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 14px; }
+    /* Resizing must not hide a focused control or change the native disclosure state. */
     .finding-menu { display: none; }
+    .finding-menu:focus-within { display: block; }
     .finding-work-heading { align-items: center; flex-wrap: wrap; gap: 8px; margin-block-end: 18px; }
     .finding-count { font-weight: 500; font-size: 1rem; color: var(--color-muted); vertical-align: middle; }
     .finding-view-switch, .finding-query-line {
@@ -968,7 +970,7 @@
         min-height: 44px; font-size: .9375rem; font-weight: 600;
       }
       .finding-menu summary::-webkit-details-marker { display: none; }
-      .finding-menu:not([open]) + .finding-nav { display: none; }
+      .finding-menu:not([open]) + .finding-nav:not(:focus-within) { display: none; }
       .finding-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10.5rem),1fr)); grid-column: 1 / -1; padding: 8px 0; }
       .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 0; }
     }
