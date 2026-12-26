@@ -29,6 +29,24 @@ func saveUniqueAlert(s *store.Store, number int, pkg, cve string, sev model.Seve
 	})
 }
 
+func TestDashboardFilteredGroupTotals(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	for i, pkg := range []string{"match-a", "match-b", "other"} {
+		saveUniqueAlert(s, i+1, pkg, fmt.Sprintf("CVE-2024-%04d", i+1), model.SeverityHigh)
+	}
+	for _, tt := range []struct{ view, want string }{
+		{"cve", "全 2 グループ / 1 ページ"},
+		{"repo", "全 1 リポジトリ / 1 ページ"},
+	} {
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, "/?q=match&view="+tt.view, nil))
+		if strings.Count(w.Body.String(), tt.want) != 1 {
+			t.Errorf("expected one result summary %q", tt.want)
+		}
+	}
+}
+
 func TestDashboard_Pagination_Navigation(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() { _ = s.Close() })
@@ -182,6 +200,9 @@ func TestDashboard_Pagination_RepoView(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
+	if !strings.Contains(body, fmt.Sprintf("全 %d リポジトリ / 2 ページ", total)) {
+		t.Error("missing repository total across pages")
+	}
 	if !strings.Contains(body, fmt.Sprintf("repo-%03d", dashboardPageSize+1)) {
 		t.Errorf("repo view page 2 should contain repo-%03d", dashboardPageSize+1)
 	}
