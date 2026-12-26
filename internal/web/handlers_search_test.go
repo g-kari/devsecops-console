@@ -129,6 +129,26 @@ func TestFilterBySearch_NoMatch(t *testing.T) {
 	}
 }
 
+func TestDashboard_SearchLabel(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	for _, path := range []string{"/", "/?view=cve&q=demo", "/?view=repo&q=demo"} {
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, path, nil))
+		body := w.Body.String()
+		for _, want := range []string{
+			`<label for="alert-search">アラートを検索</label>`,
+			`id="alert-search" name="q"`,
+			`aria-describedby="alert-search-hint"`,
+			`id="alert-search-hint"`,
+			"リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: missing %q", path, want)
+			}
+		}
+	}
+}
+
 // TestDashboard_SearchByPackage はq=パラメータでダッシュボードが絞り込まれることを確認
 func TestDashboard_SearchByPackage(t *testing.T) {
 	srv, s, _ := newTestServer(t)
