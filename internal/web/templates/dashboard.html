@@ -24,7 +24,17 @@
     });
   });
 
-  window.__reloadWithState = function() { location.reload(); };
+  // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
+  document.addEventListener('click', function(event) {
+    if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
+    var search = document.getElementById('alert-search');
+    if (search.value === search.defaultValue) return;
+    event.preventDefault();
+    event.stopPropagation();
+    document.getElementById('alert-search-status').textContent =
+      '未送信の検索語を残すため、更新を見送りました。「検索」を押すと最新の結果を表示します。';
+    search.focus();
+  }, true);
 })();
 
 // CSVコピー共通処理（data-* 属性から固定列を生成）
@@ -102,7 +112,7 @@ window.__copyGroupCSV = function(btn) {
     <form method="POST" action="/api/poll" class="inline-form">
       <button type="submit" class="btn btn-primary">今すぐ取得</button>
     </form>
-    <a href="javascript:window.__reloadWithState()" class="btn btn-ghost">更新</a>
+    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
     {{end}}
   </div>
 </div>
@@ -121,6 +131,7 @@ window.__copyGroupCSV = function(btn) {
     {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
   <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
+  <div id="alert-search-status" role="status"></div>
 </form>
 
 {{if gt .Pagination.TotalItems 0}}
