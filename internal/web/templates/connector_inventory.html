@@ -2,7 +2,7 @@
 <header class="finding-page-heading overview-page-heading">
   <h1>設定対象台帳</h1>
   <div class="page-actions">
-    <a class="btn btn-ghost interactive-scale" href="/integrations?as_of={{findingTime .Page.AsOf}}">収集記録</a>
+    <a class="btn btn-ghost interactive-scale" href="{{.RecordsURL}}">{{.RecordsLabel}}</a>
     <a class="btn btn-ghost interactive-scale" href="{{.APIURL}}">JSON</a>
   </div>
 </header>
@@ -23,9 +23,9 @@
 </form>
 {{if .Summary}}<section class="card" aria-labelledby="monitor-summary">
 <h2 id="monitor-summary">{{.Page.Source}} の確認状況</h2>
-<p>評価時点の台帳を収集主体・種類ごとに集計します。{{if eq .Page.Source "dependabot"}}リポジトリは現在の監視対象に限定します。{{else}}この収集元の台帳を使用し、Dependabot の監視設定では絞り込みません。{{end}}オーナー単位の記録は含みません。</p>
+<p>評価時点の台帳を収集主体・種類ごとに集計します。{{if and .Page.CurrentPolicyRevision (or (eq .Page.InventoryState "known_empty") (eq .Page.InventoryState "not_configured"))}}現在の監視設定（設定版 {{.Page.CurrentPolicyRevision}}）に照らした台帳の対象はありません。これは検出結果ゼロを意味しません。過去の設定だけに存在した対象は表示しません。{{else if .Page.CurrentPolicyRevision}}現在の監視設定（設定版 {{.Page.CurrentPolicyRevision}}）に該当する過去の証拠です。台帳版 {{.Page.Revision}} の評価結果であり、現在の取得成功を証明するものではありません。以前の監視設定そのものを表示する機能ではありません。{{else if eq .Page.Source "dependabot"}}設定対象・収集記録の根拠を下に表示します。現在の取得成功を証明するものではありません。{{else}}この収集元の記録済み台帳を使用し、Dependabot の監視設定では絞り込みません。{{end}}オーナー単位の記録は含みません。</p>
 <p>{{.Summary}}</p>
-{{if eq .Page.Source "dependabot"}}<a href="/settings#monitor-targets">監視対象の設定を確認</a>{{else}}<a href="/integrations">収集元を確認</a>{{end}}
+{{if eq .Page.Source "dependabot"}}<a href="/settings#monitor-targets">監視対象の設定を確認</a>{{else}}<a href="{{.RecordsURL}}">収集元を確認</a>{{end}}
 </section>{{end}}
 {{with .Page}}
 <section aria-labelledby="inventory-heading">
@@ -36,7 +36,7 @@
   {{if eq .InventoryState "unknown"}}
   <p class="finding-notice">設定不明です。この時点で有効な台帳を確認できません。収集率は不明です。</p>
   {{else}}
-  <p class="console-result-meta">{{inventoryLabel .InventoryState}} ／ 設定の版 {{.Revision}}{{if .ValidFrom}} ／ 適用開始（UTC）{{findingTime .ValidFrom}}{{if .ValidUntil}} ／ 終了（この時刻を含まず）{{findingTime .ValidUntil}}{{end}}{{end}}</p>
+  <p class="console-result-meta">{{inventoryLabel .InventoryState}} ／ {{if .CurrentPolicyRevision}}記録済み台帳版{{else}}設定の版{{end}} {{.Revision}}{{if .ValidFrom}} ／ 適用開始（UTC）{{findingTime .ValidFrom}}{{if .ValidUntil}} ／ 終了（この時刻を含まず）{{findingTime .ValidUntil}}{{end}}{{end}}</p>
   {{if eq .Basis "saved_settings"}}
   <p class="finding-notice">保存済みの監視設定です。収集主体を確認できないため、取得結果と収集率は不明です。</p>
   {{end}}

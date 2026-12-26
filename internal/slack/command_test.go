@@ -92,11 +92,19 @@ func TestPrivateCoverageSummary(t *testing.T) {
 	cfg.Slack.CommandUserIDs = []string{"U1"}
 	cfg.Targets = []config.Target{{Owner: "org", Excludes: []string{"r20"}}}
 	c := New(cfg, db, nil)
-	c.SetConfigSource(func() (config.Snapshot, error) { return config.Snapshot{Config: *cfg}, nil })
+	c.SetConfigSource(func() (config.Snapshot, error) { return config.Snapshot{Revision: 2, Config: *cfg}, nil })
 	cmd := slackgo.SlashCommand{Command: "/devsecops", UserID: "U1", ChannelID: "C1", Text: "coverage"}
 	got := c.commandResponse(cmd)
-	if got["response_type"] != "ephemeral" || !strings.Contains(got["text"], "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(got["text"], "private_") || strings.Contains(got["text"], "org/") || !strings.Contains(got["text"], at.Format(time.RFC3339)) {
+	if got["response_type"] != "ephemeral" || !strings.Contains(got["text"], "設定版 2") || !strings.Contains(got["text"], "台帳版 1") || !strings.Contains(got["text"], "現在の取得成功は未確認") || !strings.Contains(got["text"], "対象不明（個別指定20件） ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(got["text"], "private_") || strings.Contains(got["text"], "org/") || !strings.Contains(got["text"], at.Format(time.RFC3339)) {
 		t.Fatal(got)
+	}
+	cfg.Targets = nil
+	for i := range 20 {
+		cfg.Targets = append(cfg.Targets, config.Target{Owner: "org", Repo: fmt.Sprintf("r%d", i)})
+	}
+	got = c.commandResponse(cmd)
+	if !strings.Contains(got["text"], "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") {
+		t.Fatal("explicit scope denominator lost")
 	}
 	cmd.UserID = "U2"
 	if c.commandText(cmd) != denied {
