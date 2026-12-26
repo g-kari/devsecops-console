@@ -9,7 +9,7 @@
     "test": "node --test test/contrast.test.js",
     "test:stories": "vitest run",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --disable-telemetry --no-version-updates",
-    "build-storybook": "storybook build --disable-telemetry"
+    "build-storybook": "storybook build --disable-telemetry && node test/guide-index.js"
   },
   "devDependencies": {
     "@storybook/addon-a11y": "11.1.0",
