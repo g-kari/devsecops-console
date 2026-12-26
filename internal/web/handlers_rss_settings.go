@@ -104,6 +104,10 @@ func applyFeedFields(r *http.Request, cfg *config.Config, feed *config.RSSFeed) 
 
 func (s *Server) handleRSSConfig(w http.ResponseWriter, r *http.Request) {
 	s.updateRSS(w, r, func(cfg *config.Config) error {
+		enabled := r.PostForm["enabled"]
+		if len(enabled) != 1 || r.URL.Query().Has("enabled") || (enabled[0] != "true" && enabled[0] != "false") {
+			return fmt.Errorf("%w: RSS収集の有効・無効を1つ選択してください", errRSSInput)
+		}
 		interval, err := time.ParseDuration(r.FormValue("refresh_interval"))
 		if err != nil || interval < 15*time.Minute {
 			return fmt.Errorf("%w: 更新間隔は15分以上で指定してください", errRSSInput)
