@@ -94,6 +94,37 @@ test('editing only the temporary name preserves searches but cancels an unfinish
   assert.equal(requests.length, 3);
 });
 
+for (const remaining of [true, false]) {
+  test('temporary deletion keeps completed results and focuses ' + (remaining ? 'picker' : 'query'), async () => {
+    const { field, start } = syntheticPage();
+    start(async () => ({ ok: true, status: 200, text: async () => 'results' }));
+    for (const key of remaining ? ['first', 'second'] : ['second']) {
+      field('name').value = key;
+      field('q').value = key;
+      await field('save').click();
+    }
+    const result = field('output').child;
+    assert.equal(result.id, 'results');
+    field('clear').focus();
+    field('clear').click();
+    assert.equal(field('output').child, result);
+    assert.equal(field('q').value, 'second');
+    assert.equal(field('document').activeElement, field(remaining ? 'picker' : 'q'));
+    assert.equal(field('picker').disabled, !remaining);
+    assert.equal(field('picker').value, '');
+    assert.equal(field('name').value, '');
+    assert.equal(field('clear').disabled, true);
+    assert.equal(field('clear').ariaLabel, null);
+    if (remaining) {
+      field('picker').value = 'first';
+      await field('picker').change();
+      assert.equal(field('q').value, 'first');
+      assert.equal(field('clear').ariaLabel, '保存条件を削除（first）');
+      assert.equal(field('output').child, undefined);
+    }
+  });
+}
+
 function contextHeaders(value = 'a'.repeat(64)) {
   return { get: key => key === 'X-Finding-Context' ? value : null };
 }
