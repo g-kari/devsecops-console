@@ -19,6 +19,7 @@ function fixture() {
   };
   const status = {};
   const document = {
+    body: {},
     getElementById(id) { return { 'report-filters': form, 'report-refresh-status': status }[id]; },
   };
   const window = {
@@ -37,6 +38,20 @@ test('idle page reloads after focus leaves unchanged filters', () => {
   window.next();
   assert.equal(window.loads, 0);
   document.activeElement = null;
+  window.next();
+  assert.equal(window.loads, 1);
+});
+
+test('Tab from unchanged filters to article and pagination links defers reload until focus clears', () => {
+  const { input, document, window } = fixture();
+  const article = { href: 'https://example.invalid/article' };
+  const nextPage = { href: '?page=2' };
+  for (const element of [input, article, nextPage, nextPage]) {
+    document.activeElement = element;
+    window.next();
+    assert.equal(window.loads, 0);
+  }
+  document.activeElement = document.body;
   window.next();
   assert.equal(window.loads, 1);
 });
