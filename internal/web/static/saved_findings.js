@@ -128,6 +128,8 @@
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
+    // The page button was removed. Keep a focus target until the reader moves on.
+    if (action === 'page') status.focus();
     try {
       // Keep query terms out of browser history, links and URLs.
       const response = await fetch(item ? '/findings/saved/private/results' : '/findings/saved/results', {
@@ -173,7 +175,7 @@
         refreshPicker(key);
       }
       status.textContent = (action === 'save' ? 'この画面に保存しました。' : '') + element('heading').textContent;
-      if (action === 'page') element('heading').focus();
+      if (action === 'page' && document.activeElement === status) element('heading').focus();
     } catch {
       if (pending !== request) return;
       if (personal) discard();

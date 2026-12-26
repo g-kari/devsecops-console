@@ -12,8 +12,9 @@ try {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
-    const url = new URL('iframe.html?id=findings--columns&viewMode=story&play=false', server.resolvedUrls.local[0]);
+    const url = new URL('iframe.html?id=findings--columns&viewMode=story', server.resolvedUrls.local[0]);
     await page.goto(url.href);
+    await page.locator('[data-interaction-ready="findings--columns"]').waitFor();
     const back = page.locator('.fc-fact .fc-tools a');
     await back.click();
     const history = page.locator('#open-events');
