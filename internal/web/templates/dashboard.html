@@ -127,9 +127,7 @@ window.__copyGroupCSV = function(btn) {
 <div class="pagination-info" style="text-align:right;margin-bottom:4px;">
   全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
 </div>
-{{end}}
 {{if eq .ViewMode "cve"}}
-{{if .CVEGroups}}
 <div class="cve-list">
   {{range .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
@@ -218,14 +216,7 @@ window.__copyGroupCSV = function(btn) {
 </nav>
 {{end}}
 {{else}}
-<div class="card empty-card">
-  <p class="empty-msg">アラートなし</p>
-</div>
-{{end}}
 
-{{else}}
-
-{{if .RepoGroups}}
 <div class="cve-list">
   {{range .RepoGroups}}
   <details class="cve-group" data-key="repo:{{.Owner}}/{{.Repo}}">
@@ -327,11 +318,10 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </nav>
 {{end}}
+{{end}}
 {{else}}
 <div class="card empty-card">
-  <p class="empty-msg">アラートなし</p>
+  <p class="empty-msg">{{if .SearchQuery}}検索条件に一致するアラートはありません{{else}}アラートなし{{end}}</p>
 </div>
-{{end}}
-
 {{end}}
 {{end}}

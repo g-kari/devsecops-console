@@ -47,6 +47,37 @@ func TestDashboardFilteredGroupTotals(t *testing.T) {
 	}
 }
 
+func TestDashboardEmptySearchAndEmptyStore(t *testing.T) {
+	for _, view := range []string{"cve", "repo"} {
+		t.Run(view, func(t *testing.T) {
+			srv, s, _ := newTestServer(t)
+			t.Cleanup(func() { _ = s.Close() })
+			path := "/?view=" + view
+			render := func(url string) string {
+				t.Helper()
+				w := httptest.NewRecorder()
+				srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, url, nil))
+				if w.Code != http.StatusOK {
+					t.Fatalf("GET %s: status %d, want 200", url, w.Code)
+				}
+				return w.Body.String()
+			}
+			const noMatch = "検索条件に一致するアラートはありません"
+			if body := render(path); !strings.Contains(body, "アラートなし") || strings.Contains(body, noMatch) {
+				t.Error("empty store without search should show アラートなし only")
+			}
+			saveAlert(s, 1, "example", model.SeverityHigh)
+			body := render(path + "&q=missing")
+			if !strings.Contains(body, noMatch) || strings.Contains(body, "アラートなし") {
+				t.Errorf("q=missing: expected %q instead of アラートなし", noMatch)
+			}
+			if !strings.Contains(body, `href="`+path+`" class="btn btn-ghost btn-sm">クリア`) {
+				t.Errorf("clear link should return to %s", path)
+			}
+		})
+	}
+}
+
 func TestDashboard_Pagination_Navigation(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() { _ = s.Close() })
