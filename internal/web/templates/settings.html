@@ -117,7 +117,7 @@
 </section>
 <section class="card" id="profile-outage-settings" tabindex="-1" aria-labelledby="profile-outage-title">
   <h2 id="profile-outage-title">サービスプロファイルの許容停止時間</h2>
-  <p class="field-hint">可用性の評価と確信度に使う設定上の前提（分）です。実際の停止時間を示すものではありません。共有・継承元の設定はこの画面では変更できません。</p>
+  <p class="field-hint">可用性の評価と確信度に使う設定上の前提（分）です。実際の停止時間を示すものではありません。このプロファイルを参照する後続のリスク評価に使われます（複数の検出に影響する場合があります）。保存後は既存のリスク評価更新処理に通知しますが、評価完了を保証するものではありません。共有・継承元の設定はこの画面では変更できません。</p>
   {{$page := .}}
   {{range .ProfileOutageRows}}
   <div class="settings-entry" id="profile-outage-row-{{.Index}}">
