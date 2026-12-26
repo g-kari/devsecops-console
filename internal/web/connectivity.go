@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +40,8 @@ type targetResult struct {
 	OK      bool   `json:"ok"`
 	Count   int    `json:"count"`
 	Message string `json:"message"`
+
+	countInvalid bool
 }
 
 type connectivityResult struct {
@@ -130,15 +134,7 @@ func (s *Server) handleConnectivityStream(w http.ResponseWriter, r *http.Request
 		wg.Add(1)
 		go func(t config.Target) {
 			defer wg.Done()
-			var res targetResult
-			if t.Repo != "" {
-				res = testRepoTarget(ctx, gh, t.Owner, t.Repo)
-			} else {
-				res = testOrgTarget(ctx, gh, t.Owner)
-				if !res.OK {
-					res = testUserRepoTarget(ctx, gh, t.Owner)
-				}
-			}
+			res := testConnectivityTarget(ctx, gh, t)
 			send(streamEvent{Type: "target", OK: res.OK, Message: res.Message, Owner: res.Owner, Repo: res.Repo, Count: res.Count})
 		}(t)
 	}
@@ -335,21 +331,46 @@ func testTargets(ctx context.Context, gh connectivityGitHub, targets []config.Ta
 		wg.Add(1)
 		go func(i int, t config.Target) {
 			defer wg.Done()
-			if t.Repo != "" {
-				results[i] = testRepoTarget(ctx, gh, t.Owner, t.Repo)
-				return
-			}
-			// repo未指定 → org APIを試してダメなら全リポジトリにフォールバック
-			r := testOrgTarget(ctx, gh, t.Owner)
-			if !r.OK {
-				r = testUserRepoTarget(ctx, gh, t.Owner)
-			}
-			results[i] = r
+			results[i] = testConnectivityTarget(ctx, gh, t)
 		}(i, t)
 	}
 	wg.Wait()
 	return results
 }
+
+// The HTML stream and JSON result use the same fallback decision. A successful
+// command with an invalid count is unknown, not a reason to expand the check.
+func testConnectivityTarget(ctx context.Context, gh connectivityGitHub, t config.Target) targetResult {
+	if t.Repo != "" {
+		return testRepoTarget(ctx, gh, t.Owner, t.Repo)
+	}
+	res := testOrgTarget(ctx, gh, t.Owner)
+	if !res.OK && !res.countInvalid {
+		return testUserRepoTarget(ctx, gh, t.Owner)
+	}
+	return res
+}
+
+// GitHub's existing jq expression produces a decimal count. Only accept a
+// complete nonnegative integer representable by targetResult.Count.
+func parseConnectivityCount(out []byte) (int, bool) {
+	digits := strings.TrimSpace(string(out))
+	if digits == "" {
+		return 0, false
+	}
+	for _, digit := range digits {
+		if digit < '0' || digit > '9' {
+			return 0, false
+		}
+	}
+	count, err := strconv.Atoi(digits)
+	if err != nil {
+		return 0, false
+	}
+	return count, true
+}
+
+const invalidConnectivityCount = "アラート件数を確認できません"
 
 func testRepoTarget(ctx context.Context, gh connectivityGitHub, owner, repo string) targetResult {
 	endpoint := fmt.Sprintf("/repos/%s/%s/dependabot/alerts?state=open", owner, repo)
@@ -373,8 +394,10 @@ func testRepoTarget(ctx context.Context, gh connectivityGitHub, owner, repo stri
 		}
 		return targetResult{Owner: owner, Repo: repo, OK: false, Message: msg}
 	}
-	count := 0
-	_, _ = fmt.Sscanf(strings.TrimSpace(string(out)), "%d", &count)
+	count, ok := parseConnectivityCount(out)
+	if !ok {
+		return targetResult{Owner: owner, Repo: repo, Message: invalidConnectivityCount, countInvalid: true}
+	}
 	return targetResult{Owner: owner, Repo: repo, OK: true, Count: count, Message: fmt.Sprintf("%d 件のアラートを取得", count)}
 }
 
@@ -384,8 +407,10 @@ func testOrgTarget(ctx context.Context, gh connectivityGitHub, owner string) tar
 	if err != nil {
 		return targetResult{Owner: owner, OK: false, Message: strings.TrimSpace(string(out))}
 	}
-	count := 0
-	_, _ = fmt.Sscanf(strings.TrimSpace(string(out)), "%d", &count)
+	count, ok := parseConnectivityCount(out)
+	if !ok {
+		return targetResult{Owner: owner, Message: invalidConnectivityCount, countInvalid: true}
+	}
 	return targetResult{Owner: owner, OK: true, Count: count, Message: fmt.Sprintf("org: %d 件のアラートを取得", count)}
 }
 
@@ -457,10 +482,13 @@ func testUserRepoTarget(ctx context.Context, gh connectivityGitHub, owner string
 				totalMu.Unlock()
 				return
 			}
-			count := 0
-			_, _ = fmt.Sscanf(strings.TrimSpace(string(out)), "%d", &count)
+			count, ok := parseConnectivityCount(out)
 			totalMu.Lock()
-			total += count
+			if !ok || count > math.MaxInt-total {
+				failed++
+			} else {
+				total += count
+			}
 			totalMu.Unlock()
 		}(repo)
 	}
@@ -472,6 +500,6 @@ func testUserRepoTarget(ctx context.Context, gh connectivityGitHub, owner string
 		Owner:   owner,
 		OK:      true,
 		Count:   total,
-		Message: fmt.Sprintf("全リポジトリ(%d件)合計: %d 件のアラート", len(repos), total),
+		Message: fmt.Sprintf("取得したリポジトリ(%d件)の応答合計: %d 件のアラート", len(repos), total),
 	}
 }
