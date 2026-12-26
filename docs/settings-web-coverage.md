@@ -52,7 +52,7 @@
 |`github_auth.expected_login`|認証専用要整理|[GitHub認証](github-auth-context.md) のユーザートークン向け照合項目。Appモード等との排他と設定導線を確認。|
 |`log_level`|Webフォーム確認|`log_level` → `/settings`|
 |`data_path`|起動時設定|`--setup` / TUI が資料上対応。本体の再起動・移行境界を保つ|
-|`web.host`|起動時設定|`--setup` / TUI が資料上対応。本体の再起動・移行境界を保つ|
+|`web.host`|起動時設定|`/settings` では保存値とプロセス起動時のホスト区分・差分を読み取り表示。個別IP/ホスト名、実待受・名前解決・公開範囲は表示/断定せず、編集・再起動の操作は追加しない。変更は既存の `--setup` / TUI が資料上対応。|
 |`web.port`|起動時設定|`/settings#poll-settings` で現在の設定値とプロセス起動時の構成を読み取り表示。0の実際の割当ポート・疎通は未確認。変更は従来の起動時設定で行い、ポート設定差分の反映には再起動が必要（Web編集なし）。|
 |`evaluator.provider`|Webフォーム確認|`eval_provider` → `/settings`|
 |`evaluator.claude_model`|Webフォーム確認|`eval_claude_model` → `/settings`|
