@@ -8,8 +8,10 @@ const source = readFileSync(new URL('../internal/web/static/saved_findings.js', 
 function syntheticPage(width = 1366) {
   const controls = new Map();
   const defaults = { view: 'list', limit: '50' };
+  const labels = { recall: '保存条件で再検索', clear: '保存条件を削除', open: '自分の検索を実行', delete: '本人用の検索を削除' };
   const field = name => {
     if (!controls.has(name)) controls.set(name, {
+      textContent: labels[name],
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
       focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
@@ -135,6 +137,8 @@ test('named temporary searches support independent overwrite, recall, deletion a
   field('name').value = 'local-only B';
   field('name').input();
   assert.equal(field('save').textContent, '条件を一時保存');
+  assert.equal(field('save').ariaLabel, null);
+  assert.equal(field('clear').ariaLabel, '保存条件を削除（local-only A）');
   field('q').value = 'two';
   field('view').value = 'asset';
   field('save').click();
@@ -154,6 +158,8 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('q').value, 'one');
   assert.equal(field('view').value, 'list');
   assert.equal(field('save').textContent, '保存条件を上書き');
+  assert.equal(field('save').ariaLabel, '保存条件を上書き（local-only A）');
+  assert.equal(field('recall').ariaLabel, '保存条件で再検索（local-only A）');
   field('recall').click();
   assert.equal(requests[3].values.get('q'), 'one');
   await finish(3);
@@ -173,7 +179,10 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('view').value, 'asset');
   field('recall').click();
   assert.equal(requests[7].values.get('q'), 'two');
+  assert.equal(field('clear').ariaLabel, '保存条件を削除（local-only B）');
   field('clear').click();
+  assert.equal(field('clear').ariaLabel, null);
+  assert.equal(field('recall').ariaLabel, null);
   await finish(7);
   assert.equal(field('output').child, undefined);
   assert.equal(picker.items.length, 2);
@@ -262,10 +271,12 @@ test('private history reloads the current owner and revision without serializing
     return flush();
   }
   run('a');
+  assert.equal(field('open').ariaLabel, '自分の検索を実行（初動確認）');
   await flush();
   field('output').click({ target: { closest: () => ({ dataset: { offset: '1' } }) } });
   await flush();
   run('b');
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（担当確認）');
   await flush();
   assert.deepEqual(history, [null, { search: 'a', offset: 0 }, { search: 'a', offset: 1 }, { search: 'b', offset: 0 }]);
   records[0].conditions = 'severity=low&limit=1';
@@ -306,11 +317,14 @@ test('private history reloads the current owner and revision without serializing
   assert.equal(new URLSearchParams(writes[0].conditions).get('environment'), 'prod');
   assert.ok(!JSON.stringify(writes).includes('local-only'));
   assert.equal(field('output').child.id, 'c:0');
+  field('title').value = '期限の確認';
+  assert.equal(field('write').ariaLabel, '本人用の条件を更新（調査中）');
   field('priority').value = 'planned';
   field('write').click();
   await flush();
   assert.equal(writes[1].revision, '1');
   assert.equal(writes[1].action, 'update');
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（期限の確認）');
   assert.equal(field('priority').value, 'planned');
   conflict = true;
   field('write').click();
@@ -320,8 +334,12 @@ test('private history reloads the current owner and revision without serializing
   conflict = false;
   run('c');
   await flush();
+  field('title').value = '初動確認';
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（期限の確認）');
   field('delete').click();
   await flush();
+  assert.equal(field('delete').ariaLabel, null);
+  assert.equal(writes.at(-1).id, 'c');
   assert.equal(writes.at(-1).action, 'delete');
   assert.equal(page.history.state, null);
   const count = runs.length;
