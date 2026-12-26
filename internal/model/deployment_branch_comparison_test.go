@@ -98,6 +98,18 @@ func TestDeploymentBranchComparison(t *testing.T) {
 			b.Build.SHA = "not-a-sha"
 			in.Builds["v1"] = b
 		}, DeploymentStateValid, DeploymentBranchVerified, DeploymentBranchMatch, DeploymentBranchUnknown},
+		{"existing same SHA evidence agrees", func(in *DeploymentBranchComparisonInput) {
+			in.Snapshot.Versions[0].CommitEvidence = &DeploymentCommitEvidence{Identity: id, VersionID: "v1", SHA: shaA, EvidenceID: "previous-build", ObservedAt: now.Add(-time.Minute)}
+		}, DeploymentStateValid, DeploymentBranchVerified, DeploymentBranchMatch, DeploymentBranchMatch},
+		{"existing contradictory SHA evidence rejects build projection", func(in *DeploymentBranchComparisonInput) {
+			in.Snapshot.Versions[0].CommitEvidence = &DeploymentCommitEvidence{Identity: id, VersionID: "v1", SHA: shaB, EvidenceID: "previous-build", ObservedAt: now.Add(-time.Minute)}
+		}, DeploymentStateValid, DeploymentBranchRejected, DeploymentBranchUnknown, DeploymentBranchUnknown},
+		{"existing SHA evidence does not supply missing build SHA", func(in *DeploymentBranchComparisonInput) {
+			in.Snapshot.Versions[0].CommitEvidence = &DeploymentCommitEvidence{Identity: id, VersionID: "v1", SHA: shaA, EvidenceID: "previous-build", ObservedAt: now.Add(-time.Minute)}
+			b := in.Builds["v1"]
+			b.Build.SHA = ""
+			in.Builds["v1"] = b
+		}, DeploymentStateValid, DeploymentBranchVerified, DeploymentBranchMatch, DeploymentBranchUnknown},
 		{"wrong build environment", func(in *DeploymentBranchComparisonInput) {
 			b := in.Builds["v1"]
 			b.Build.Identity.Environment = "stage"
