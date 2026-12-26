@@ -219,18 +219,20 @@ function factBody(row, key) {
   }
   if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
   if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
-  if (key === 'events') return `<ol class="investigation-timeline" aria-label="対応履歴">
-    <li><span class="text-muted">2099-05-10T${row.observed}:00Z</span><strong>検出元の状態を記録</strong>
-      <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
-      <div><dt>変更前</dt><dd>記録なし</dd></div>
-      <div><dt>変更後</dt><dd>${statuses[row.status]}</dd></div></dl>
-      <details><summary>イベントIDを確認</summary><code>demo-${row.id}-02</code></details></li>
-    <li><span class="text-muted">2099-05-10T08:00:00Z</span><strong>検出を登録</strong>
-      <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
-      <div><dt>変更前</dt><dd>記録なし</dd></div>
-      <div><dt>変更後</dt><dd>${row.asset}/${row.id}</dd></div></dl>
-      <details><summary>イベントIDを確認</summary><code>demo-${row.id}-01</code></details></li>
+  if (key === 'events') {
+    const events = [
+      { time: `2099-05-10T${row.observed}:00Z`, type: '検出元の状態を記録', after: statuses[row.status], id: `demo-${row.id}-02` },
+      { time: '2099-05-10T08:00:00Z', type: '検出を登録', after: `${row.asset}/${row.id}`, id: `demo-${row.id}-01` },
+    ];
+    return `<ol class="investigation-timeline" aria-label="対応履歴">
+      ${events.map(({ time, type, after, id }, index) => `
+        <li><span class="text-muted">${time}</span><strong>${type}</strong>
+          <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
+          <div><dt>変更前</dt><dd>記録なし</dd></div>
+          <div><dt>変更後</dt><dd>${after}</dd></div></dl>
+          <details><summary aria-label="イベントIDを確認（${type}、${time}、${index + 1}件目）">イベントIDを確認</summary><code>${id}</code></details></li>`).join('')}
     </ol>`;
+  }
   return `<dl class="fc-facts">
     <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
     <div><dt>最終検出</dt><dd>2099-05-10 ${row.observed} UTC</dd></div>
@@ -478,10 +480,20 @@ export const Columns = {
     await userEvent.keyboard('{Enter}');
     await expect(heading('対応履歴')).toHaveFocus();
     await expect(canvas.getByRole('list', { name: '対応履歴' }).children).toHaveLength(2);
-    const ref = canvas.getAllByText('イベントIDを確認')[0];
+    const [ref, older] = canvas.getAllByText('イベントIDを確認');
+    await expect(ref).toHaveAccessibleName('イベントIDを確認（検出元の状態を記録、2099-05-10T10:16:00Z、1件目）');
+    await expect(older).toHaveAccessibleName('イベントIDを確認（検出を登録、2099-05-10T08:00:00Z、2件目）');
     await userEvent.click(ref);
     await expect(canvas.getByText('demo-A02-02')).toBeVisible();
     await expect(canvas.getByText('demo-A02-01')).not.toBeVisible();
+    await userEvent.click(ref);
+    await expect(ref).toHaveFocus();
+    await expect(canvas.getByText('demo-A02-02')).not.toBeVisible();
+    await userEvent.tab();
+    await expect(older).toHaveFocus();
+    await userEvent.click(older);
+    await expect(older).toHaveFocus();
+    await expect(canvas.getByText('demo-A02-01')).toBeVisible();
     await userEvent.click(link('対応判断へ戻る'));
     await expect(history).toHaveFocus();
     await userEvent.click(link('監査結果'));
