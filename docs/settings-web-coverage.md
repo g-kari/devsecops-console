@@ -53,7 +53,7 @@
 |`log_level`|Webフォーム確認|`log_level` → `/settings`|
 |`data_path`|起動時設定|`--setup` / TUI が資料上対応。本体の再起動・移行境界を保つ|
 |`web.host`|起動時設定|`--setup` / TUI が資料上対応。本体の再起動・移行境界を保つ|
-|`web.port`|起動時設定|`--setup` / TUI が資料上対応。本体の再起動・移行境界を保つ|
+|`web.port`|起動時設定|`/settings#poll-settings` で現在の設定値とプロセス起動時の構成を読み取り表示。0の実際の割当ポート・疎通は未確認。変更は従来の起動時設定で行い、ポート設定差分の反映には再起動が必要（Web編集なし）。|
 |`evaluator.provider`|Webフォーム確認|`eval_provider` → `/settings`|
 |`evaluator.claude_model`|Webフォーム確認|`eval_claude_model` → `/settings`|
 |`evaluator.codex_model`|Webフォーム確認|`eval_codex_model` → `/settings`|

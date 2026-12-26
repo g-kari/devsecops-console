@@ -648,6 +648,8 @@ type settingsData struct {
 	Repositories      []repositoryStatus
 	Revision          uint64
 	CSRFToken         string
+	StartupPort       int
+	StartupPortKnown  bool
 }
 
 type repositoryStatus struct {
@@ -687,6 +689,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 
 	s.render(w, r, "settings.html", settingsData{
 		Config:            cfg,
+		StartupPort:       s.port,
+		StartupPortKnown:  true,
 		LocalAI:           localAISettingsRequest(r),
 		EnvBotToken:       os.Getenv("SLACK_BOT_TOKEN") != "",
 		EnvAppToken:       os.Getenv("SLACK_APP_TOKEN") != "",
@@ -1049,6 +1053,8 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 			slog.Error("設定保存失敗", "error", err)
 			s.render(w, r, "settings.html", settingsData{
 				Config:            s.cfg,
+				StartupPort:       s.port,
+				StartupPortKnown:  true,
 				Revision:          s.cfg.ConfigRevision,
 				CSRFToken:         issueCSRF(w, r),
 				LocalAI:           localAISettingsRequest(r),
