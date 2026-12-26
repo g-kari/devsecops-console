@@ -211,6 +211,9 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("設定ファイルパース失敗: %w", err)
 	}
+	if cfg.PollInterval <= 0 {
+		return nil, fmt.Errorf("poll_intervalは正の時間で指定してください")
+	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("設定検証失敗: %w", err)
 	}
