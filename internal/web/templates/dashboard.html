@@ -184,8 +184,8 @@ window.__copyGroupCSV = function(btn) {
               data-dependabot-url="{{.Alert.HTMLURL}}"
               data-contributors="{{joinStrings .Alert.Contributors ", "}}">
             <td>
-              <a href="/alerts/{{.Alert.ID}}" class="repo-link">{{.Alert.Owner}}/{{.Alert.Repo}}</a>
-              {{if .Alert.HTMLURL}}<a href="{{.Alert.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く">↗</a>{{end}}
+              <a href="/alerts/{{.Alert.ID}}" class="repo-link" aria-label="{{.Alert.Owner}}/{{.Alert.Repo}}、{{.Alert.PackageName}}{{template "dashboardAlertSuffix" .Alert}}">{{.Alert.Owner}}/{{.Alert.Repo}}</a>
+              {{template "dashboardGitHubLink" .Alert}}
             </td>
             <td>{{if .Alert.DefaultBranch}}<code>{{.Alert.DefaultBranch}}</code>{{else}}<span class="text-muted">—</span>{{end}}</td>
             <td class="contributors-cell">{{if .Alert.Contributors}}<span class="text-muted-small">{{contributorsSummary .Alert.Contributors}}</span>{{else}}<span class="text-muted">—</span>{{end}}</td>
@@ -285,8 +285,8 @@ window.__copyGroupCSV = function(btn) {
               data-contributors="{{joinStrings .Alert.Contributors ", "}}"
               data-cve="{{.Alert.CVEID}}">
             <td>
-              <a href="/alerts/{{.Alert.ID}}" class="repo-link">{{.Alert.PackageName}}</a>
-              {{if .Alert.HTMLURL}}<a href="{{.Alert.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く">↗</a>{{end}}
+              <a href="/alerts/{{.Alert.ID}}" class="repo-link" aria-label="{{.Alert.PackageName}}、{{.Alert.Owner}}/{{.Alert.Repo}}{{template "dashboardAlertSuffix" .Alert}}">{{.Alert.PackageName}}</a>
+              {{template "dashboardGitHubLink" .Alert}}
             </td>
             <td>
               {{if .Alert.CVEID}}<span class="cve-id">{{.Alert.CVEID}}</span>{{else}}<span class="text-muted">—</span>{{end}}
@@ -344,3 +344,7 @@ window.__copyGroupCSV = function(btn) {
 </div>
 {{end}}
 {{end}}
+
+{{define "dashboardAlertSuffix"}}{{with or .CVEID .GHSAID}}、{{.}}{{end}}、アラート #{{.Number}}{{end}}
+
+{{define "dashboardGitHubLink"}}{{if .HTMLURL}}<a href="{{.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く" aria-label="GitHubで開く、{{.Owner}}/{{.Repo}}、{{.PackageName}}{{template "dashboardAlertSuffix" .}}">↗</a>{{end}}{{end}}
