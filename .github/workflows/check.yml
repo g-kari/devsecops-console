@@ -43,6 +43,8 @@ jobs:
         run: node scripts/test_log_stream_lifecycle.mjs
       - name: Saved search lifecycle
         run: node --test scripts/test_saved_findings.mjs
+      - name: Codex status response ordering
+        run: node --test scripts/test_codex_status.mjs
       - name: Verify Mac packaging helpers
         run: python3 scripts/test_macos_tools.py
       - name: Verify CJK font preparation contract
