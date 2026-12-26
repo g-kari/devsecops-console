@@ -14,7 +14,7 @@ func TestDeploymentBranchComparison(t *testing.T) {
 		all, zero := 10000, 0
 		return DeploymentBranchComparisonInput{
 			Identity: id, Configured: true,
-			Snapshot: &DeploymentSnapshot{Identity: id, DeploymentID: "dep-one", DeployedAt: now.Add(-10*time.Minute), ObservedAt: now.Add(-time.Minute), EvidenceID: "snapshot-one", Versions: []DeployedVersion{
+			Snapshot: &DeploymentSnapshot{Identity: id, DeploymentID: "dep-one", DeployedAt: now.Add(-10 * time.Minute), ObservedAt: now.Add(-time.Minute), EvidenceID: "snapshot-one", Versions: []DeployedVersion{
 				{VersionID: "v1", TrafficBasisPoints: &all}, {VersionID: "v0", TrafficBasisPoints: &zero},
 			}},
 			Fetch:       &DeploymentFetch{Identity: id, FinishedAt: now.Add(-time.Minute), Result: DeploymentFetchSuccess},
@@ -62,7 +62,7 @@ func TestDeploymentBranchComparison(t *testing.T) {
 			in.ConfiguredHead.Repository = "other/repo"
 		}, DeploymentStateValid, DeploymentBranchVerified, DeploymentBranchMatch, DeploymentBranchUnknown},
 		{"stale configured head", func(in *DeploymentBranchComparisonInput) {
-			in.ConfiguredHead.ObservedAt = now.Add(-2*time.Hour)
+			in.ConfiguredHead.ObservedAt = now.Add(-2 * time.Hour)
 		}, DeploymentStateValid, DeploymentBranchVerified, DeploymentBranchMatch, DeploymentBranchUnknown},
 		{"future configured head", func(in *DeploymentBranchComparisonInput) {
 			in.ConfiguredHead.ObservedAt = now.Add(time.Second)
@@ -120,7 +120,7 @@ func TestDeploymentBranchComparison(t *testing.T) {
 		}, DeploymentStateValid, DeploymentBranchUnknown, DeploymentBranchUnknown, DeploymentBranchUnknown},
 		{"stale build evidence", func(in *DeploymentBranchComparisonInput) {
 			b := in.Builds["v1"]
-			b.Build.ObservedAt = now.Add(-2*time.Hour)
+			b.Build.ObservedAt = now.Add(-2 * time.Hour)
 			in.Builds["v1"] = b
 		}, DeploymentStateValid, DeploymentBranchStale, DeploymentBranchUnknown, DeploymentBranchUnknown},
 		{"future build evidence", func(in *DeploymentBranchComparisonInput) {
@@ -129,8 +129,8 @@ func TestDeploymentBranchComparison(t *testing.T) {
 			in.Builds["v1"] = b
 		}, DeploymentStateValid, DeploymentBranchRejected, DeploymentBranchUnknown, DeploymentBranchUnknown},
 		{"stale snapshot", func(in *DeploymentBranchComparisonInput) {
-			in.Snapshot.ObservedAt = now.Add(-2*time.Hour)
-			in.Snapshot.DeployedAt = now.Add(-3*time.Hour)
+			in.Snapshot.ObservedAt = now.Add(-2 * time.Hour)
+			in.Snapshot.DeployedAt = now.Add(-3 * time.Hour)
 			in.Fetch.FinishedAt = in.Snapshot.ObservedAt
 		}, DeploymentStateStale, DeploymentBranchUnknown, DeploymentBranchUnknown, DeploymentBranchUnknown},
 		{"later failed fetch", func(in *DeploymentBranchComparisonInput) {
