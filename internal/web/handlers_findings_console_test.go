@@ -106,12 +106,15 @@ func TestNativeConsoleListFiltersProvenanceAndPagingAreReadOnly(t *testing.T) {
 		{"q=%25", "一致する Finding がありません", anchor},
 		{"q=%27%20OR%201%3D1%20--", "一致する Finding がありません", anchor},
 		{"source=&severity=&source_status=&asset_id=&cve=&q=&limit=50", anchor, ""},
-		{"limit=200&offset=1000000", "一致する Finding がありません", anchor},
+		{"limit=200&offset=1000000", "このページに Finding がありません", anchor},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings?"+tc.query, http.StatusOK)
 			if !strings.Contains(body, tc.want) || tc.omit != "" && strings.Contains(body, tc.omit) {
 				t.Fatalf("filter %q missing %q or contains excluded %q", tc.query, tc.want, tc.omit)
+			}
+			if tc.query == "limit=200&offset=1000000" && !strings.Contains(body, "検索条件に一致する Finding は 3 件あります。") {
+				t.Fatal("out-of-range page must report the three matching Findings")
 			}
 		})
 	}
