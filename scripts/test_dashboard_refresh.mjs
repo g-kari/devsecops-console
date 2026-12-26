@@ -4,7 +4,13 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../internal/web/templates/dashboard.html', import.meta.url), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const marker = '<script id="dashboard-script">';
+const start = html.indexOf(marker);
+assert.notEqual(start, -1, 'dashboard script missing');
+assert.equal(html.lastIndexOf(marker), start, 'duplicate dashboard script');
+const end = html.indexOf('</script>', start + marker.length);
+assert.ok(end > start + marker.length, 'dashboard script empty or unclosed');
+const script = html.slice(start + marker.length, end);
 
 function fixture(value, defaultValue) {
   const input = { value, defaultValue, focus() { document.activeElement = this; } };
