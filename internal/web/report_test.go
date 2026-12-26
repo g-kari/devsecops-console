@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,21 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
+
+func TestReportRefreshLocation(t *testing.T) {
+	values := url.Values{"days": {"30"}, "feed": {"配信+元&#"}, "repo": {"org/repo"}, "cve": {"CVE-2026-12345"}}
+	want := "/reports/vulnerabilities?" + values.Encode()
+	values.Set("page", "3")
+	values.Set("csrf_token", "fixture")
+	r := httptest.NewRequest(http.MethodPost, "/reports/vulnerabilities/refresh", strings.NewReader(values.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if got := reportRefreshLocation(r); got != want {
+		t.Errorf("location = %q, want %q", got, want)
+	}
+	if got := reportRefreshLocation(httptest.NewRequest(http.MethodPost, "/reports/vulnerabilities/refresh?repo=ignored", nil)); got != "/reports/vulnerabilities" {
+		t.Errorf("empty form location = %q", got)
+	}
+}
 
 func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	srv, s, _ := newTestServer(t)
@@ -48,6 +64,12 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 		t.Fatal("last page should show remaining articles and only previous link")
 	}
 	request("/reports/vulnerabilities?page=9223372036854775807")
+	body = request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345&repo=org%2Frepo")
+	for name, value := range map[string]string{"days": "30", "feed": "example.com", "cve": "CVE-2026-12345", "repo": "org/repo"} {
+		if !strings.Contains(body, fmt.Sprintf(`type="hidden" name="%s" value="%s"`, name, value)) {
+			t.Errorf("refresh form lost %s", name)
+		}
+	}
 }
 
 func TestVulnerabilityReportShowsPartialFailureAndRefreshing(t *testing.T) {
