@@ -636,12 +636,20 @@ function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
   const types=log.constants.logEventTypes, phases=log.constants.logEventPhase;
   const result={connect:{began:0,ended:0},attempt:{began:0,ended:0},pending:[],omitted:0};
   const {start,lastView,targetClose,browserClose,stopped}=marks;
+  const boundaries=[marks.desktopCases,marks.desktopFlows,marks.desktopClose,marks.mobileCases,marks.mobileFlows];
+  const labels=['setup','desktop_cases','desktop_flows','to_mobile','mobile_cases','mobile_flows'];
+  const ordered=boundaries.every((m,i)=>Number.isSafeInteger(m)&&m>=(i?boundaries[i-1]:start)&&m<=lastView);
   function stage(time) {
     if(!(start<=lastView&&lastView<=targetClose&&targetClose<=browserClose&&browserClose<=stopped)||
         typeof time!=='string'||!/^\d{1,15}$/.test(time))return 'unknown';
     const t=Number(time);
     if(t<start||t>stopped||[lastView,targetClose,browserClose].some(m=>Math.abs(m-t)<=1))return 'unknown';
-    return t<lastView?'run':t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
+    if(t<lastView) {
+      if(!ordered)return 'run';
+      if(boundaries.some(m=>Math.abs(m-t)<=1))return 'unknown';
+      return labels[boundaries.filter(m=>m<t).length];
+    }
+    return t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
   }
   const kind=e=>e.type===types.TCP_CONNECT?'connect':e.type===types.TCP_CONNECT_ATTEMPT?'attempt':null;
   const selected=[];
@@ -1323,6 +1331,20 @@ async function selfTest() {
       {kind:'connect',role:'proxy',began:'run',socket_end:'run'},
       {kind:'attempt',role:'proxy',began:'run',socket_end:'run'}
     ]);
+    const timeline={...marks,desktopCases:110,desktopFlows:125,desktopClose:140,mobileCases:160,mobileFlows:180};
+    const probe=structuredClone(duringRun);
+    const classify=(time,clock=timeline)=>{
+      probe.events[7].time=probe.events[8].time=String(time);
+      probe.events[9].time='190';
+      return tcpSummary(probe,[7,8],origins,'http://127.0.0.1:126',clock).pending;
+    };
+    for(const [time,label] of [[105,'setup'],[115,'desktop_cases'],[130,'desktop_flows'],[150,'to_mobile'],
+        [170,'mobile_cases'],[190,'mobile_flows'],[124,'unknown'],[125,'unknown'],[126,'unknown']]) {
+      assert.deepEqual(classify(time).map(row=>[row.began,row.socket_end]),[[label,'mobile_flows'],[label,'mobile_flows']]);
+    }
+    for(const desktopClose of [undefined,124,161,NaN])assert.equal(classify(130,{...timeline,desktopClose})[0].began,'run');
+    probe.events[8].time=probe.events[9].time='130';
+    assert(JSON.stringify(tcpSummary(probe,Array(100).fill(8),origins,'http://127.0.0.1:126',timeline)).length<1024);
     const inFlight=netlogAudit(duringRun,origins,policy.endpoints);
     assert.equal(inFlight.tcp_diagnostics.unfinished_key_count,2);
     assert.deepEqual(inFlight.violations,['unfinished TCP attempt; transport outcome unknown']);
@@ -2095,6 +2117,7 @@ async function main() {
       await client.call('Emulation.setFocusEmulationEnabled', {
         enabled:true
       }, session);
+      tcpMarks[viewport.mobile?'mobileCases':'desktopCases']=monotonicMs();
       for(const info of fixture.cases) {
         const start=(requests.get(session)??[]).length;
         await navigate(session, new URL(info.path, fixture.origins[info.origin]).href, info.status);
@@ -2102,6 +2125,7 @@ async function main() {
         streamFailure.checkpoint();
         assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
       }
+      tcpMarks[viewport.mobile?'mobileFlows':'desktopFlows']=monotonicMs();
       await flows(session, viewport);
       streamFailure.checkpoint();
       if(viewport.mobile) {
@@ -2120,6 +2144,7 @@ async function main() {
       }
       await fetchDecisions.drain();
       if(viewport.mobile)tcpMarks.targetClose=monotonicMs();
+      else tcpMarks.desktopClose=monotonicMs();
       await client.call('Target.closeTarget', {
         targetId
       });
