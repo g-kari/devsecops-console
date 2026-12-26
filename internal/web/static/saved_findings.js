@@ -475,10 +475,11 @@
   });
   element('clear').addEventListener('click', () => {
     if (!saved.delete(picker.value)) return;
-    cancel();
+    // Deleting a name does not change the filters behind completed results.
+    if (pending) cancel();
     refreshPicker();
     status.textContent = '保存条件を削除しました。入力はそのままです。';
-    element('save').focus();
+    (picker.disabled ? element('q') : picker).focus();
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;

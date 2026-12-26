@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestDashboardAlertLinksIdentifyTargets(t *testing.T) {
+func TestDashboardAlertLinksAndButtonsIdentifyTargets(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
@@ -59,6 +59,18 @@ func TestDashboardAlertLinksIdentifyTargets(t *testing.T) {
 			detail := fmt.Sprintf(`href="/alerts/%d" class="repo-link" aria-label="%s、%s%s">%s</a>`, ids[i], visible, context, suffix, visible)
 			if !strings.Contains(body, detail) {
 				t.Errorf("%s: missing %s", view, detail)
+			}
+			for _, action := range []struct{ path, label string }{
+				{"approve", "承認"},
+				{"reject", "却下"},
+			} {
+				form := fmt.Sprintf(`<form method="POST" action="/alerts/%d/%s" class="inline-form">`, ids[i], action.path)
+				button := fmt.Sprintf(`aria-label="%s、%s、pkg%s">%s</button>`, action.label, repo, suffix, action.label)
+				_, rest, found := strings.Cut(body, form)
+				content, _, closed := strings.Cut(rest, "</form>")
+				if !found || !closed || !strings.Contains(content, button) {
+					t.Errorf("%s: expected %s in %s", view, button, form)
+				}
 			}
 			if a.number == 4 {
 				continue
