@@ -627,7 +627,7 @@
 </div>
 </div>
 <script data-cfasync="false" id="settings-directory-js">
-function initSettings(root, view) {
+function initSettings(root, view, signal) {
   const workspace = root.querySelector('.settings-workspace');
   const directory = workspace.querySelector('.settings-directory');
   const field = directory.querySelector('#settings-search');
@@ -729,7 +729,16 @@ function initSettings(root, view) {
   // all groups before the browser focuses the first invalid control.
   general.addEventListener('invalid', () => select(content.id, false), true);
   view?.addEventListener('hashchange', fromLocation);
-  if (view) narrow.addEventListener('change', () => showLinks(Boolean(field.value)));
+  // Storybook follows viewport changes without taking over the frame's URL.
+  function syncDirectoryWidth() {
+    // Move focus before hiding the toggle. CSS alone would drop it onto the body.
+    const active = directory.ownerDocument.activeElement;
+    if (!narrow.matches && active === toggle) field.focus();
+    toggle.hidden = !narrow.matches;
+    showLinks(Boolean(field.value) || groups.contains(active));
+  }
+  narrow.addEventListener('change', syncDirectoryWidth, { signal });
+  syncDirectoryWidth();
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
   fromLocation();

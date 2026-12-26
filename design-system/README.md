@@ -64,10 +64,15 @@ npm run build-storybook
 
 [Storybook の Vitest アドオン](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon)を使って全ストーリーをライトとダークで実行します。操作例の `play` が失敗した場合や [axe が違反を検出した場合](https://storybook.js.org/docs/writing-tests/accessibility-testing)はテストが失敗します。Storybook の開発サーバーを別途起動する必要はありません。
 
+同じコマンドで強制配色のブラウザー試験も実行します。明暗それぞれで色見本と表示中のトークン値が一致し、説明文はシステム配色、余白の棒は文字と同じ色になることを確認します。
+
 既に Chrome がある Linux 環境では、`design-system` で次のように実行します。
 
 ```sh
 CHROME_PATH="$(command -v google-chrome)" npm run test:stories
+# build-storybook の後、設定用例の幅変更と入力保持を静的ビルドで検査
+CHROME_PATH="$(command -v google-chrome)" node test/settings-resize.js
+CHROME_PATH="$(command -v google-chrome)" node test/investigation-rail.js
 ```
 
 Playwright の Chromium を使う場合は、初回にブラウザをインストールします。
@@ -78,3 +83,7 @@ npm run test:stories
 ```
 
 各テーマの対象ファイルを調べるには `npx vitest list --filesOnly` を使います。このコマンドだけではブラウザテストは実行されません。
+
+## 用例を追加するとき
+
+新しいストーリーの ID と日本語のリンク名を `stories/guide-links.js` の該当する見出しに追加します。見出しは `DESIGN.md` の第2レベルと揃えます。`npm run build-storybook` で先頭ページと配信対象の全用例を照合し、リンク切れ、重複、案内漏れがある場合は公開前に停止します。
