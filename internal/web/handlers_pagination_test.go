@@ -29,6 +29,87 @@ func saveUniqueAlert(s *store.Store, number int, pkg, cve string, sev model.Seve
 	})
 }
 
+func TestDashboardFilteredGroupTotals(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	for i, pkg := range []string{"match-a", "match-b", "other"} {
+		saveUniqueAlert(s, i+1, pkg, fmt.Sprintf("CVE-2024-%04d", i+1), model.SeverityHigh)
+	}
+	for _, tt := range []struct{ view, want string }{
+		{"cve", "全 2 グループ / 1 ページ"},
+		{"repo", "全 1 リポジトリ / 1 ページ"},
+	} {
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, "/?q=match&view="+tt.view, nil))
+		if strings.Count(w.Body.String(), tt.want) != 1 {
+			t.Errorf("expected one result summary %q", tt.want)
+		}
+	}
+}
+
+func TestDashboardEmptySearchAndEmptyStore(t *testing.T) {
+	for _, view := range []string{"cve", "repo"} {
+		t.Run(view, func(t *testing.T) {
+			srv, s, _ := newTestServer(t)
+			t.Cleanup(func() { _ = s.Close() })
+			path := "/?view=" + view
+			render := func(url string) string {
+				t.Helper()
+				w := httptest.NewRecorder()
+				srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, url, nil))
+				if w.Code != http.StatusOK {
+					t.Fatalf("GET %s: status %d, want 200", url, w.Code)
+				}
+				return w.Body.String()
+			}
+			const noMatch = "検索条件に一致するアラートはありません"
+			if body := render(path); !strings.Contains(body, "アラートなし") || strings.Contains(body, noMatch) {
+				t.Error("empty store without search should show アラートなし only")
+			}
+			saveAlert(s, 1, "example", model.SeverityHigh)
+			body := render(path + "&q=missing")
+			if !strings.Contains(body, noMatch) || strings.Contains(body, "アラートなし") {
+				t.Errorf("q=missing: expected %q instead of アラートなし", noMatch)
+			}
+			if !strings.Contains(body, `href="`+path+`" class="btn btn-ghost btn-sm">クリア`) {
+				t.Errorf("clear link should return to %s", path)
+			}
+		})
+	}
+}
+
+func TestDashboard_Pagination_Navigation(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	for i := 1; i <= dashboardPageSize+1; i++ {
+		if !s.Save(&model.AlertRecord{
+			Alert: model.Alert{
+				Number: i, Owner: "testorg", Repo: fmt.Sprintf("repo-%03d", i),
+				CVEID: fmt.Sprintf("CVE-2026-%04d", i), PackageName: "lodash",
+				Severity: model.SeverityHigh, CreatedAt: time.Now(),
+			},
+			State: model.AlertStatePending, NotifiedAt: time.Now(),
+		}) {
+			t.Fatal("could not save test alert")
+		}
+	}
+	for view, label := range map[string]string{"cve": "CVE別", "repo": "リポジトリ別"} {
+		for page, direction := range map[int]string{1: "次へ", 2: "前へ"} {
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?view=%s&page=%d&q=lodash", view, page), nil)
+			w := httptest.NewRecorder()
+			srv.handleDashboard(w, req)
+			_, tail, found := strings.Cut(w.Body.String(), `<nav class="pagination" aria-label="`+label+`のページ移動">`)
+			nav, _, closed := strings.Cut(tail, "</nav>")
+			target := 3 - page
+			if !found || !closed || strings.Count(nav, "<a ") != 1 ||
+				!strings.Contains(nav, fmt.Sprintf(`aria-label="%s、%dページ目"`, direction, target)) ||
+				!strings.Contains(nav, fmt.Sprintf("view=%s&page=%d&q=lodash", view, target)) {
+				t.Errorf("view=%s page=%d: unexpected navigation %s", view, page, nav)
+			}
+		}
+	}
+}
+
 // TestDashboard_Pagination_DefaultPage1 はpage未指定でページ1が表示されることを確認
 func TestDashboard_Pagination_DefaultPage1(t *testing.T) {
 	srv, s, _ := newTestServer(t)
@@ -150,6 +231,9 @@ func TestDashboard_Pagination_RepoView(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
+	if !strings.Contains(body, fmt.Sprintf("全 %d リポジトリ / 2 ページ", total)) {
+		t.Error("missing repository total across pages")
+	}
 	if !strings.Contains(body, fmt.Sprintf("repo-%03d", dashboardPageSize+1)) {
 		t.Errorf("repo view page 2 should contain repo-%03d", dashboardPageSize+1)
 	}

@@ -1,3 +1,4 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 import initMembers, { initSettings } from 'virtual:settings-members';
 
@@ -28,7 +29,7 @@ export const Approvers = {
     initMembers(form);
     return form;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const count = canvas.getByRole('status');
     const allowAll = canvas.getByRole('checkbox', { name: /全員に承認を許可する/ });
     await expect(allowAll).toBeDisabled();
@@ -46,12 +47,12 @@ export const Approvers = {
     await userEvent.click(canvas.getByRole('button', { name: '元に戻す' }));
     await expect(await canvas.findByText('指定した承認者 2人')).toBeVisible();
     await expect(allowAll).toBeDisabled();
-  },
+  }),
 };
 
 export const Directory = {
   name: '設定を探して切り替える',
-  render: () => {
+  render: (_, { abortSignal }) => {
     const page = document.createElement('div');
     page.className = 'settings-page';
     page.innerHTML = `
@@ -99,10 +100,10 @@ export const Directory = {
         </div>
       </div>`;
     page.querySelector('form').onsubmit = event => event.preventDefault();
-    initSettings(page);
+    initSettings(page, undefined, abortSignal);
     return page;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const search = canvas.getByRole('searchbox', { name: '設定を探す' });
     const filter = canvas.getByRole('searchbox', { name: '監視対象を名前で絞り込む' });
     await userEvent.type(filter, 'EXAMPLE/api');
@@ -124,5 +125,6 @@ export const Directory = {
     await expect(channel).toHaveValue('C123');
     await userEvent.click(canvas.getByRole('button', { name: '変更を取り消す' }));
     await expect(channel).toHaveValue('');
-  },
+    search.setAttribute('data-directory-ready', '');
+  }),
 };

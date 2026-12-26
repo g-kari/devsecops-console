@@ -4,12 +4,7 @@ import './guide.css';
 
 export default { id: 'guide', title: 'はじめに/デザインガイド' };
 
-const links = {
-  '配色と文字': [['色の役割', 'foundations--palette'], ['文字と余白', 'foundations--typography']],
-  '操作と状態': [['ボタン', 'controls--button'], ['入力とキーボード', 'controls--keyboard'], ['状態表示', 'status--badges']],
-  '画面の組み立て': [['対応一覧', 'findings--queue'], ['詳細展開', 'findings--columns'], ['設定', 'members--approvers']],
-  '確認の手順': [['空の一覧', 'findings--empty'], ['取得できない場合', 'findings--unavailable']],
-};
+import { links } from './guide-links.js';
 
 function element(tag, text) {
   const el = document.createElement(tag);
@@ -48,7 +43,9 @@ export const Overview = {
   },
   async play({ canvasElement }) {
     const guide = canvasElement.querySelector('.ds-guide');
-    await expect(guide.querySelectorAll('a')).toHaveLength(10);
+    const actual = Array.from(guide.querySelectorAll('a'), a => [a.textContent, a.getAttribute('href')]);
+    const expected = Object.values(links).flat().map(([label, id]) => [label + ' →', './?path=/story/' + id]);
+    await expect(actual).toEqual(expected);
     await expect(guide.scrollWidth).toBeLessThanOrEqual(guide.clientWidth + 1);
   },
 };

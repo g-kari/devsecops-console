@@ -35,6 +35,7 @@ type reportData struct {
 	FeedFilter string
 	CVEFilter  string
 	RepoFilter string
+	FirstURL   string
 	PrevURL    string
 	NextURL    string
 	RSSEnabled bool
@@ -193,8 +194,10 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		}
 		return "/reports/vulnerabilities?" + q.Encode()
 	}
-	prevURL, nextURL := "", ""
-	if page > 1 {
+	firstURL, prevURL, nextURL := "", "", ""
+	if page > 1 && result.Total > 0 && len(result.Rows) == 0 {
+		firstURL = pageURL(1)
+	} else if page > 1 && len(result.Rows) > 0 {
 		prevURL = pageURL(page - 1)
 	}
 	if page*pageSize < result.Total {
@@ -204,7 +207,7 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		OutOfScope: excluded, Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,
-		PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
+		FirstURL: firstURL, PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
 	})
 }
 
@@ -283,7 +286,21 @@ func (s *Server) handleVulnerabilityRefresh(w http.ResponseWriter, r *http.Reque
 			slog.Error("RSS手動更新失敗", "error", err)
 		}
 	}()
-	http.Redirect(w, r, "/reports/vulnerabilities", http.StatusSeeOther)
+	http.Redirect(w, r, reportRefreshLocation(r), http.StatusSeeOther)
+}
+
+func reportRefreshLocation(r *http.Request) string {
+	const path = "/reports/vulnerabilities"
+	q := url.Values{}
+	for _, key := range []string{"days", "feed", "cve", "repo"} {
+		if value := r.PostFormValue(key); value != "" {
+			q.Set(key, value)
+		}
+	}
+	if len(q) == 0 {
+		return path
+	}
+	return path + "?" + q.Encode()
 }
 
 // RunFeedScheduler は設定変更を監視し、有効なRSSフィードを定期更新する。

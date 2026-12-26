@@ -17,7 +17,7 @@
   let activeSearch;
 
   function cancel() {
-    pending?.abort();
+    pending?.controller.abort();
     pending = null;
     activeSearch = null;
     output.removeAttribute('aria-busy');
@@ -124,10 +124,12 @@
         return;
       }
     }
-    const request = new AbortController();
+    const request = { action, controller: new AbortController() };
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
+    // The page button was removed. Keep a focus target until the reader moves on.
+    if (action === 'page') status.focus();
     try {
       // Keep query terms out of browser history, links and URLs.
       const response = await fetch(item ? '/findings/saved/private/results' : '/findings/saved/results', {
@@ -135,7 +137,7 @@
         cache: 'no-store',
         redirect: 'error',
         mode: 'same-origin',
-        signal: request.signal,
+        signal: request.controller.signal,
       });
       if (pending !== request) return;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
@@ -173,7 +175,7 @@
         refreshPicker(key);
       }
       status.textContent = (action === 'save' ? 'この画面に保存しました。' : '') + element('heading').textContent;
-      if (action === 'page') element('heading').focus();
+      if (action === 'page' && document.activeElement === status) element('heading').focus();
     } catch {
       if (pending !== request) return;
       if (personal) discard();
@@ -401,7 +403,11 @@
     event.preventDefault();
     search('run');
   });
-  form.addEventListener('input', cancel);
+  form.addEventListener('input', event => {
+    // Only a temporary save depends on the name. Keep other searches and their results.
+    if (event.target !== nameInput || pending?.action === 'save') cancel();
+    else if (!pending) status.textContent = '';
+  });
   nameInput.addEventListener('input', updateSaveLabel);
   picker.addEventListener('change', () => restore());
   element('save').addEventListener('click', () => search('save'));

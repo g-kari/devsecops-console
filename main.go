@@ -33,6 +33,13 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "findings" {
+		if err := runFindingsCLI(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "startup" {
 		launch, err := runStartupCLI(os.Args[2:], os.Stdout)
 		if err != nil {
@@ -72,7 +79,6 @@ func main() {
 }
 
 func runApplication() string {
-	cleanupPreviousBinary()
 	configPath := flag.String("config", "config.yaml", "設定ファイルパス")
 	interactiveSetup := flag.Bool("setup", false, "ブラウザなしの対話型設定を実行して終了")
 	appSetup := flag.Bool("setup-github-app", false, "GitHub App で読み取り専用の監視を対話設定して終了")
@@ -89,7 +95,20 @@ func runApplication() string {
 	updateGHPath := flag.String("update-gh-path", "", "Release取得用GitHub CLIパス（省略時: 設定のgh_path）")
 	autoUpdate := flag.Bool("auto-update", os.Getenv("SECURITY_NOTICE_AUTO_UPDATE") != "0", "常駐中にReleaseを定期確認し更新後に自動再起動（Mac/Linux/Windowsのリリース版）")
 	updateInterval := flag.Duration("update-interval", 6*time.Hour, "常駐中のRelease更新確認間隔")
+	const commandHelp = "サブコマンド (findings, case, ai, linear, startup) は実行ファイルの直後に指定してください。例: dependabot-alert-notice findings --help"
+	defaultUsage := flag.CommandLine.Usage
+	flag.CommandLine.Usage = func() {
+		if _, err := fmt.Fprintln(flag.CommandLine.Output(), commandHelp); err != nil {
+			return
+		}
+		defaultUsage()
+	}
 	flag.Parse()
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "引数が不正です。"+commandHelp)
+		os.Exit(2)
+	}
+	cleanupPreviousBinary()
 
 	if *interactiveSetup || *appSetup {
 		if *terminalUI || *once || *showVersion || *showWebURL || *checkUpdate || *applyUpdate {

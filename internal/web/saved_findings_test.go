@@ -48,6 +48,44 @@ func TestSavedSearchShellDoesNotPersistOrAcceptURLFilters(t *testing.T) {
 	}
 }
 
+func TestSavedSearchReturnsToFirstWhenPreviousIsAlsoEmpty(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedAPIFinding(t, db, "first", 1, model.SeverityHigh, "open")
+	for _, tt := range []struct{ query, button string }{
+		{"limit=1&offset=2", `data-offset="0">先頭へ`},
+		{"limit=1&offset=1", `data-offset="0">前へ`},
+		{"limit=1&offset=2&environment=not-recorded", ""},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if tt.button == "" {
+			if strings.Contains(body, "data-offset=") {
+				t.Error("no results should not offer empty pages")
+			}
+		} else if !strings.Contains(body, tt.button) || strings.Count(body, "data-offset=") != 1 {
+			t.Errorf("%s: expected only %s", tt.query, tt.button)
+		}
+	}
+}
+
+func TestSavedSearchHeadingReportsDisplayedRange(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i, name := range []string{"first", "second", "third"} {
+		seedAPIFinding(t, db, name, i+1, model.SeverityHigh, "open")
+	}
+	for _, tt := range []struct{ query, heading string }{
+		{"limit=2", "検索結果 3件（1–2 件目）"},
+		{"limit=2&offset=2", "検索結果 3件（3–3 件目）"},
+		{"view=focus&offset=1", "検索結果 3件（2–2 件目）"},
+		{"limit=2&offset=4", "検索結果 3件（このページは0件）"},
+		{"environment=not-recorded", "検索結果 0件"},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if !strings.Contains(body, `<h2 id="saved-heading" tabindex="-1">`+tt.heading+"</h2>") {
+			t.Errorf("query %s: expected focusable heading %q", tt.query, tt.heading)
+		}
+	}
+}
+
 func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedAPIFinding(t, db, "early", 1, model.SeverityHigh, "open")

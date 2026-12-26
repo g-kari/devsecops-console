@@ -1,5 +1,15 @@
 # 調査案件のローカル管理
 
+## 対応一覧から検出の経緯を追う
+
+対応判断で「対応履歴」を開くと、その検出の記録者と変更前後を最新200件まで確認できます。参照の空欄は「記録なし」と表示します。案件全体の担当・理由・版は下記の `case show` で確認します。
+
+設計の参考にした [AiSOC の Alerts Queue と Investigation Rail](https://github.com/beenuar/AiSOC/tree/586ee139707cb2594c02ac6d39049fb6e512767d) は [GNU Affero General Public License v3.0（AGPL-3.0）](https://github.com/beenuar/AiSOC/blob/586ee139707cb2594c02ac6d39049fb6e512767d/LICENSE) です。一覧の文脈を保ち、調査の経緯と詳細を切り替える考え方を参考にしました。コード、画像、ルールは取り込まず、Console の既存の記録と部品で独自に実装しています。
+
+また、[OpenCodeReview](https://github.com/alibaba/open-code-review/tree/428089487c36fb6a6212076958ef53b389d25ff9)（[Apache License 2.0](https://github.com/alibaba/open-code-review/blob/428089487c36fb6a6212076958ef53b389d25ff9/LICENSE)）が指摘を該当箇所に結び付ける考え方を参考に、履歴ごとの「イベントIDを確認」を独自に実装しました。保存された ID がある場合に、検出詳細 JSON の `events[].id` と照合できます。外部のレビュー処理やコードは組み込んでいません。
+
+## 案件の単位
+
 複数の検出を1件の調査案件にまとめ、担当・期限・判断理由・次の行動を引き継ぐための機能です。案件を終了しても、元の検出、証拠、対応状態、通知や承認フローは変わりません。
 
 ## 案件を作る
