@@ -64,6 +64,8 @@ npm run build-storybook
 
 [Storybook の Vitest アドオン](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon)を使って全ストーリーをライトとダークで実行します。操作例の `play` が失敗した場合や [axe が違反を検出した場合](https://storybook.js.org/docs/writing-tests/accessibility-testing)はテストが失敗します。Storybook の開発サーバーを別途起動する必要はありません。
 
+同じコマンドで強制配色のブラウザー試験も実行します。明暗それぞれで色見本と表示中のトークン値が一致し、説明文はシステム配色、余白の棒は文字と同じ色になることを確認します。
+
 既に Chrome がある Linux 環境では、`design-system` で次のように実行します。
 
 ```sh
