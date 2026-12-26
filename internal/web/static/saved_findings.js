@@ -308,12 +308,15 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '') {
+      // The delete button becomes disabled while the catalog is reloaded.
+      const deleting = command?.get('action') === 'delete' && document.activeElement === element('delete');
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      if (deleting) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -379,12 +382,15 @@
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
         }
-        return true;
       } catch {
         if (transfer !== request) return;
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
       }
+      if (deleting && document.activeElement === access) {
+        (catalog.disabled ? element('refresh') : catalog).focus();
+      }
+      return !!context;
     }
 
     function change(remove) {

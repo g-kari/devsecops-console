@@ -344,6 +344,31 @@ test('private history reloads the current owner and revision without serializing
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+for (const [scenario, target] of [
+  ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
+]) {
+  test('private delete respects keyboard focus: ' + scenario, async () => {
+    const post = Promise.withResolvers();
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=high', revision: 1 };
+    let items = [item, { ...item, id: 'two', name: '担当確認' }];
+    if (scenario === 'last') items.pop();
+    const fetch = (url, options) => options.method === 'POST' ? post.promise : {
+      ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'once' }),
+    };
+    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    selectPrivate();
+    field('delete').focus();
+    field('delete').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    if (scenario !== 'failed') items = items.slice(1);
+    post.resolve(scenario === 'failed' ? { ok: false, status: 500 } :
+      { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+  });
+}
+
 // Two tabs share one synthetic session and its one-use token. No cookies,
 // network, browser storage or external identity service are involved.
 function mockSession() {
