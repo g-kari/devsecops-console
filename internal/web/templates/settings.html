@@ -312,6 +312,24 @@
             </select>
           </td>
         </tr>
+        <tr id="web-port-summary">
+          <th>Web UI待受ポート</th>
+          <td>
+            <div class="field-hint-block">現在の設定値: <strong id="web-port-configured">{{if eq .Config.Web.Port 0}}0（自動割当）{{else}}{{.Config.Web.Port}}{{end}}</strong></div>
+            <div class="field-hint-block">プロセス起動時の構成: <strong id="web-port-startup">{{if not .StartupPortKnown}}未確認{{else if eq .StartupPort 0}}0（自動割当）{{else}}{{.StartupPort}}{{end}}</strong></div>
+            <p class="field-hint">{{if not .StartupPortKnown}}起動時の構成が確認できません。{{else if ne .Config.Web.Port .StartupPort}}ポート設定の反映には再起動が必要です。{{else}}ポート設定の差分なし。{{end}}</p>
+            <p class="field-hint">実際の待受状態・疎通は未確認です。自動割当時の実際のポート番号も示していません。この画面では変更しません。変更する場合は既存の起動時設定を利用してください。</p>
+          </td>
+        </tr>
+        <tr id="web-host-summary">
+          <th>Web UI待受ホスト</th>
+          <td>
+            <div class="field-hint-block">現在の設定値（区分）: <strong id="web-host-configured">{{if .WebHost.Configured}}{{.WebHost.Configured}}{{else}}未確認{{end}}</strong></div>
+            <div class="field-hint-block">プロセス起動時の構成（区分）: <strong id="web-host-startup">{{if .WebHost.Startup}}{{.WebHost.Startup}}{{else}}未確認{{end}}</strong></div>
+            <p class="field-hint">{{if .WebHost.Comparison}}{{.WebHost.Comparison}}{{else}}ホスト設定の差分は未確認{{end}}</p>
+            <p class="field-hint">実際の待受状態・名前解決・公開範囲は未確認です。個別のIPアドレスやホスト名は表示しません。この画面では変更しません。</p>
+          </td>
+        </tr>
         <tr>
           <th><label for="disable_approval">承認/却下機能</label></th>
           <td>
