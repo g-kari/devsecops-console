@@ -4,8 +4,13 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../internal/web/templates/settings.html', import.meta.url), 'utf8');
-const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-  .find(([, code]) => code.includes('codex-auth-refresh'))[1];
+const marker = '<script id="codex-status-script">';
+const start = html.indexOf(marker);
+assert.notEqual(start, -1, 'missing Codex status script');
+assert.equal(html.lastIndexOf(marker), start, 'duplicate Codex status script');
+const end = html.indexOf('</script>', start + marker.length);
+assert.ok(end > start, 'missing end of Codex status script');
+const script = html.slice(start + marker.length, end);
 
 for (const failed of [false, true]) {
   test('late Codex status cannot replace the latest check, latest failed: ' + failed, async () => {

@@ -938,7 +938,7 @@ function initMembers(root) {
 initMembers(document);
 </script>
 {{if eq .Config.Evaluator.Provider "codex"}}
-<script>
+<script id="codex-status-script">
 (function() {
   const badge = document.getElementById('codex-auth-status');
   let latest = 0;
