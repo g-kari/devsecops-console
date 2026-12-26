@@ -21,7 +21,13 @@
     <p>このページに一致する記録がありません。未収集のデータは含まれません。</p>
   {{end}}
   <nav class="pagination" aria-label="検索結果のページ">
-    {{if gt .Page.Offset 0}}<button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Previous}}">前へ</button>{{end}}
+    {{if and .Page.Total (gt .Page.Offset 0)}}
+      {{if ge .Previous .Page.Total}}
+        <button type="button" class="btn btn-ghost interactive-scale" data-offset="0">先頭へ</button>
+      {{else}}
+        <button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Previous}}">前へ</button>
+      {{end}}
+    {{end}}
     <span class="pagination-info">{{.First}}{{if ne .First .Last}}–{{.Last}}{{end}} / {{.Page.Total}} 件</span>
     {{if and (lt .Next .Page.Total) (le .Next 1000000)}}<button type="button" class="btn btn-ghost interactive-scale" data-offset="{{.Next}}">次へ</button>{{end}}
   </nav>
