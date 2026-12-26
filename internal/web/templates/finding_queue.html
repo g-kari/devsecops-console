@@ -67,7 +67,15 @@
   {{else}}
     <div class="finding-empty"><h3>一致する Finding がありません</h3>
       {{if or .Query.Search .Query.Source .Query.Severity .Query.SourceStatus .Query.AssetID .Query.CVEID .Query.Offset}}
-        <p>検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。</p><a class="btn btn-ghost" href="/findings">すべての Findings を見る</a>
+        <p>検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。</p>
+        {{if .Query.Offset}}
+        <form method="get" action="/findings" class="finding-empty-recovery">
+          {{range $name, $values := .SwitchFields}}{{if ne $name "offset"}}<input type="hidden" name="{{$name}}" value="{{index $values 0}}">{{end}}{{end}}
+          <input type="hidden" name="view" value="{{.Query.View}}">
+          <button type="submit" class="btn btn-primary">現在の条件で先頭へ</button>
+        </form>
+        {{end}}
+        <a class="btn btn-ghost" href="/findings">すべての Findings を見る</a>
       {{else}}{{template "monitoringSetup"}}{{end}}
     </div>
   {{end}}
