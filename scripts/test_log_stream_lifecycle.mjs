@@ -8,6 +8,8 @@ function element() {
   return {children:[],className:'',textContent:'',innerHTML:'',classList:{add(){},remove(){}},
     setAttribute(k,v){this[k]=v;},get childElementCount(){return this.children.length;},
     get firstElementChild(){return this.children[0];},removeChild(n){this.children.splice(this.children.indexOf(n),1);},
+    prepend(n){this.children.unshift(n);},
+    replaceChildren(fragment){this.innerHTML='';this.children=fragment.children;fragment.children=[];},
     appendChild(n){this.children.push(n);},remove(){}};
 }
 for(const file of ['layout.html','logs.html']) {
@@ -23,6 +25,7 @@ for(const file of ['layout.html','logs.html']) {
   }
   const window={addEventListener(name,fn){const list=handlers.get(name)??[];list.push(fn);handlers.set(name,list);}};
   const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},querySelectorAll(){return[];},createElement:element};
+  document.createDocumentFragment=element;
   const fire=name=>{for(const fn of handlers.get(name)??[])fn({persisted:true});};
   runInNewContext(code,{window,document,EventSource,location:{pathname:'/logs'},setTimeout:fn=>fn()},{timeout:1000});
   assert.equal(streams.length,1,`${file}: initial stream`);
@@ -51,7 +54,28 @@ for(const file of ['layout.html','logs.html']) {
     stale.onerror();assert.equal(status.textContent,'● ライブ','stale errors must not alter restored status');
     const container=nodes.get('log-container');container.innerHTML='old history';
     current.onmessage({data:JSON.stringify({message:'synthetic',level:'info',ts:'00:00'})});
+    const send=message=>current.onmessage({data:JSON.stringify({message,level:'info',ts:'00:01'})});
+    send('second');
+    assert.equal(container.innerHTML,'old history','partial replay must not erase the last snapshot');
+    stale.handlers.ready();
+    assert.equal(container.innerHTML,'old history');
+    current.handlers.ready();
     assert.equal(container.innerHTML,'','restored log history replaces old snapshot');
+    assert.equal(container.childElementCount,2);
+    assert.match(container.children[0].innerHTML,/second/);
+    assert.match(container.children[1].innerHTML,/synthetic/);
+    assert(container.children.every(row=>row.className==='log-entry'));
+    send('live');
+    assert.match(container.children[0].innerHTML,/live/);
+    assert.match(container.children[0].className,/log-entry-new/);
+    current.onerror();current.onopen();send('partial');
+    current.onerror();current.onopen();current.handlers.ready();
+    assert.equal(container.childElementCount,0);
+    assert.equal(nodes.get('empty-msg').hidden,false);
+    send('after reconnect');
+    assert.equal(nodes.get('empty-msg').hidden,true);
+    assert.equal(container.childElementCount,1);
+    assert.match(container.children[0].innerHTML,/after reconnect/);
   }
   for(let i=0;i<12;i++){fire('pagehide');fire('pageshow');assert.equal(streams.filter(s=>!s.closed).length,1,'repeat navigation leaks streams');}
   fire('pagehide');assert(streams.every(s=>s.closed));
