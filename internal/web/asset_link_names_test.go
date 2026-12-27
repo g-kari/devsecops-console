@@ -32,7 +32,7 @@ func TestAssetActionLinkNames(t *testing.T) {
 		"asset-e": `web<span class="assistive">　role　aws　alpha　west`,
 		"asset-f": `不明<span class="assistive">　asset-f　a&amp;b`,
 	} {
-		want := `href="/assets/` + id + `?assets_query=limit%3D50%26offset%3D0">` + name + `</span></a>`
+		want := `id="asset-link-` + id + `" href="/assets/` + id + `?assets_query=limit%3D50%26offset%3D0">` + name + `</span></a>`
 		if !strings.Contains(body, want) {
 			t.Errorf("missing asset detail link %s", want)
 		}
