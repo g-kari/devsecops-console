@@ -30,13 +30,24 @@ jobs:
           CREATE_TAG: ${{ github.event.inputs.create_tag }}
         run: |
           set -euo pipefail
+          check_revision() {
+            local label=$1 ref=$2 expected=$3 actual
+            if actual=$(git rev-parse --verify --quiet "$ref") && test "$actual" = "$expected"; then
+              return 0
+            fi
+            # Only full commit IDs may appear in diagnostics.
+            [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || expected=invalid
+            [[ "$actual" =~ ^[0-9a-f]{40}$ ]] || actual=unavailable
+            printf 'UI gallery mismatch: %s %s expected=%s actual=%s\n' "$label" "$ref" "$expected" "$actual" >&2
+            return 1
+          }
           # Confirm the checkout before using any scripts or parent revisions.
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          check_revision checkout HEAD "$GITHUB_SHA"
           # A workflow_dispatch may switch to an older tag without the launcher.
           cp scripts/prepare_ci_browser.sh "$RUNNER_TEMP/prepare_ci_browser.sh"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
-            test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+            check_revision base HEAD^1 "$BASE_SHA"
+            check_revision head HEAD^2 "$HEAD_SHA"
             git switch --detach "$HEAD_SHA"
           else
             [[ "$RELEASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
