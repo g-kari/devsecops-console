@@ -24,4 +24,12 @@
 </div>
 {{else}}<div class="finding-empty"><h3>一致する Asset がありません</h3><p>検索条件を確認してください。記録がない対象を、未検査または安全とは判定できません。</p><a href="/assets">条件をリセット</a></div>{{end}}
 <nav class="pagination" aria-label="Assets のページ">{{if .PreviousURL}}<a class="btn btn-ghost" rel="prev" href="{{.PreviousURL}}#asset-first" aria-label="前へ、{{.PreviousRange}}">前へ</a>{{end}}<span class="pagination-info">最大 {{.Page.Limit}} 件ずつ表示</span>{{if .NextURL}}<a class="btn btn-ghost" rel="next" href="{{.NextURL}}#asset-first" aria-label="次へ、{{.NextRange}}">次へ</a>{{end}}</nav></section>
+{{if .Page.Items}}
+<script data-cfasync="false">
+  // On history traversal WebKit can focus the fragment before restoring a different scroll position.
+  if (location.hash === '#asset-first' && performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+    document.querySelector('a[name="asset-first"]')?.removeAttribute('name');
+  }
+</script>
+{{end}}
 {{end}}
