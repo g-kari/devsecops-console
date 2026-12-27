@@ -14,7 +14,7 @@ func TestSavedSearchVisibleAlertReferences(t *testing.T) {
 		seedConsoleDependabot(t, db, "service", 420, "CVE-2099-0001"): "dependabot #420",
 	}
 	trivy, _ := seedConsoleTrivy(t, db)
-	labels[trivy] = "trivy"
+	labels[trivy] = "trivy · container_image"
 	browserQASeedSources(t, db, time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC))
 	f, h := privateFixture(t, srv, searchDB(t), "reader")
 	item := privatePost(t, h, f, privateForm("初動確認", "view=cve&limit=2"), http.StatusOK)
