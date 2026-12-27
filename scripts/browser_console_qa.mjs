@@ -1750,6 +1750,32 @@ async function main() {
     assert.equal(savedWidth.innerWidth, width, 'unexpected saved search viewport width');
     assert.equal(savedWidth.width, savedWidth.clientWidth, 'saved Trivy asset widened the document');
     assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
+    // A stationary pointer can hover a digest as Tab scrolls the page.
+    // Expanding it then would push the next focused action below the viewport.
+    await client.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:1,y:1}, session);
+    const point=await ev(session, `(()=>{
+      const asset=document.querySelector('#saved-result .finding-asset-link[data-digest]');
+      asset.scrollIntoView({block:'center',behavior:'instant'});
+      const rect=asset.getBoundingClientRect();
+      return {x:rect.left+8,y:rect.top+8,height:rect.height};
+    })()`);
+    await client.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:point.x,y:point.y}, session);
+    const edit=await ev(session, `(()=>{
+      const asset=document.querySelector('#saved-result .finding-asset-link[data-digest]:hover');
+      const action=asset.closest('article').querySelector('.deployment-edit');
+      const height=asset.getBoundingClientRect().height;
+      asset.focus({preventScroll:true});
+      window.scrollBy({top:action.getBoundingClientRect().bottom-innerHeight,behavior:'instant'});
+      return {id:action.id,height};
+    })()`);
+    assert.equal(edit.height, point.height, 'hovering a saved digest shifted subsequent actions');
+    await key(session, 'Tab', 'Tab', 9);
+    await until(session, `(()=>{
+      const action=document.activeElement, rect=action.getBoundingClientRect();
+      const style=getComputedStyle(action);
+      const ring=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+      return action.id===${JSON.stringify(edit.id)} && ring>0 && rect.top>=ring && rect.bottom+ring<=innerHeight;
+    })()`, 'saved deployment action and focus outline in view');
     // This public fixture has no catalog. Reproduce the layout state after losing context.
     const recovery=await ev(session, `(()=>{
       const form=document.querySelector('#saved-form');
