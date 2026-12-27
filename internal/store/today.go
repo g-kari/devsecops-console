@@ -13,7 +13,7 @@ import (
 
 // TodayItem contains only public assignment and evidence labels, never case notes.
 type TodayItem struct {
-	ID, Name, Status                                          string
+	ID, Name, Repository, Status                              string
 	Severity                                                  model.Severity
 	Owner                                                     int
 	Due                                                       time.Time
@@ -30,7 +30,7 @@ type TodayPage struct {
 
 // Use the existing earliest open case. Only compare observations belonging to
 // this finding. Never treat an environment name alone as proof of a deployed version.
-const todaySQL = `SELECT f.id,f.canonical_key,f.severity,f.source_status,
+const todaySQL = `SELECT f.id,f.canonical_key,coalesce(a.native_id,''),f.severity,f.source_status,
  CASE WHEN c.owner IS NULL THEN 0 ELSE dense_rank() OVER (ORDER BY c.owner IS NULL,c.owner) END,
  coalesce(c.due,''),coalesce(json_extract(x.value,'$.start'),''),coalesce(json_extract(x.value,'$.until'),''),coalesce(json_extract(x.value,'$.revoked'),''),
  EXISTS(SELECT 1 FROM finding_contexts fc WHERE fc.finding_id=f.id AND fc.asset_id=f.asset_id
@@ -66,6 +66,7 @@ func (s *Store) QueryToday(ctx context.Context, at time.Time, owner int, filter 
 	}
 	args := append([]any{strings.TrimSuffix(at.UTC().Format(time.RFC3339Nano), "Z")}, scope.args...)
 	rows, err := tx.QueryContext(ctx, todaySQL+scope.table+" f "+assignmentJoin+`
+ LEFT JOIN assets a ON a.id=f.asset_id AND a.provider='github' AND a.type='repository'
  LEFT JOIN investigation_revisions rev ON rev.case_id=c.case_id AND rev.revision=(SELECT max(revision) FROM investigation_revisions WHERE case_id=c.case_id)
  LEFT JOIN json_each(rev.body_json,'$.exceptions') x ON x.key=f.id
  WHERE f.source_status IN ('active','unknown') LIMIT 50001`, args...)
@@ -83,7 +84,7 @@ func (s *Store) QueryToday(ctx context.Context, at time.Time, owner int, filter 
 		}
 		var item TodayItem
 		var due, start, end, revoked, reopen string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Severity, &item.Status, &item.Owner, &due, &start, &end, &revoked, &item.Production, &reopen); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Repository, &item.Severity, &item.Status, &item.Owner, &due, &start, &end, &revoked, &item.Production, &reopen); err != nil {
 			return TodayPage{}, fmt.Errorf("scan today row: %w", err)
 		}
 		maxOwner = max(maxOwner, item.Owner)

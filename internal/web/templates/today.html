@@ -29,7 +29,7 @@
   </details>
   <ul class="console-record-list">
   {{range .Page.Items}}
-    <li><h3 class="today-subject"><a href="/findings/{{.ID}}">{{findingOrUnknown .Name}}</a> <span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}不明{{end}}</span></h3>
+    <li><h3 class="today-subject"><a href="/findings/{{.ID}}">{{findingOrUnknown .Name}}{{with .Repository}} ／ {{.}}{{end}}</a> <span class="badge {{findingSeverityClass .Severity}}">{{if .Severity}}{{.Severity}}{{else}}不明{{end}}</span></h3>
       <p>{{if .Owner}}担当グループ {{.Owner}}{{else}}未割当{{end}} ／ {{if .Due.IsZero}}期限未設定{{else}}期限 {{findingTime .Due}} UTC{{end}}</p>
       <p>{{.Reason}}</p>
     </li>
