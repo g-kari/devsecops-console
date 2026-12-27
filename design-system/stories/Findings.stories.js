@@ -55,6 +55,7 @@ function evidence(row) {
 }
 
 function entry(row) {
+  const assetType = row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
   const [name, version, , fixed] = row.version.split(' ');
   const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
   return `<li><article class="finding-item">
@@ -74,7 +75,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
-        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : ''}
+        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}
       </a></h3>
     </div>
     <div class="finding-status">
@@ -82,7 +83,7 @@ function entry(row) {
       <span>${statuses[row.status]}</span>
     </div>
     <details class="finding-origin">
-      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span></summary>
+      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span>${assetType}</summary>
       <div class="finding-source-note"><p>${row.title}</p><p>${row.reason}</p></div>
       ${evidence(row)}
     </details>
@@ -406,7 +407,7 @@ export const Queue = {
   args: { view: 'list' },
   argTypes: { view: { name: '観点', options: Object.keys(views), control: { type: 'select', labels: views } } },
   render: queue,
-  play: interaction(async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, canvasElement, userEvent }) => {
     const view = canvas.getByRole('combobox', { name: '観点' });
     const change = canvas.getByRole('button', { name: '切り替え' });
     const initial = view.value;
@@ -423,6 +424,11 @@ export const Queue = {
       const row = rows.find(item => item.id === record.dataset.record);
       const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '';
       await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + suffix + '$'));
+    }
+    for (const row of rows) {
+      const summary = canvasElement.querySelector('#record-' + row.id).closest('article').querySelector('.finding-origin summary');
+      const suffix = row.source === 'trivy' ? ' 種別 ' + row.assetType : '';
+      await expect(summary).toHaveTextContent(row.source + ' · 2099-05-10 ' + row.observed + ' UTC' + suffix);
     }
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
