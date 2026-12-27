@@ -110,6 +110,10 @@ function reportDaysFixture() {
   assert.ok(script);
   const attributes = new Map();
   const days = {
+    closest(selector) {
+      assert.equal(selector, '.field');
+      return { scrollIntoView() { assert.equal(error.hidden, false); } };
+    },
     addEventListener(type, fn) { this[type] = fn; },
     setAttribute(name, value) { attributes.set(name, value); },
     removeAttribute(name) { attributes.delete(name); },
@@ -129,6 +133,9 @@ test('report days retains correction guidance after failed submission until vali
   assert.equal(days.input, undefined);
   assert.equal(error.textContent, '');
   days.invalid();
+  assert.equal(error.hidden, false);
+  assert.equal(attributes.get('aria-invalid'), 'true');
+  assert.match(error.textContent, /1〜90の整数/);
   days.input();
   assert.equal(error.hidden, false);
   assert.equal(attributes.get('aria-invalid'), 'true');
