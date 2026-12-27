@@ -274,7 +274,7 @@ function queue({ view, expanded = false, records = rows } = {}) {
   function openPane(opener, kind, title, backLabel, content, tools = '') {
     const parent = opener.closest('.fc-pane');
     trimAfter(parent);
-    (opener.closest('.finding-item') || opener).setAttribute('aria-current', 'true');
+    opener.setAttribute('aria-current', 'true');
     const pane = document.createElement('section');
     pane.className = 'fc-pane fc-' + kind;
     pane.setAttribute('aria-labelledby', 'heading-' + kind);
