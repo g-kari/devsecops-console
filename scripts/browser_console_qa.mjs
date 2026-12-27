@@ -1729,6 +1729,26 @@ async function main() {
     });
     assert(ratio>=4.5, `${label} hover contrast below 4.5:1`);
   }
+  async function savedAssetScroll(session) {
+    // Mobile emulation can scale the overflowing document and report zero scrollX.
+    const width=360;
+    await client.call('Emulation.setDeviceMetricsOverride', {
+      width, height:844, screenWidth:width, screenHeight:844, mobile:false, deviceScaleFactor:1
+    }, session);
+    await navigate(session, fixture.origins.primary+'/findings/saved');
+    await ev(session, `document.querySelector('#saved-source').value='trivy';
+      document.querySelector('#saved-run').click()`);
+    await until(session, "!!document.querySelector('#saved-result .finding-asset-link[data-digest] > .assistive')", 'saved Trivy asset context');
+    const savedWidth=await ev(session, `(()=>{
+      const root=document.documentElement;
+      window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+      const result={width:root.scrollWidth,scrollX:window.scrollX};
+      window.scrollTo({left:0,behavior:'instant'});
+      return result;
+    })()`);
+    assert.equal(savedWidth.width, width, 'saved Trivy asset widened the document');
+    assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
+  }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
     await navigate(session, base+'/assets');
@@ -2162,6 +2182,9 @@ async function main() {
           streamFailure.checkpoint();
           assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
         }
+      } else {
+        await savedAssetScroll(session);
+        streamFailure.checkpoint();
       }
       await fetchDecisions.drain();
       if(viewport.mobile)tcpMarks.targetClose=monotonicMs();
