@@ -58,19 +58,24 @@ func TestOfflineSBOMValidatesBeforeOpenAndReadsOnlyRequestedDistribution(t *test
 func TestOfflineSBOMReportsBusyAndInvalidDatabaseSeparately(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private-value.sqlite")
 	args := []string{"--asset", "payments", "--build", "007", "--artifact", "sha256:" + strings.Repeat("a", 64), "--kind", "sbom", "--status", "missing", "--observed-at", "2026-12-01T01:00:00Z", "--db", path}
-	checkFailure := func(code string) {
+	checkFailure := func(codes ...string) {
 		t.Helper()
 		var out bytes.Buffer
 		err := execute(args, bytes.NewReader(nil), &out)
-		if err == nil || !strings.Contains(err.Error(), code) || strings.Contains(err.Error(), "private-value") || out.Len() != 0 {
-			t.Fatalf("want sanitized %s failure without receipt, got %v %s", code, err, out.String())
+		if err == nil || strings.Contains(err.Error(), "private-value") || out.Len() != 0 {
+			t.Fatalf("want sanitized failure without receipt, got %v %s", err, out.String())
+		}
+		for _, code := range codes {
+			if !strings.Contains(err.Error(), code) {
+				t.Errorf("missing diagnostic %q in %v", code, err)
+			}
 		}
 	}
 	bad := bytes.Repeat([]byte("private-value"), 32)
 	if err := os.WriteFile(path, bad, 0600); err != nil {
 		t.Fatal(err)
 	}
-	checkFailure("SQLITE_NOTADB")
+	checkFailure("SQLITE_NOTADB", "base schema migration")
 	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, bad) {
 		t.Fatalf("invalid file modified: %v", err)
 	}
@@ -90,7 +95,7 @@ func TestOfflineSBOMReportsBusyAndInvalidDatabaseSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	checkFailure("SQLITE_BUSY")
+	checkFailure("SQLITE_BUSY", "base schema migration")
 }
 
 func TestOfflineSBOMThreeWriters(t *testing.T) {
@@ -221,5 +226,78 @@ func TestOfflineSBOMExplicitHistoryOffsetAndDryRunStillWork(t *testing.T) {
 		if err := execute(join(append([]string{"--db", path}, flags...)...), r, &out); err != nil || r.reads != 0 || out.Len() == 0 {
 			t.Fatalf("read mode %v err=%v reads=%d output=%d", flags, err, r.reads, out.Len())
 		}
+	}
+}
+
+func TestOfflineSBOMReportsSecurityMigrationWithoutPrivateData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private-value.sqlite")
+	db, err := store.NewWithPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec("DELETE FROM app_migrations WHERE version=2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO alert_records(owner,repo,number,alert_json,state,notified_at)
+	  VALUES('synthetic','repo',1,'{"number":"private-value"}','open','2026-12-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--asset", "payments", "--build", "007", "--artifact", "sha256:" + strings.Repeat("a", 64), "--kind", "sbom", "--status", "missing", "--observed-at", "2026-12-01T01:00:00Z", "--db", path}
+	var out bytes.Buffer
+	err = execute(args, bytes.NewReader(nil), &out)
+	if err == nil || !strings.Contains(err.Error(), "security schema migration") || strings.Contains(err.Error(), "private-value") || out.Len() != 0 {
+		t.Fatalf("want sanitized migration stage and no receipt; got %v, length %d", err, out.Len())
+	}
+	raw, err = sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	var count int
+	if err := raw.QueryRow("SELECT COUNT(*) FROM alert_records WHERE number=1").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("legacy record not preserved: %d %v", count, err)
+	}
+	var migration int
+	if err := raw.QueryRow("SELECT COUNT(*) FROM app_migrations WHERE version=2").Scan(&migration); err != nil || migration != 0 {
+		t.Fatalf("failed migration advanced marker: %d %v", migration, err)
+	}
+}
+
+func TestOfflineSBOMWriterUsesBoundedBusyTimeout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "synthetic.sqlite")
+	db, err := sql.Open("sqlite", localWriterDSN(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var millis int
+	if err := db.QueryRow("PRAGMA busy_timeout").Scan(&millis); err != nil || millis != 2000 {
+		t.Fatalf("expected driver busy_timeout of 2000ms, got %d: %v", millis, err)
+	}
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	other, err := sql.Open("sqlite", path+"?_busy_timeout=0&_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if otherTx, err := other.BeginTx(t.Context(), nil); err == nil {
+		_ = otherTx.Rollback()
+		t.Fatal("writer transaction did not reserve the database before reading")
+	} else if !strings.Contains(databaseError("fixture", err).Error(), "SQLITE_BUSY") {
+		t.Fatalf("expected writer lock, got %v", err)
 	}
 }
