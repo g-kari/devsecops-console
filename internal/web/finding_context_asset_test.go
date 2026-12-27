@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,9 +33,31 @@ func TestDeploymentEditorIdentifiesTrivyAssetBeforeEditing(t *testing.T) {
 			}
 		}
 	}
-	id := seedConsoleDependabot(t, db, "portal", 1, "CVE-2099-0001")
-	body := findingsAPIRequest(t, s, http.MethodGet, "/settings/finding-context/"+id, http.StatusOK).Body.String()
-	if !strings.Contains(body, "<h1>環境と配備情報</h1>") {
-		t.Error("unexpected change to Dependabot heading")
+}
+
+func TestDeploymentEditorIdentifiesDependabotAlertBeforeEditing(t *testing.T) {
+	s, db := newFindingsAPITestServer(t)
+	ids := map[int]string{}
+	for _, number := range []int{41, 42} {
+		ids[number] = seedConsoleDependabot(t, db, "portal", number, "CVE-2099-0001")
+	}
+	for _, existing := range []bool{false, true} {
+		for number, id := range ids {
+			if existing {
+				if err := db.SaveFindingContext(t.Context(), store.FindingContext{FindingID: id, Environment: "prod"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			body := findingsAPIRequest(t, s, http.MethodGet, "/settings/finding-context/"+id, http.StatusOK).Body.String()
+			label := "アラート " + strconv.Itoa(number)
+			for _, want := range []string{
+				`<h1>環境と配備情報 <span class="finding-caption">` + label + `</span></h1>`,
+				"<title>環境と配備情報 " + label + " | DevSecOps Console</title>",
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("finding %s (existing=%t): missing %q", id, existing, want)
+				}
+			}
+		}
 	}
 }
