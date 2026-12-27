@@ -1756,7 +1756,7 @@ async function main() {
       const message=document.querySelector('#saved-message');
       const hint=document.querySelector('#saved-hint');
       const catalog=document.createElement('section');
-      catalog.id='saved-private';
+      catalog.className='card';
       const refresh=document.createElement('button');
       refresh.textContent='一覧を再取得';
       refresh.className='btn btn-ghost';
