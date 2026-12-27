@@ -512,6 +512,16 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 	nativeFuncs := map[string]any{
 		"findingTime": nativeFindingTime, "findingSeverityClass": nativeFindingSeverityClass,
 		"eventPosition": func(index int) int { return index + 1 },
+		"overviewAlertNumber": func(row store.FindingView) string {
+			if row.Source != "dependabot" || row.AssetNativeID == "" {
+				return ""
+			}
+			suffix, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(suffix); ok && err == nil && n > 0 && strconv.Itoa(n) == suffix {
+				return suffix
+			}
+			return ""
+		},
 		"findingOrUnknown": func(value string) string {
 			if value == "" {
 				return "不明"
