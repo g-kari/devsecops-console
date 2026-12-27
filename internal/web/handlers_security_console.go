@@ -37,6 +37,7 @@ type nativeAssetPage struct {
 	Query                                      store.FindingQuery
 	Rows                                       []nativeFindingRow
 	PreviousURL, NextURL, FindingsURL, BackURL string
+	PreviousRange, NextRange                   string
 }
 type nativeIntegrationsPage struct {
 	Title                        string
@@ -335,6 +336,12 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	if detail.Findings.Total > 0 {
 		data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+		if data.PreviousURL != "" {
+			data.PreviousRange = assetPageRange(max(0, query.Offset-query.Limit), query.Limit, detail.Findings.Total)
+		}
+		if data.NextURL != "" {
+			data.NextRange = assetPageRange(query.Offset+query.Limit, query.Limit, detail.Findings.Total)
+		}
 	}
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }

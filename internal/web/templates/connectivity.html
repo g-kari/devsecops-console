@@ -9,6 +9,7 @@
   </div>
 </div>
 
+<p id="connection-run-status" class="console-result-meta" role="status">まだ疎通テストを実行していません。</p>
 <div id="results" style="margin-top:1rem"></div>
 
 <script>
@@ -98,35 +99,75 @@ function addTarget(ev) {
 function runTests() {
   const btn = document.getElementById('runBtn');
   const spinner = document.getElementById('spinner');
+  const status = document.getElementById('connection-run-status');
+  if (btn.disabled) return;
   btn.disabled = true;
   spinner.style.display = 'inline';
+  status.className = 'console-result-meta';
+  status.textContent = '確認中…';
 
   initUI();
 
-  const source = new EventSource('/api/connectivity-stream');
+  const pending = new Set(TOOLS.map(t => t.type));
+  let finished = false;
+  let source;
+
+  function finish(reason) {
+    if (finished) return;
+    finished = true;
+    const complete = reason === 'done' && pending.size === 0;
+    for (const type of pending) {
+      const row = document.getElementById('row-' + type);
+      const cells = row.querySelectorAll('td');
+      cells[0].innerHTML = '<span class="finding-caption" style="white-space:nowrap">未確認</span>';
+      cells[1].textContent = '結果を受信していません。';
+    }
+    const empty = document.querySelector('#targets-placeholder td');
+    if (empty) empty.textContent = complete
+      ? '確認できる監視対象がありません。設定で監視対象を確認してください。'
+      : '監視対象の結果は未確認です。';
+    status.className = complete ? 'console-result-meta' : 'msg msg-error';
+    if (complete) {
+      status.textContent = '疎通テストの結果を受信しました。各項目の状態を確認してください。';
+    } else {
+      const explanation = reason === 'done' ? '一部の結果を受信していません。' : '通信が中断されました。';
+      status.textContent = explanation + ' 表示済みの結果のみ受信済みです。未受信の結果は未確認です。再度お試しください。';
+    }
+    if (source) source.close();
+    btn.disabled = false;
+    spinner.style.display = 'none';
+  }
+
+  try {
+    source = new EventSource('/api/connectivity-stream');
+  } catch {
+    finish('error');
+    return;
+  }
   source.onmessage = (e) => {
-    const ev = JSON.parse(e.data);
+    if (finished) return;
+    let ev;
+    try {
+      ev = JSON.parse(e.data);
+      if (!ev || typeof ev.type !== 'string') throw new TypeError('Invalid event');
+      const isResult = ev.type === 'target' || TOOLS.some(t => t.type === ev.type);
+      if (isResult && typeof ev.ok !== 'boolean') throw new TypeError('Invalid result');
+    } catch {
+      finish('error');
+      return;
+    }
     if (ev.type === 'done') {
-      const empty = document.querySelector('#targets-placeholder td');
-      if (empty) empty.textContent = '確認できる監視対象がありません。設定で監視対象を確認してください。';
-      source.close();
-      btn.disabled = false;
-      spinner.style.display = 'none';
+      finish('done');
       return;
     }
     if (ev.type === 'target') {
       addTarget(ev);
     } else {
       updateTool(ev);
+      pending.delete(ev.type);
     }
   };
-  source.onerror = () => {
-    const empty = document.querySelector('#targets-placeholder td');
-    if (empty) empty.textContent = '通信が中断されました。再度お試しください。';
-    source.close();
-    btn.disabled = false;
-    spinner.style.display = 'none';
-  };
+  source.onerror = () => finish('error');
 }
 </script>
 {{end}}
