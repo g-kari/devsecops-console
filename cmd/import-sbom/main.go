@@ -94,7 +94,11 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 	}
 	db, err := openLocal(*path, read)
 	if err != nil {
-		return databaseError("cannot open explicitly selected local database", err)
+		message := "cannot open explicitly selected local database"
+		if stage := store.SchemaMigrationStage(err); stage != "" {
+			message += " (" + stage + ")"
+		}
+		return databaseError(message, err)
 	}
 	var result any
 	ctx := context.Background()
@@ -143,5 +147,9 @@ func openLocal(path string, read bool) (*store.Store, error) {
 	// Wait only for transient SQLite contention. Reserve the writer before
 	// reading the prior receipt so concurrent imports cannot both decide to
 	// insert it. The timeout is local to this connection, in milliseconds.
-	return store.NewWithPath(absolute + "?_busy_timeout=2000&_txlock=immediate")
+	return store.NewWithPath(localWriterDSN(absolute))
+}
+
+func localWriterDSN(absolute string) string {
+	return absolute + "?_busy_timeout=2000&_txlock=immediate"
 }
