@@ -915,6 +915,8 @@
     }
     .finding-identity { display: flex; flex-direction: column; align-items: start; gap: 4px; font-size: 1rem; }
     .finding-asset-link { max-width: 100%; font-weight: 600; }
+    #saved-result .finding-asset-link:has(> .assistive) { position: relative; }
+    #saved-result .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-asset-link[data-digest]:is(:hover,:focus) { white-space: normal; }
     .finding-env, .finding-caption, .finding-section-note, .finding-topline, .finding-evidence td { font-size: .9375rem; color: var(--color-muted); }

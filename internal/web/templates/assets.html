@@ -1,6 +1,6 @@
-{{define "assetScope"}}{{with .Provider}}　{{.}}{{end}}{{with .Account}}　{{.}}{{end}}{{with .Region}}　{{.}}{{end}}{{end}}
+{{define "assetScope"}}{{with .Type}}　{{.}}{{end}}{{with .Provider}}　{{.}}{{end}}{{with .Account}}　{{.}}{{end}}{{with .Region}}　{{.}}{{end}}{{end}}
 {{define "assetActionContext"}}<span class="assistive">　{{if .NativeID}}{{.NativeID}}{{else}}{{.ID}}{{end}}{{template "assetScope" .}}</span>{{end}}
-{{define "assetDetailContext"}}<span class="assistive">{{if not .NativeID}}　{{.ID}}{{end}}{{with .Type}}　{{.}}{{end}}{{template "assetScope" .}}</span>{{end}}
+{{define "assetDetailContext"}}<span class="assistive">{{if not .NativeID}}　{{.ID}}{{end}}{{template "assetScope" .}}</span>{{end}}
 {{define "content"}}
 <header class="finding-page-heading"><h1>Assets</h1><div class="page-actions"><a href="/api/v1/assets" class="btn btn-ghost btn-sm interactive-scale">JSON</a><span class="badge badge-info">Read-only</span></div></header>
 {{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-notice">属性は保存された事実です。空欄は不明として表示し、環境や重要性を推測しません。未管理・未検査の inventory と coverage の母数は不明です。</p>{{if eq displaydetail "simple"}}</details>{{end}}

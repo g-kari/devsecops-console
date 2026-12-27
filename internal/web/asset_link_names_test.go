@@ -15,8 +15,8 @@ func TestAssetActionLinkNames(t *testing.T) {
 		{Asset: model.Asset{ID: "asset-a", Type: "function", NativeID: "web", Provider: "aws", Account: "alpha", Region: "east"}, Findings: 1},
 		{Asset: model.Asset{ID: "asset-b", Type: "function", NativeID: "web", Provider: "aws", Account: "beta", Region: "east"}, Findings: 1},
 		{Asset: model.Asset{ID: "asset-c"}},
-		{Asset: model.Asset{ID: "asset-d", Type: "function", NativeID: "web", Provider: "aws", Account: "alpha", Region: "west"}},
-		{Asset: model.Asset{ID: "asset-e", Type: "role", NativeID: "web", Provider: "aws", Account: "alpha", Region: "west"}},
+		{Asset: model.Asset{ID: "asset-d", Type: "function", NativeID: "web", Provider: "aws", Account: "alpha", Region: "west"}, Findings: 1},
+		{Asset: model.Asset{ID: "asset-e", Type: "role", NativeID: "web", Provider: "aws", Account: "alpha", Region: "west"}, Findings: 1},
 		{Asset: model.Asset{ID: "asset-f", Account: "a&b"}},
 	}
 	data := nativeAssetsPage{Title: "Assets", Query: store.ConsoleAssetQuery{Limit: 50}, Page: store.ConsoleAssetPage{Items: items, Total: len(items), Limit: 50}}
@@ -37,9 +37,12 @@ func TestAssetActionLinkNames(t *testing.T) {
 			t.Errorf("missing asset detail link %s", want)
 		}
 	}
-	for _, item := range items[:2] {
-		context := `<span class="assistive">　web　aws　` + item.Account + `　east</span></a>`
-		for _, action := range []string{`href="/findings?asset_id=` + item.ID + `">全 1 件`, `#asset-findings">案件ごとに環境を確認・入力`} {
+	for _, item := range items {
+		if item.Findings == 0 {
+			continue
+		}
+		context := `<span class="assistive">　web　` + item.Type + `　aws　` + item.Account + `　` + item.Region + `</span></a>`
+		for _, action := range []string{`href="/findings?asset_id=` + item.ID + `">全 1 件`, `href="/assets/` + item.ID + `?assets_query=limit%3D50%26offset%3D0#asset-findings">案件ごとに環境を確認・入力`} {
 			if !strings.Contains(body, action+context) {
 				t.Errorf("missing action context for %s: %s", item.ID, action)
 			}
