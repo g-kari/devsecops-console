@@ -15,13 +15,13 @@ const rows = [
     id: 'A02', asset: 'demo/worker', environment: '検証', severity: 'high', status: 'resolved',
     task: '解消の根拠を確認', reason: '検出元では解決済みです。反映と再検査の記録を確認してください。',
     title: '受注処理の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
-    source: 'trivy', observed: '10:16', epss: '3.2%（最新）',
+    source: 'trivy', assetType: 'container_image', observed: '10:16', epss: '3.2%（最新）',
   },
   {
     id: 'A03', asset: 'demo/checkout', environment: '本番', severity: 'medium', status: 'active',
     task: '利用中の版を確認', reason: '修正版の記録がなく、配備状況は未確認です。',
     title: '帳票出力の依存関係', version: 'print-sample 1.0.0', cve: '',
-    source: 'trivy', observed: '09:34',
+    source: 'trivy', assetType: 'filesystem', observed: '09:34',
   },
   {
     id: 'A04', asset: 'demo/catalog', environment: '開発', severity: 'low', status: 'suppressed',
@@ -73,7 +73,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
-        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>
+        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : ''}
       </a></h3>
     </div>
     <div class="finding-status">
@@ -420,7 +420,8 @@ export const Queue = {
     await expect(sameCVE).toHaveLength(2);
     for (const record of sameCVE) {
       const row = rows.find(item => item.id === record.dataset.record);
-      await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + '$'));
+      const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '';
+      await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + suffix + '$'));
     }
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
