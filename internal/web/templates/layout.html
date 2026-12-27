@@ -921,8 +921,8 @@
       grid-template-columns: minmax(0, 1fr);
     }
     #saved-form[inert] + #saved-message:not(:empty) { grid-row: 3; margin-bottom: var(--space-4); }
-    #saved-result .finding-asset-link:has(> .assistive) { position: relative; }
-    #saved-result .finding-asset-link > .assistive { inset-inline-start: 0; }
+    .finding-asset-link:has(> .assistive) { position: relative; }
+    .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-asset-link[data-digest]:is(:hover,:focus) { white-space: normal; }
     /* Scrolling past a stationary pointer must not expand a digest above keyboard focus. */
