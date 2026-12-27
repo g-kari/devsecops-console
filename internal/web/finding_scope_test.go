@@ -183,3 +183,24 @@ func TestTodayViewValidationAndPrivacy(t *testing.T) {
 		findingsAPIRequest(t, srv, "GET", "/security?today=1&"+q, 400)
 	}
 }
+
+func TestExcludedFindingHistoryOffersSettingsOnlyOnLocalHandler(t *testing.T) {
+	s, db := newFindingsAPITestServer(t)
+	id := seedConsoleDependabot(t, db, "service", 7, "CVE-2099-0001")
+	f, h := privateFixture(t, s, searchDB(t), "reader")
+	item := privatePost(t, h, f, privateForm("初動確認", "severity=high&limit=10"), http.StatusOK)
+	path := "/findings/" + id
+	if !strings.Contains(privateRun(t, h, f, item, 0, http.StatusOK), "href=\""+path+"\"") {
+		t.Fatal("missing detail link before exclusion")
+	}
+	postInventoryForm(t, s, "/settings/repositories/exclude", "owner=example&repo=service", http.StatusSeeOther)
+	serveAccess(t, h, f.request("GET", "/settings", nil), http.StatusForbidden)
+	history := serveAccess(t, h, f.request("GET", path, nil), http.StatusOK).Body.String()
+	const link = "href=\"/settings#monitor-targets\""
+	if !strings.Contains(history, "監視対象外の保存履歴") || strings.Contains(history, link) || !strings.Contains(history, "監視設定は管理者に確認してください。") {
+		t.Error("protected history should direct readers to an administrator instead of forbidden settings")
+	}
+	if !strings.Contains(nativeConsoleRequest(t, s, "GET", path, http.StatusOK), link) {
+		t.Error("local history lost the monitoring settings link")
+	}
+}

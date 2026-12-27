@@ -91,6 +91,7 @@ type nativeFindingDetailPage struct {
 	Investigations []store.InvestigationSummary
 	Context        deploymentView
 	HistoryOnly    bool
+	Protected      bool
 	AISettingsURL  string
 
 	Linear      []store.LinearLink
@@ -360,6 +361,7 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.HistoryOnly = detail.OutsideMonitoring(r.Context())
+	_, data.Protected = r.Context().Value(webRequestKey{}).(webRequest)
 	if !data.HistoryOnly && localAISettingsRequest(r) && detail.Finding.Source == "trivy" {
 		proof := s.proofs.Resolve(work.Evidence[id], at)
 		data.Proof = &proof
