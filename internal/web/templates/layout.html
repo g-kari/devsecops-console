@@ -645,6 +645,7 @@
     .console-sources { list-style: none; }
     .console-sources li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--color-border); padding: 10px 0; overflow-wrap: anywhere; }
     .console-table table { min-width: 820px; }
+    .console-table a[id^="asset-link-"] { scroll-margin-block: 23vh; }
     .console-table td { vertical-align: top; overflow-wrap: anywhere; max-width: 320px; }
     /* 読み上げ用の補足も横スクロールする表の内側に収める。 */
     .console-table a:has(> .assistive) { position: relative; }
@@ -1017,9 +1018,6 @@
       .finding-more-filters > summary { position: static; margin: 4px 0 0; padding-inline: 0; text-align: left; border: 0; }
       .finding-view-switch { grid-template-columns: minmax(0, 1fr) auto; }
       .finding-view-switch label { grid-column: 1 / -1; }
-    }
-    @media (forced-colors: active) {
-      .finding-sidebar .nav-link[aria-current] { outline: 2px solid Highlight; text-decoration: underline; }
     }
     .settings-actions, .settings-member { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
     .settings-list { list-style:none; margin:8px 0; }

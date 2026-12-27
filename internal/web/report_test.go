@@ -103,6 +103,16 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 		return w.Body.String()
 	}
 	body := request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345")
+	for _, want := range []string{
+		`id="report-days-help" class="text-muted"><noscript>期間は1〜90の整数`,
+		`「10.0」や「1e1」は7日間で検索されるため、10日間なら「10」と入力してください。</noscript>`,
+		`<strong id="report-days-error" hidden></strong>`,
+		`id="report-days" name="days" type="number" min="1" max="90" value="30" required aria-describedby="report-days-help report-days-error"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing report period control or guidance: %s", want)
+		}
+	}
 	if !strings.Contains(body, "次のページ") || !strings.Contains(body, "53 件") || strings.Contains(body, "advisory-25") {
 		t.Fatal("first page should show 25 articles, total count and next page")
 	}
@@ -113,10 +123,14 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	if !strings.Contains(body, "advisory-25") || strings.Contains(body, "advisory-50") {
 		t.Fatal("middle page should show the second batch of articles")
 	}
+	summary := strings.Index(body, `<p id="report-results" class="text-muted">対象期間 30 日・53 件`)
+	if summary < strings.Index(body, `id="report-filters"`) || summary >= strings.Index(body, "<article") || strings.Count(body, `id="report-results"`) != 1 {
+		t.Error("pagination should target the unique result summary between filters and articles")
+	}
 	const base = `href="/reports/vulnerabilities?cve=CVE-2026-12345&days=30&feed=example.com&page=`
 	for _, link := range []string{
-		base + `1" rel="prev" aria-label="前のページ、1ページ目">← 前のページ</a>`,
-		base + `3" rel="next" aria-label="次のページ、3ページ目">次のページ →</a>`,
+		base + `1#report-results" rel="prev" aria-label="前のページ、1ページ目">← 前のページ</a>`,
+		base + `3#report-results" rel="next" aria-label="次のページ、3ページ目">次のページ →</a>`,
 	} {
 		if !strings.Contains(html.UnescapeString(body), link) {
 			t.Errorf("page 2 missing %s", link)

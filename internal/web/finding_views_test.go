@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,6 +30,24 @@ func TestFindingLinkContextDistinguishesAssets(t *testing.T) {
 				strings.Contains(before[start:], "</a>") || !strings.Contains(before[start:], "CVE-2099-0001") {
 				t.Errorf("%s context for %s outside finding link", route, repo)
 			}
+		}
+	}
+}
+
+func TestOverviewLinksDistinguishDependabotAlertsOnSameAsset(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[int]string{}
+	for _, n := range []int{42, 44} {
+		ids[n] = seedConsoleDependabot(t, db, "service", n, "CVE-2099-0001")
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/security", http.StatusOK)
+	for n, id := range ids {
+		_, tail, found := strings.Cut(body, `<h3><a href="/findings/`+id+`">`)
+		link, _, closed := strings.Cut(tail, "</a>")
+		number := `<span class="assistive">　アラート ` + strconv.Itoa(n) + "</span>"
+		if !found || !closed || !strings.Contains(link, number) || strings.Count(link, "アラート ") != 1 ||
+			!strings.Contains(link, "資産 example/service　検出元 dependabot") {
+			t.Errorf("overview link for %s should identify alert #%d once, got %q", id, n, link)
 		}
 	}
 }

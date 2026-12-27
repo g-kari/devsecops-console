@@ -1713,6 +1713,37 @@ async function main() {
     }
     if(info.name==='integrations')for(const word of ['failed', 'running', 'partial', 'unknown', 'epss_offline', 'kev_offline', 'github_code_scanning', 'github_secret_scanning'])assert(data.text.includes(word), `recorded state/source missing ${word}`);
     await platformFonts(session, info);
+    if(info.name==='legacy-reports'&&viewport.mobile) {
+      // Reproduce the short desktop window where clicking Search scrolls past the hint.
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width:320, height:568, screenWidth:320, screenHeight:568, mobile:false, deviceScaleFactor:1
+      }, session);
+      await ev(session, `(()=>{
+        const days=document.getElementById('report-days');
+        days.focus();
+        days.value='91';
+        const submit=days.form.querySelector('button');
+        submit.scrollIntoView({block:'center'});
+        submit.focus();
+        submit.click();
+      })()`);
+      const visible=`(()=>{
+        const days=document.getElementById('report-days');
+        return document.activeElement===days &&
+          [days,document.getElementById('report-days-error')].every(el=>{
+            const r=el.getBoundingClientRect();
+            return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;
+          });
+      })()`;
+      assert(await ev(session,visible),'period and error must be visible after submission');
+      await key(session,'Tab','Tab',9);
+      assert(await ev(session,"document.activeElement.id==='report-feed'"),'Tab should advance to feed');
+      await key(session,'Tab','Tab',9,8);
+      assert(await ev(session,visible),'period and error must remain visible after returning');
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width:viewport.width, height:viewport.height, screenWidth:viewport.width, screenHeight:viewport.height, mobile:viewport.mobile, deviceScaleFactor:1
+      }, session);
+    }
     console.log(`PASS real browser ${viewport.name} ${info.name}`);
   }
   async function hoverContrast(session, selector, label) {
