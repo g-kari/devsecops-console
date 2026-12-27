@@ -344,7 +344,11 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	if len(data.Rows) > 0 {
 		const anchor = "asset-finding-first"
 		data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
-		if data.PreviousURL != "" || data.NextURL != "" {
+		// Chromium may restore a saved scroll position but still focus the URL
+		// fragment on a history traversal. Only offer the target for activated
+		// navigations when the browser sends Fetch Metadata.
+		passive := r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-User") != "?1"
+		if !passive && (data.PreviousURL != "" || data.NextURL != "") {
 			data.Rows[0].AssetPageAnchor = anchor
 		}
 		if data.PreviousURL != "" {

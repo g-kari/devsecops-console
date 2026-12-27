@@ -72,6 +72,24 @@ func TestAssetDetailPaginationTargetsFirstFindingOnly(t *testing.T) {
 	}
 }
 
+func TestAssetDetailPaginationFocusRequiresActivatedNavigationWithFetchMetadata(t *testing.T) {
+	srv, id, _ := mixedAssetDetail(t)
+	for _, user := range []string{"?1", ""} {
+		req := httptest.NewRequest(http.MethodGet, "/assets/"+id+"?source=dependabot&limit=1&offset=1", nil)
+		req.Header.Set("Sec-Fetch-Mode", "navigate")
+		if user != "" {
+			req.Header.Set("Sec-Fetch-User", user)
+		}
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || strings.Count(body, `#asset-finding-first" aria-label=`) != 2 ||
+			strings.Contains(body, `id="asset-finding-first"`) != (user == "?1") {
+			t.Errorf("Sec-Fetch-User %q: expected both page links and a focus target only on activation", user)
+		}
+	}
+}
+
 func TestAssetDetailStaleOffsetAfterRepositoryExclusion(t *testing.T) {
 	srv, id, finding := mixedAssetDetail(t)
 	path := "/assets/" + id + "?assets_query=provider%3Dgithub%26source%3Ddependabot&limit=1&offset="
