@@ -95,6 +95,23 @@ try {
     await press('Shift+Tab');
     await check(toggle, false);
   }
+  await toggle.click();
+  await first.evaluate(link => link.setAttribute('aria-current', 'page'));
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme });
+      await first.focus();
+      for (const [key, focused] of [['Tab', second], ['Shift+Tab', first]]) {
+        await press(key);
+        assert.ok(await focused.evaluate(el => el.matches(':focus-visible')));
+        assert.equal(await first.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline');
+        assert.deepEqual(await nav.locator('.nav-link').evaluateAll(links =>
+          links.filter(el => getComputedStyle(el).outlineStyle !== 'none').map(el => el.getAttribute('href'))
+        ), [await focused.getAttribute('href')], `Only focus should have a ring at ${width}px in ${colorScheme}`);
+      }
+    }
+  }
   console.log('Verified keyboard focus and disclosure labels across console navigation breakpoints');
 } finally {
   await browser.close();
