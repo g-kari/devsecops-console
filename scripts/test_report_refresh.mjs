@@ -105,15 +105,53 @@ test('editing stops the display timer even after leaving the field', () => {
   assert.match(status.textContent, /「検索」/);
 });
 
-test('report search submits integer days after correcting number input without changing other filters', () => {
+function reportDaysFixture() {
   const script = html.match(/<script id="report-days-script">([\s\S]*?)<\/script>/);
   assert.ok(script);
-  const days = {};
+  const attributes = new Map();
+  const days = {
+    closest(selector) {
+      assert.equal(selector, '.field');
+      return { scrollIntoView() { assert.equal(error.hidden, false); } };
+    },
+    addEventListener(type, fn) { this[type] = fn; },
+    setAttribute(name, value) { attributes.set(name, value); },
+    removeAttribute(name) { attributes.delete(name); },
+  };
+  const error = { textContent: '', hidden: true };
   const form = { addEventListener(type, fn) { this[type] = fn; } };
   const document = {
-    getElementById(id) { return { 'report-filters': form, 'report-days': days }[id]; },
+    getElementById(id) { return { 'report-filters': form, 'report-days': days, 'report-days-error': error }[id]; },
   };
   runInNewContext(script[1], { document });
+  return { form, days, error, attributes };
+}
+
+test('report days retains correction guidance after failed submission until valid', () => {
+  const { days, error, attributes } = reportDaysFixture();
+  days.validity = { valid: false };
+  assert.equal(days.input, undefined);
+  assert.equal(error.textContent, '');
+  days.invalid();
+  assert.equal(error.hidden, false);
+  assert.equal(attributes.get('aria-invalid'), 'true');
+  assert.match(error.textContent, /1〜90の整数/);
+  days.input();
+  assert.equal(error.hidden, false);
+  assert.equal(attributes.get('aria-invalid'), 'true');
+  assert.match(error.textContent, /1〜90の整数/);
+  days.validity.valid = true;
+  days.input();
+  assert.equal(attributes.has('aria-invalid'), false);
+  assert.equal(error.hidden, true);
+  assert.equal(error.textContent, '');
+  days.validity.valid = false;
+  days.input();
+  assert.equal(error.hidden, false);
+});
+
+test('report search submits integer days after correcting number input without changing other filters', () => {
+  const { form, days } = reportDaysFixture();
   for (const raw of ['10.0', '1e1', '10', '1.5', '1e', '', '0', '91']) {
     days.valueAsNumber = raw ? Number(raw) : NaN;
     days.validity = { valid: ['10.0', '1e1', '10'].includes(raw) };

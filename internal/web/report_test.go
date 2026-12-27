@@ -106,7 +106,8 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	for _, want := range []string{
 		`id="report-days-help" class="text-muted"><noscript>期間は1〜90の整数`,
 		`「10.0」や「1e1」は7日間で検索されるため、10日間なら「10」と入力してください。</noscript>`,
-		`id="report-days" name="days" type="number" min="1" max="90" value="30" required aria-describedby="report-days-help"`,
+		`<strong id="report-days-error" hidden></strong>`,
+		`id="report-days" name="days" type="number" min="1" max="90" value="30" required aria-describedby="report-days-help report-days-error"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing report period control or guidance: %s", want)
