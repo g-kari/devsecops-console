@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +31,32 @@ func mixedAssetDetail(t *testing.T) (*Server, string, string) {
 		t.Fatal(err)
 	}
 	return srv, items[0].Asset.ID, items[0].Finding.ID
+}
+
+func TestAssetDetailPaginationNamesMatchFilteredDestinations(t *testing.T) {
+	srv, id, _ := mixedAssetDetail(t)
+	for i := 4; i <= 5; i++ {
+		seedConsoleDependabot(t, srv.store, "multi", i, "CVE-2099-0001")
+	}
+	path := func(offset int) string {
+		return "/assets/" + id + "?assets_query=provider%3Dgithub%26offset%3D1&limit=2&offset=" + strconv.Itoa(offset) + "&source=dependabot"
+	}
+	for _, tc := range []struct {
+		offset, target int
+		rel, label     string
+	}{
+		{0, 2, "next", "次へ、3件目から4件目"},
+		{2, 4, "next", "次へ、5件目"},
+		{4, 2, "prev", "前へ、3件目から4件目"},
+		{2, 0, "prev", "前へ、1件目から2件目"},
+		{1, 0, "prev", "前へ、1件目から2件目"},
+	} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path(tc.offset), http.StatusOK)
+		want := fmt.Sprintf(`rel="%s" href="%s" aria-label="%s"`, tc.rel, path(tc.target), tc.label)
+		if !strings.Contains(html.UnescapeString(body), want) {
+			t.Errorf("offset %d: missing %s", tc.offset, want)
+		}
+	}
 }
 
 func TestAssetDetailStaleOffsetAfterRepositoryExclusion(t *testing.T) {
