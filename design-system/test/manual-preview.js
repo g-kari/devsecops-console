@@ -32,6 +32,17 @@ try {
         else assert.deepEqual(events, [], id);
       }
     }
+    const session = await page.context().newCDPSession(page);
+    async function checkHeading(suffix) {
+      const expected = '環境と配備情報' + suffix;
+      const heading = page.locator('#heading-deployment');
+      assert.ok(await heading.evaluate(node => node === document.activeElement));
+      assert.equal((await heading.innerText()).replace(/\s+/g, ' '), expected);
+      const { nodes } = await session.send('Accessibility.getFullAXTree');
+      const focused = nodes.filter(node => node.role.value === 'heading' &&
+        node.properties?.some(p => p.name === 'focused' && p.value.value));
+      assert.deepEqual(focused.map(node => node.name.value), [expected]);
+    }
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 720 });
       for (const theme of ['light', 'dark']) {
@@ -54,28 +65,36 @@ try {
           assert.equal(await article.getByRole('link', { name, exact: true }).count(), 1);
           await article.getByRole('link', { name: asset + suffix, exact: true }).focus();
           await page.keyboard.press('Tab');
-          assert.ok(await link.evaluate(node => {
+          const context = [width, theme, i].join(' ');
+          assert.ok(await link.evaluate(node => node.matches(':focus-visible')), context);
+          // Focus changes synchronously, but Chrome may still be scrolling the page.
+          await page.waitForFunction(node => {
             const box = node.getBoundingClientRect();
             return node.matches(':focus-visible') && box.left >= 0 && box.right <= innerWidth &&
               box.top >= 0 && box.bottom <= innerHeight;
-          }), [width, theme, i].join(' '));
+          }, await link.elementHandle());
+
+          await page.keyboard.press('Enter');
+          await checkHeading(suffix);
+          await page.keyboard.press('Tab');
+          const environment = page.getByLabel('環境名（必須）');
+          assert.ok(await environment.evaluate(node => node === document.activeElement), context);
+          const value = '検証用' + i;
+          await environment.fill(value);
+          await page.getByRole('button', { name: '保存して戻る' }).click();
+          assert.ok(await link.evaluate(node => node === document.activeElement), context);
+          assert.equal(await link.locator('.deployment-label').innerText(), '編集・追加');
+          await page.keyboard.press('Enter');
+          await checkHeading(suffix);
+          assert.equal(await environment.inputValue(), value);
+          await environment.fill('入力中');
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+          assert.equal(await environment.inputValue(), '入力中');
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), context);
+          await page.getByRole('link', { name: '対応一覧へ戻る' }).click();
+          assert.ok(await link.evaluate(node => node === document.activeElement), context);
         }
-        const first = links.first();
-        await first.press('Enter');
-        await page.keyboard.press('Tab');
-        const environment = page.getByLabel('環境名（必須）');
-        assert.ok(await environment.evaluate(node => node === document.activeElement));
-        await environment.fill('検証用');
-        await page.getByRole('button', { name: '保存して戻る' }).click();
-        assert.ok(await first.evaluate(node => node === document.activeElement));
-        assert.equal(await first.locator('.deployment-label').innerText(), '編集・追加');
-        await first.press('Enter');
-        assert.equal(await environment.inputValue(), '検証用');
-        await environment.fill('入力中');
-        await page.keyboard.press('Tab');
-        await page.keyboard.press('Shift+Tab');
-        assert.equal(await environment.inputValue(), '入力中');
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
     }
     console.log('Verified manual previews and explicit interactions for seven stories');

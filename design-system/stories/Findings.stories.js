@@ -313,9 +313,11 @@ function queue({ view, expanded = false, records = rows } = {}) {
 
   function openDeployment(link) {
     const row = records.find(item => item.id === link.dataset.deployment);
-    const pane = openPane(link, 'deployment', '環境と配備情報', '対応一覧へ戻る',
+    const caption = row.source === 'trivy' && row.assetType
+      ? ` <span class="finding-caption">種別 ${row.assetType}</span>` : '';
+    const pane = openPane(link, 'deployment', '環境と配備情報' + caption, '対応一覧へ戻る',
       `<form class="deployment-fields">${deploymentFields}</form>`);
-    pane.querySelector('.fc-meta').textContent = [row.asset, row.source, row.source === 'trivy' && row.assetType].filter(Boolean).join(' · ');
+    pane.querySelector('.fc-meta').textContent = [row.asset, row.source].join(' · ');
     const editor = pane.querySelector('form');
     for (const [key, value] of Object.entries(row.manual || {})) editor.elements[key].value = value;
     editor.elements.env.pattern = '.*\\S.*';
