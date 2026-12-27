@@ -915,6 +915,12 @@
     }
     .finding-identity { display: flex; flex-direction: column; align-items: start; gap: 4px; font-size: 1rem; }
     .finding-asset-link { max-width: 100%; font-weight: 600; }
+    /* When the session is unavailable, show the existing live region just below the catalog. */
+    main:has(> #saved-private ~ #saved-form[inert] + #saved-message:not(:empty)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #saved-private ~ #saved-form[inert] + #saved-message:not(:empty) { grid-row: 3; margin-bottom: var(--space-4); }
     #saved-result .finding-asset-link:has(> .assistive) { position: relative; }
     #saved-result .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
