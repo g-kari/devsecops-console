@@ -320,12 +320,19 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range data.Rows {
+		row := &data.Rows[i]
+		if row.Source == "dependabot" && row.AssetNativeID != "" {
+			number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(number); ok && err == nil && n > 0 && strconv.Itoa(n) == number {
+				row.SavedAlertNumber = number
+			}
+		}
 		// Reuse the validated detail query, including pagination and asset-list context.
-		target := data.Rows[i].Context.EditURL + "/from-asset"
+		target := row.Context.EditURL + "/from-asset"
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
-		data.Rows[i].Context.EditURL = target
+		row.Context.EditURL = target
 	}
 	query.AssetID = id
 	data.FindingsURL = "/findings?" + nativeFindingQueryValues(query).Encode()
