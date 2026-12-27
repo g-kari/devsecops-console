@@ -9,7 +9,7 @@ const rows = [
     id: 'A01', asset: 'demo/checkout', environment: '本番', severity: 'high', status: 'active',
     task: '配備版と修正版を照合', reason: '検出元に修正版の記録があります。配備状況は未確認です。',
     title: '決済 API の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
-    source: 'dependabot', observed: '10:42', epss: '3.2%（最新）',
+    source: 'dependabot', alertNumber: 41, observed: '10:42', epss: '3.2%（最新）',
   },
   {
     id: 'A02', asset: 'demo/worker', environment: '検証', severity: 'high', status: 'resolved',
@@ -27,7 +27,7 @@ const rows = [
     id: 'A04', asset: 'demo/catalog', environment: '開発', severity: 'low', status: 'suppressed',
     task: '抑制の理由を確認', reason: '検出元で抑制中です。対象と理由を確認してください。',
     title: '商品データの変換処理', version: 'sample-csv 1.4.1', cve: 'CVE-2099-0002',
-    source: 'dependabot', observed: '09:05',
+    source: 'dependabot', alertNumber: 42, observed: '09:05',
   },
 ];
 const views = { list: '最終検出順', action: '作業別', asset: '資産別', environment: '環境別', cve: 'CVE別', focus: '1件ずつ' };
@@ -58,7 +58,9 @@ function identityContext(row) {
   return row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
 }
 
-function entry(row) {
+function entry(row, mode) {
+  const alert = (mode === 'list' || mode === 'cve') && row.source === 'dependabot' && row.alertNumber
+    ? `<span class="assistive">　アラート ${row.alertNumber}</span>` : '';
   const assetType = row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
   const [name, version, , fixed] = row.version.split(' ');
   const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
@@ -79,7 +81,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
-        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}
+        ${alert}<span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}
       </a></h3>
     </div>
     <div class="finding-status">
@@ -188,7 +190,7 @@ function results(mode, filtered, start, limit, status) {
     ${!items.length ? `<div class="finding-empty"><h3>${empty}</h3><p>${retry}</p><a class="btn btn-ghost" data-reset href="#finding-q">すべての Findings を見る</a></div>` :
       Object.entries(sections).map(([name, records]) => `
         ${name ? `<div class="finding-group-heading"><strong>${name}</strong><span>${records.length} 件</span></div>` : ''}
-        <ul class="finding-list">${records.map(entry).join('')}</ul>`).join('')}
+        <ul class="finding-list">${records.map(row => entry(row, mode)).join('')}</ul>`).join('')}
     <nav class="pagination" aria-label="Findings のページ">
       ${start ? `<button type="button" class="btn btn-ghost interactive-scale" data-step="-1">${mode === 'focus' ? '前の1件' : '前へ'}</button>` : ''}
       <span class="pagination-info">${range}</span>
@@ -430,6 +432,9 @@ export const Queue = {
     await expect(sameCVE).toHaveLength(2);
     for (const record of sameCVE) {
       const row = rows.find(item => item.id === record.dataset.record);
+      if (row.source === 'dependabot') {
+        await expect(record).toHaveAccessibleName(new RegExp('アラート ' + row.alertNumber + '\\s+資産 '));
+      }
       const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '';
       await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + suffix + '$'));
     }
