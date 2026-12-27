@@ -89,7 +89,7 @@ function entry(row, mode) {
       <span>${statuses[row.status]}</span>
     </div>
     <details class="finding-origin">
-      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span>${assetType}</summary>
+      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span>${alert ? `<span class="assistive">　${row.asset} アラート ${row.alertNumber}</span>` : assetType}</summary>
       <div class="finding-source-note"><p>${row.title}</p><p>${row.reason}</p></div>
       ${evidence(row)}
     </details>
@@ -440,7 +440,7 @@ export const Queue = {
     }
     for (const row of rows) {
       const summary = canvasElement.querySelector('#record-' + row.id).closest('article').querySelector('.finding-origin summary');
-      const suffix = row.source === 'trivy' ? ' 種別 ' + row.assetType : '';
+      const suffix = row.source === 'trivy' ? ' 種別 ' + row.assetType : ' ' + row.asset + ' アラート ' + row.alertNumber;
       await expect(summary).toHaveTextContent(row.source + ' · 2099-05-10 ' + row.observed + ' UTC' + suffix);
     }
     await userEvent.selectOptions(view, 'focus');
