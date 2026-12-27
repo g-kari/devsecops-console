@@ -9,19 +9,23 @@
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
   }
 
-  // 更新ボタンが開始した再読み込みだけを追跡する。
+  // 通常の再読込と区別できるよう、明示更新は履歴を増やさず同じページへ遷移する。
   var refreshSignal;
   var focusKey = 'dashboardRefreshLink';
   function trackRefresh(event) {
-    refreshSignal = event.navigationType === 'reload' ? event.signal : null;
+    refreshSignal = event.navigationType === 'replace' ? event.signal : null;
   }
   window.addEventListener('pagehide', function() {
     var signal = refreshSignal;
     refreshSignal = null;
     var active = document.activeElement;
-    if (!signal || signal.aborted || !active.matches('a.repo-link')) return;
+    if (!signal || signal.aborted) return;
     try {
-      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: active.getAttribute('href')}));
+      sessionStorage.setItem(focusKey, JSON.stringify({
+        page: location.href, from: window.navigation.currentEntry.id,
+        link: active.matches('a.repo-link') ? active.getAttribute('href') : null,
+        x: window.scrollX, y: window.scrollY
+      }));
     } catch(e) {}
   });
 
@@ -29,11 +33,17 @@
     try {
       var saved = sessionStorage.getItem(focusKey);
       sessionStorage.removeItem(focusKey);
-      if (!saved || document.activeElement !== document.body ||
-          performance.getEntriesByType('navigation')[0].type !== 'reload') return;
+      var activation = window.navigation?.activation;
+      if (!saved || activation?.navigationType !== 'replace') return;
       var target = JSON.parse(saved);
     } catch(e) { return; }
-    if (!target || target.page !== location.href) return;
+    // 途中までしか届かなかった文書の次の遷移では、更新元の履歴 ID が一致しない。
+    if (!target?.from || target.from !== activation.from?.id ||
+        target.page !== activation.from.url || target.page.split('#')[0] !== location.href) return;
+    if (target.page !== location.href) history.replaceState(history.state, '', target.page);
+    if (document.activeElement !== document.body) return;
+    window.scrollTo(target.x, target.y);
+    if (!target.link) return;
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {
       if (link.getAttribute('href') === target.link) {
@@ -77,10 +87,16 @@
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
     var search = document.getElementById('alert-search');
     if (search.value === search.defaultValue) {
-      window.navigation?.addEventListener('navigate', trackRefresh, {once: true});
-      setTimeout(function() {
-        window.navigation?.removeEventListener('navigate', trackRefresh);
-      }, 0);
+      if (!window.navigation?.activation) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.navigation.addEventListener('navigate', trackRefresh, {once: true});
+      try {
+        // フラグメントだけの遷移を避け、更新後に元のフラグメントを戻す。
+        location.replace(location.href.split('#')[0]);
+      } finally {
+        window.navigation.removeEventListener('navigate', trackRefresh);
+      }
       return;
     }
     event.preventDefault();

@@ -40,24 +40,50 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     },
   };
   document.activeElement = options.focus ?? document.body;
+  let signal;
   const navigation = {
+    currentEntry: { id: 'source' },
+    activation: {
+      navigationType: options.type ?? 'replace',
+      from: { id: options.from ?? 'source', url: options.fromURL ?? href },
+    },
     addEventListener(type, fn) { this[type] = fn; },
     removeEventListener(type, fn) { if (this[type] === fn) delete this[type]; },
   };
-  const window = { navigation, addEventListener(type, fn) { this[type] = fn; } };
-  const performance = { getEntriesByType: () => [{ type: options.type ?? 'reload' }] };
+  const scrolls = [];
+  const window = {
+    navigation, scrollX: 0, scrollY: 250,
+    scrollTo(x, y) { scrolls.push([x, y]); },
+    addEventListener(type, fn) { this[type] = fn; },
+  };
+  const performance = {
+    timeOrigin: options.timeOrigin ?? 1000,
+    now: () => 200,
+    getEntriesByType: () => [{ type: options.type ?? 'reload' }],
+  };
   const sessionStorage = options.storage;
-  const timers = [];
+  let replaced;
+  const location = {
+    href,
+    replace(url) {
+      assert.equal(url, href.split('#')[0]);
+      replaced = true;
+      if (signal) navigation.navigate?.({ navigationType: 'replace', signal });
+    },
+  };
   const frames = [];
+  const timers = [];
   runInNewContext(script, {
-    document, window, history, location: { href }, URL, performance, sessionStorage,
+    document, window, history, location, URL, performance, sessionStorage,
     setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
   });
   document.DOMContentLoaded();
   window.pageshow();
   if (options.lateFocus) document.activeElement = options.lateFocus;
   frames.forEach(fn => fn());
-  function click(selector, signal = {}) {
+  function click(selector, nextSignal = {}) {
+    signal = nextSignal;
+    replaced = false;
     const event = {
       target: { closest: selectors => selectors.split(/\s*,\s*/).includes(selector) },
       preventDefault() { this.prevented = true; },
@@ -65,11 +91,12 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     };
     document.click?.(event);
     assert.equal(event.prevented, event.stopped);
+    if (replaced) assert.equal(event.stopped, true, 'suppress the inline reload');
     if (!event.prevented && signal) navigation.navigate?.({ navigationType: 'reload', signal });
     timers.splice(0).forEach(fn => fn());
-    return Boolean(event.stopped);
+    return Boolean(event.stopped && !replaced);
   }
-  return { document, input, status, click, replacements, window };
+  return { document, input, status, click, replacements, scrolls, window };
 }
 
 for (const view of ['cve', 'repo']) {
@@ -97,7 +124,7 @@ for (const view of ['cve', 'repo']) {
     const links = [link(12), link(1)];
     function refresh(options = {}, moved = false, signal = {}) {
       focused.length = 0;
-      const old = fixture('', '', url, '1', { storage, focus: link(1) });
+      const old = fixture('', '', url, '1', { storage, focus: link(1), timeOrigin: 900 });
       old.click('#toast-container button.toast-btn', signal);
       if (moved) old.document.activeElement = old.input;
       old.window.pagehide();
@@ -108,13 +135,32 @@ for (const view of ['cve', 'repo']) {
     assert.deepEqual(scrolled, [[1, 'center']]);
     fixture('', '', url, '1', { storage, links });
     assert.deepEqual(focused, [1], 'restore only once');
+    // A partial response never registered the pageshow handler. The old page hid at 1100.
+    for (const timeOrigin of [1000, 1100, 1101, 1200]) {
+      refresh({ timeOrigin });
+      assert.deepEqual(focused, [1], 'explicit refresh must survive clock rounding');
+      refresh({ timeOrigin, type: 'reload' });
+      assert.deepEqual(focused, [], 'a later or indistinguishable reload must ignore stale focus');
+      assert.equal(data.has('dashboardRefreshLink'), false);
+    }
+    data.set('dashboardRefreshLink', JSON.stringify({ page: url, link: '/alerts/1' }));
+    fixture('', '', url, '1', { storage, links });
+    assert.deepEqual(focused, [], 'ignore records saved without an originating entry');
     for (const options of [{ links: [link(12)] }, { focus: {} }, { lateFocus: {} },
-      { type: 'navigate' }, { type: 'back_forward' }]) {
+      { type: 'navigate' }, { type: 'back_forward' }, { type: 'traverse' },
+      { from: 'other' }, { fromURL: url + '&other' }]) {
       refresh(options);
       assert.deepEqual(focused, []);
     }
     refresh({}, true);
     assert.deepEqual(focused, []);
+    const fromURL = url + '#results';
+    const source = fixture('', '', fromURL, '1', { storage });
+    source.click('#dashboard-refresh');
+    source.window.pagehide();
+    const updated = fixture('', '', url, '1', { storage, fromURL });
+    assert.deepEqual(updated.replacements, [fromURL]);
+    assert.deepEqual(updated.scrolls, [[0, 250]]);
     for (const signal of [null, { aborted: true }]) {
       refresh({}, false, signal);
       assert.deepEqual(focused, []);
@@ -122,7 +168,7 @@ for (const view of ['cve', 'repo']) {
     for (const selector of ['#dashboard-refresh', '#toast-container button.toast-btn']) {
       focused.length = 0;
       scrolled.length = 0;
-      const old = fixture('', '', url, '1', { storage });
+      const old = fixture('', '', url, '1', { storage, timeOrigin: 900 });
       old.click(selector);
       old.document.activeElement = link(12);
       old.window.pagehide();
