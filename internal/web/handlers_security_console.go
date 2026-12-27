@@ -44,6 +44,7 @@ type nativeIntegrationsPage struct {
 	Page                         store.ConnectorStatusPage
 	AWS                          store.AWSCollectionPage
 	HasEvaluation                bool
+	InvalidAsOf                  string
 	PreviousURL, NextURL, APIURL string
 }
 
@@ -325,6 +326,8 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }
 
+var errInvalidEvaluationTime = errors.New("invalid evaluation time")
+
 func parseConsoleIntegrationQuery(raw string) (store.ConnectorStatusQuery, bool, error) {
 	values, err := parseFindingsAPIValues(raw, "source", "scope", "as_of", "limit", "offset")
 	if err != nil {
@@ -347,12 +350,12 @@ func parseConsoleIntegrationQuery(raw string) (store.ConnectorStatusQuery, bool,
 	}
 	at, err := time.Parse(time.RFC3339Nano, rawTime)
 	if err != nil || !findingPreviewTime.MatchString(rawTime) || at.IsZero() || at.Year() < 1 || at.Year() > 9999 || at.UTC().Year() < 1 || at.UTC().Year() > 9999 {
-		return query, false, fmt.Errorf("invalid evaluation time")
+		return query, false, errInvalidEvaluationTime
 	}
 	if rawTime[len(rawTime)-1] != 'Z' {
 		zone := rawTime[len(rawTime)-6:]
 		if zone[1:3] > "23" || zone[4:6] > "59" {
-			return query, false, fmt.Errorf("invalid evaluation timezone")
+			return query, false, errInvalidEvaluationTime
 		}
 	}
 	query.AsOf = at.UTC()
@@ -373,11 +376,19 @@ func (s *Server) handleNativeIntegrations(w http.ResponseWriter, r *http.Request
 		return
 	}
 	query, evaluate, err := parseConsoleIntegrationQuery(r.URL.RawQuery)
+	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if err != nil {
+		if errors.Is(err, errInvalidEvaluationTime) {
+			input := r.URL.Query().Get("as_of")
+			if validFindingsAPIText(input, 35) && !strings.ContainsFunc(input, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) {
+				data.InvalidAsOf = input
+				s.renderNativeFindings(w, r, http.StatusBadRequest, "integrations.html", data)
+				return
+			}
+		}
 		s.nativeConsoleError(w, r, http.StatusBadRequest)
 		return
 	}
-	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if evaluate {
 		data.Page, err = s.store.QueryConnectorStatusPage(r.Context(), query)
 		if err == nil && query.Source == "" && query.Scope == "" {
