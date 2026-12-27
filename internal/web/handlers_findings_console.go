@@ -27,6 +27,7 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
+	AssetPageAnchor  string
 	SavedAlertNumber string
 	QueueAlertNumber string
 

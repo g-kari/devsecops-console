@@ -341,12 +341,18 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	if backQuery != "" {
 		paging.Set("assets_query", backQuery)
 	}
-	if detail.Findings.Total > 0 {
+	if len(data.Rows) > 0 {
+		const anchor = "asset-finding-first"
 		data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+		if data.PreviousURL != "" || data.NextURL != "" {
+			data.Rows[0].AssetPageAnchor = anchor
+		}
 		if data.PreviousURL != "" {
+			data.PreviousURL += "#" + anchor
 			data.PreviousRange = assetPageRange(max(0, query.Offset-query.Limit), query.Limit, detail.Findings.Total)
 		}
 		if data.NextURL != "" {
+			data.NextURL += "#" + anchor
 			data.NextRange = assetPageRange(query.Offset+query.Limit, query.Limit, detail.Findings.Total)
 		}
 	}
