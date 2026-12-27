@@ -45,7 +45,11 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     removeEventListener(type, fn) { if (this[type] === fn) delete this[type]; },
   };
   const window = { navigation, addEventListener(type, fn) { this[type] = fn; } };
-  const performance = { getEntriesByType: () => [{ type: options.type ?? 'reload' }] };
+  const performance = {
+    timeOrigin: options.timeOrigin ?? 1000,
+    now: () => 200,
+    getEntriesByType: () => [{ type: options.type ?? 'reload' }],
+  };
   const sessionStorage = options.storage;
   const timers = [];
   const frames = [];
@@ -97,7 +101,7 @@ for (const view of ['cve', 'repo']) {
     const links = [link(12), link(1)];
     function refresh(options = {}, moved = false, signal = {}) {
       focused.length = 0;
-      const old = fixture('', '', url, '1', { storage, focus: link(1) });
+      const old = fixture('', '', url, '1', { storage, focus: link(1), timeOrigin: 900 });
       old.click('#toast-container button.toast-btn', signal);
       if (moved) old.document.activeElement = old.input;
       old.window.pagehide();
@@ -108,6 +112,15 @@ for (const view of ['cve', 'repo']) {
     assert.deepEqual(scrolled, [[1, 'center']]);
     fixture('', '', url, '1', { storage, links });
     assert.deepEqual(focused, [1], 'restore only once');
+    // A partial response never registered the pageshow handler. The old page hid at 1100.
+    for (const timeOrigin of [1100, 1101]) {
+      refresh({ timeOrigin });
+      assert.deepEqual(focused, [], 'a later or indistinguishable reload must ignore stale focus');
+      assert.equal(data.has('dashboardRefreshLink'), false);
+    }
+    data.set('dashboardRefreshLink', JSON.stringify({ page: url, link: '/alerts/1' }));
+    fixture('', '', url, '1', { storage, links });
+    assert.deepEqual(focused, [], 'ignore records saved before the timing check was introduced');
     for (const options of [{ links: [link(12)] }, { focus: {} }, { lateFocus: {} },
       { type: 'navigate' }, { type: 'back_forward' }]) {
       refresh(options);
@@ -122,7 +135,7 @@ for (const view of ['cve', 'repo']) {
     for (const selector of ['#dashboard-refresh', '#toast-container button.toast-btn']) {
       focused.length = 0;
       scrolled.length = 0;
-      const old = fixture('', '', url, '1', { storage });
+      const old = fixture('', '', url, '1', { storage, timeOrigin: 900 });
       old.click(selector);
       old.document.activeElement = link(12);
       old.window.pagehide();

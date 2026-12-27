@@ -21,7 +21,10 @@
     var active = document.activeElement;
     if (!signal || signal.aborted || !active.matches('a.repo-link')) return;
     try {
-      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: active.getAttribute('href')}));
+      sessionStorage.setItem(focusKey, JSON.stringify({
+        page: location.href, link: active.getAttribute('href'),
+        hiddenAt: performance.timeOrigin + performance.now()
+      }));
     } catch(e) {}
   });
 
@@ -33,7 +36,9 @@
           performance.getEntriesByType('navigation')[0].type !== 'reload') return;
       var target = JSON.parse(saved);
     } catch(e) { return; }
-    if (!target || target.page !== location.href) return;
+    // 更新先が途中までしか届かず記録が残っても、次の再読込には引き継がない。
+    // 更新先の読み込みは、元の文書の pagehide より前に始まっている。
+    if (!target || target.page !== location.href || !(performance.timeOrigin < target.hiddenAt)) return;
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {
       if (link.getAttribute('href') === target.link) {
