@@ -104,7 +104,7 @@
 {{end}}
 
 {{define "fcIdentity"}}
-{{template "findingSubject" .Detail.Finding}}
+{{template "findingDetailSubject" .Detail.Finding}}
 <p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
 

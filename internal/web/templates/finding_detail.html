@@ -1,7 +1,7 @@
 {{define "content"}}
 {{if .Queue}}{{template "nativeColumns" .}}{{else}}
 <div class="finding-topline"><a href="{{.BackURL}}">対応一覧へ戻る</a><a href="/api/v1/findings/{{.Detail.Finding.ID}}" class="btn btn-ghost btn-sm interactive-scale">JSON を開く</a></div>
-<header class="finding-page-heading"><div><h1>{{template "findingSubject" .Detail.Finding}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
+<header class="finding-page-heading"><div><h1>{{template "findingDetailSubject" .Detail.Finding}}</h1></div><span class="badge {{findingSeverityClass .Detail.Finding.Severity}}">{{if .Detail.Finding.Severity}}{{.Detail.Finding.Severity}}{{else}}unknown{{end}}</span></header>
 <nav class="finding-jumps" aria-label="詳細の目次"><a href="#finding-object-heading">検出記録</a><a href="#finding-asset-heading">資産</a><a href="#related">同じ CVE</a><a href="#observations-heading">証拠</a><a href="#events-heading">履歴</a></nav>
 <section class="card" aria-labelledby="finding-action-heading">
   {{if .HistoryOnly}}

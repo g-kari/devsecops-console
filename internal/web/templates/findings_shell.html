@@ -5,11 +5,17 @@
 {{define "findingLinkContext"}}<span class="assistive">　資産 {{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　検出元 {{findingOrUnknown .Source}}</span>{{end}}
 {{define "findingSubject"}}
 <span class="finding-subject">
-  {{block "findingSubjectSource" .}}{{end}}
+  {{block "findingSubjectSource" .}}
+    {{if eq .Source "trivy"}}{{with .AssetType}}<span class="finding-reference" aria-hidden="true">trivy · {{.}}</span>{{end}}{{end}}
+  {{end}}
+  {{template "findingSubjectText" .}}
+</span>
+{{end}}
+{{define "findingDetailSubject"}}<span class="finding-subject">{{template "findingSubjectText" .}}</span>{{end}}
+{{define "findingSubjectText"}}
   <strong>{{if .PackageName}}{{.PackageName}}{{else if .RuleID}}{{.RuleID}}{{else if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else}}{{.ID}}{{end}}</strong>
   {{if .PackageName}}<span>検出時の版 {{findingOrUnknown .InstalledVersion}}</span>{{if .FixedVersion}}<span class="finding-fixed">修正版 {{.FixedVersion}}</span>{{end}}{{end}}
   {{if and .VulnerabilityID (or .PackageName .RuleID (and .Title (ne .Title .VulnerabilityID)))}}<span class="finding-reference">{{.VulnerabilityID}}</span>{{end}}
-</span>
 {{end}}
 {{define "monitoringSetup"}}
 <p>初めて使う場合は監視対象を登録してください。登録済みの場合は除外設定と取得状況を確認できます。</p>
