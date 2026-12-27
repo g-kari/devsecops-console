@@ -9,13 +9,19 @@
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
   }
 
-  // 更新中に利用者が移動した場合は、元のリンクへ戻さない。
-  var refreshLink;
+  // 更新ボタンが開始した再読み込みだけを追跡する。
+  var refreshSignal;
   var focusKey = 'dashboardRefreshLink';
+  function trackRefresh(event) {
+    refreshSignal = event.navigationType === 'reload' ? event.signal : null;
+  }
   window.addEventListener('pagehide', function() {
-    if (!refreshLink || document.activeElement !== refreshLink) return;
+    var signal = refreshSignal;
+    refreshSignal = null;
+    var active = document.activeElement;
+    if (!signal || signal.aborted || !active.matches('a.repo-link')) return;
     try {
-      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: refreshLink.getAttribute('href')}));
+      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: active.getAttribute('href')}));
     } catch(e) {}
   });
 
@@ -31,7 +37,12 @@
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {
       if (link.getAttribute('href') === target.link) {
-        link.focus();
+        // ブラウザーが以前のスクロール位置を復元した後で表示する。
+        requestAnimationFrame(function() {
+          if (document.activeElement !== document.body) return;
+          link.focus();
+          if (document.activeElement === link) link.scrollIntoView({block: 'center', inline: 'nearest'});
+        });
         return;
       }
     }
@@ -58,16 +69,18 @@
         saveOpenKeys(keys);
       });
     });
-    restoreDetailFocus();
   });
+  window.addEventListener('pageshow', restoreDetailFocus, {once: true});
 
   // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
   document.addEventListener('click', function(event) {
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
     var search = document.getElementById('alert-search');
     if (search.value === search.defaultValue) {
-      var active = document.activeElement;
-      refreshLink = active.matches('a.repo-link') ? active : null;
+      window.navigation?.addEventListener('navigate', trackRefresh, {once: true});
+      setTimeout(function() {
+        window.navigation?.removeEventListener('navigate', trackRefresh);
+      }, 0);
       return;
     }
     event.preventDefault();

@@ -22,7 +22,8 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   const document = {
     body: { matches: () => false },
     querySelectorAll(selector) {
-      return selector.includes('.repo-link') ? options.links ?? [] : [];
+      if (!selector.includes('.repo-link')) return [];
+      return (options.links ?? []).map(link => ({ ...link, ownerDocument: this }));
     },
     getElementById(id) { return { 'alert-search': input, 'alert-search-status': status }[id]; },
     addEventListener(type, fn, capture) {
@@ -39,12 +40,24 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     },
   };
   document.activeElement = options.focus ?? document.body;
-  const window = { addEventListener(type, fn) { this[type] = fn; } };
+  const navigation = {
+    addEventListener(type, fn) { this[type] = fn; },
+    removeEventListener(type, fn) { if (this[type] === fn) delete this[type]; },
+  };
+  const window = { navigation, addEventListener(type, fn) { this[type] = fn; } };
   const performance = { getEntriesByType: () => [{ type: options.type ?? 'reload' }] };
   const sessionStorage = options.storage;
-  runInNewContext(script, { document, window, history, location: { href }, URL, performance, sessionStorage });
+  const timers = [];
+  const frames = [];
+  runInNewContext(script, {
+    document, window, history, location: { href }, URL, performance, sessionStorage,
+    setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
+  });
   document.DOMContentLoaded();
-  function click(selector) {
+  window.pageshow();
+  if (options.lateFocus) document.activeElement = options.lateFocus;
+  frames.forEach(fn => fn());
+  function click(selector, signal = {}) {
     const event = {
       target: { closest: selectors => selectors.split(/\s*,\s*/).includes(selector) },
       preventDefault() { this.prevented = true; },
@@ -52,20 +65,27 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     };
     document.click?.(event);
     assert.equal(event.prevented, event.stopped);
+    if (!event.prevented && signal) navigation.navigate?.({ navigationType: 'reload', signal });
+    timers.splice(0).forEach(fn => fn());
     return Boolean(event.stopped);
   }
   return { document, input, status, click, replacements, window };
 }
 
 for (const view of ['cve', 'repo']) {
-  test(view + ' refresh restores only the same still-focused detail after reordering', () => {
+  test(view + ' refresh restores the detail selected at pagehide after reordering', () => {
     const url = 'https://example.test/?view=' + view;
     const focused = [];
+    const scrolled = [];
     function link(id) {
       return {
         matches: selector => selector.includes('.repo-link'),
         getAttribute: name => name === 'href' ? '/alerts/' + id : null,
-        focus: () => focused.push(id),
+        focus() {
+          this.ownerDocument.activeElement = this;
+          focused.push(id);
+        },
+        scrollIntoView(options) { scrolled.push([id, options.block]); },
       };
     }
     const data = new Map();
@@ -75,24 +95,41 @@ for (const view of ['cve', 'repo']) {
       removeItem: k => data.delete(k),
     };
     const links = [link(12), link(1)];
-    function refresh(options = {}, moved = false) {
+    function refresh(options = {}, moved = false, signal = {}) {
       focused.length = 0;
       const old = fixture('', '', url, '1', { storage, focus: link(1) });
-      old.click('#toast-container button.toast-btn');
+      old.click('#toast-container button.toast-btn', signal);
       if (moved) old.document.activeElement = old.input;
       old.window.pagehide();
       fixture('', '', url, '1', { storage, links, ...options });
     }
     refresh();
     assert.deepEqual(focused, [1]);
+    assert.deepEqual(scrolled, [[1, 'center']]);
     fixture('', '', url, '1', { storage, links });
     assert.deepEqual(focused, [1], 'restore only once');
-    for (const options of [{ links: [link(12)] }, { focus: {} }, { type: 'navigate' }]) {
+    for (const options of [{ links: [link(12)] }, { focus: {} }, { lateFocus: {} },
+      { type: 'navigate' }, { type: 'back_forward' }]) {
       refresh(options);
       assert.deepEqual(focused, []);
     }
     refresh({}, true);
     assert.deepEqual(focused, []);
+    for (const signal of [null, { aborted: true }]) {
+      refresh({}, false, signal);
+      assert.deepEqual(focused, []);
+    }
+    for (const selector of ['#dashboard-refresh', '#toast-container button.toast-btn']) {
+      focused.length = 0;
+      scrolled.length = 0;
+      const old = fixture('', '', url, '1', { storage });
+      old.click(selector);
+      old.document.activeElement = link(12);
+      old.window.pagehide();
+      fixture('', '', url, '1', { storage, links });
+      assert.deepEqual(focused, [12]);
+      assert.deepEqual(scrolled, [[12, 'center']]);
+    }
   });
 }
 
