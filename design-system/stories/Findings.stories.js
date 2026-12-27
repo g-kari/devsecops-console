@@ -548,7 +548,7 @@ export const DeploymentEntry = {
       <div data-entries aria-live="polite"></div>
       <button class="btn btn-ghost" type="button"><span aria-hidden="true">＋ </span>環境を入力<span class="assistive">　demo/checkout quartz CVE-2099-0001</span>${identityContext(rows[2])}</button>
       <section class="deployment-entry" hidden>
-        <h2>環境と配備情報</h2>
+        <h2>環境と配備情報 <span class="finding-caption">種別 ${rows[2].assetType}</span></h2>
         <form class="deployment-fields">
           <div class="field deployment-name">
             <label for="demo-env">環境名（必須）</label>
@@ -595,6 +595,7 @@ export const DeploymentEntry = {
   },
   play: interaction(async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: '環境を入力 demo/checkout quartz CVE-2099-0001 種別 filesystem' }));
+    await expect(canvas.getByRole('heading', { name: '環境と配備情報 種別 filesystem' })).toBeVisible();
     const environment = canvas.getByLabelText('環境名（必須）');
     const version = canvas.getByLabelText('配備版（任意）');
     await userEvent.type(environment, '　 ');
