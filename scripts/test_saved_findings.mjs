@@ -8,12 +8,14 @@ const source = readFileSync(new URL('../internal/web/static/saved_findings.js', 
 function syntheticPage(width = 1366) {
   const controls = new Map();
   const defaults = { view: 'list', limit: '50' };
+  const labels = { recall: '保存条件で再検索', clear: '保存条件を削除', open: '自分の検索を実行', delete: '本人用の検索を削除' };
   const field = name => {
     if (!controls.has(name)) controls.set(name, {
+      textContent: labels[name],
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
-      focus() {}, setAttribute() {}, removeAttribute() {},
+      focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
       addEventListener(type, fn) { this[type] = fn; },
-      replaceChildren(...items) { this.items = items; this.child = items[0]; },
+      replaceChildren(...items) { this.lastElementChild = items.at(-1); this.items = items; this.child = items[0]; },
       reset() {
         for (const [key, control] of controls) {
           if (!['catalog', 'title', 'picker'].includes(key)) control.value = defaults[key] ?? '';
@@ -25,7 +27,7 @@ function syntheticPage(width = 1366) {
   const page = field('window');
   page.innerWidth = width;
   const document = Object.assign(field('document'), {
-    createElement: () => ({}), getElementById: id => field(id.slice(6)),
+    createElement: () => ({ dataset: {} }), getElementById: id => field(id.slice(6)),
   });
   class DOMParser {
     parseFromString(id) {
@@ -34,6 +36,93 @@ function syntheticPage(width = 1366) {
   }
   const start = fetch => runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
   return { field, page, start };
+}
+
+for (const moveAway of [false, true]) {
+  test('pagination respects focus while waiting, moved away: ' + moveAway, async () => {
+    const { field, start } = syntheticPage();
+    const request = Promise.withResolvers();
+    start(() => request.promise);
+    field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+    const waiting = field('document').activeElement;
+    if (moveAway) field('q').focus();
+    request.resolve({ ok: true, status: 200, text: async () => 'second page' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(field('output').child.id, 'second page');
+    assert.equal(field('document').activeElement, field(moveAway ? 'q' : 'heading'));
+    assert.equal(waiting, field('message'));
+  });
+}
+
+test('editing only the temporary name preserves searches but cancels an unfinished save', async () => {
+  const { field, start } = syntheticPage();
+  const requests = [];
+  start((url, options) => {
+    const request = Promise.withResolvers();
+    requests.push({ ...request, signal: options.signal });
+    return request.promise;
+  });
+  const edit = value => {
+    field('name').value = value;
+    field('name').input();
+    field('form').input({ target: field('name') });
+  };
+  async function finish(index) {
+    requests[index].resolve({ ok: true, status: 200, text: async () => index });
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  field('q').value = 'example';
+  field('form').submit({ preventDefault() {} });
+  edit('first');
+  assert.equal(requests[0].signal.aborted, false);
+  await finish(0);
+  edit('second');
+  assert.equal(field('output').child.id, 0);
+  field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+  edit('third');
+  await finish(1);
+  assert.equal(field('output').child.id, 1);
+  field('form').input({ target: field('q') });
+  assert.equal(field('output').child, undefined);
+  field('save').click();
+  edit('fourth');
+  assert.equal(requests[2].signal.aborted, true);
+  await finish(2);
+  assert.equal(field('name').value, 'fourth');
+  assert.equal(field('picker').value, '');
+  assert.equal(field('output').child, undefined);
+  assert.equal(requests.length, 3);
+});
+
+for (const remaining of [true, false]) {
+  test('temporary deletion keeps completed results and focuses ' + (remaining ? 'picker' : 'query'), async () => {
+    const { field, start } = syntheticPage();
+    start(async () => ({ ok: true, status: 200, text: async () => 'results' }));
+    for (const key of remaining ? ['first', 'second'] : ['second']) {
+      field('name').value = key;
+      field('q').value = key;
+      await field('save').click();
+    }
+    const result = field('output').child;
+    assert.equal(result.id, 'results');
+    field('clear').focus();
+    field('clear').click();
+    assert.equal(field('output').child, result);
+    assert.equal(field('q').value, 'second');
+    assert.equal(field('document').activeElement, field(remaining ? 'picker' : 'q'));
+    assert.equal(field('picker').disabled, !remaining);
+    assert.equal(field('picker').value, '');
+    assert.equal(field('name').value, '');
+    assert.equal(field('clear').disabled, true);
+    assert.equal(field('clear').ariaLabel, null);
+    if (remaining) {
+      field('picker').value = 'first';
+      await field('picker').change();
+      assert.equal(field('q').value, 'first');
+      assert.equal(field('clear').ariaLabel, '保存条件を削除（first）');
+      assert.equal(field('output').child, undefined);
+    }
+  });
 }
 
 function contextHeaders(value = 'a'.repeat(64)) {
@@ -79,6 +168,8 @@ test('named temporary searches support independent overwrite, recall, deletion a
   field('name').value = 'local-only B';
   field('name').input();
   assert.equal(field('save').textContent, '条件を一時保存');
+  assert.equal(field('save').ariaLabel, null);
+  assert.equal(field('clear').ariaLabel, '保存条件を削除（local-only A）');
   field('q').value = 'two';
   field('view').value = 'asset';
   field('save').click();
@@ -98,6 +189,8 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('q').value, 'one');
   assert.equal(field('view').value, 'list');
   assert.equal(field('save').textContent, '保存条件を上書き');
+  assert.equal(field('save').ariaLabel, '保存条件を上書き（local-only A）');
+  assert.equal(field('recall').ariaLabel, '保存条件で再検索（local-only A）');
   field('recall').click();
   assert.equal(requests[3].values.get('q'), 'one');
   await finish(3);
@@ -117,7 +210,10 @@ test('named temporary searches support independent overwrite, recall, deletion a
   assert.equal(field('view').value, 'asset');
   field('recall').click();
   assert.equal(requests[7].values.get('q'), 'two');
+  assert.equal(field('clear').ariaLabel, '保存条件を削除（local-only B）');
   field('clear').click();
+  assert.equal(field('clear').ariaLabel, null);
+  assert.equal(field('recall').ariaLabel, null);
   await finish(7);
   assert.equal(field('output').child, undefined);
   assert.equal(picker.items.length, 2);
@@ -206,10 +302,12 @@ test('private history reloads the current owner and revision without serializing
     return flush();
   }
   run('a');
+  assert.equal(field('open').ariaLabel, '自分の検索を実行（初動確認）');
   await flush();
   field('output').click({ target: { closest: () => ({ dataset: { offset: '1' } }) } });
   await flush();
   run('b');
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（担当確認）');
   await flush();
   assert.deepEqual(history, [null, { search: 'a', offset: 0 }, { search: 'a', offset: 1 }, { search: 'b', offset: 0 }]);
   records[0].conditions = 'severity=low&limit=1';
@@ -250,11 +348,14 @@ test('private history reloads the current owner and revision without serializing
   assert.equal(new URLSearchParams(writes[0].conditions).get('environment'), 'prod');
   assert.ok(!JSON.stringify(writes).includes('local-only'));
   assert.equal(field('output').child.id, 'c:0');
+  field('title').value = '期限の確認';
+  assert.equal(field('write').ariaLabel, '本人用の条件を更新（調査中）');
   field('priority').value = 'planned';
   field('write').click();
   await flush();
   assert.equal(writes[1].revision, '1');
   assert.equal(writes[1].action, 'update');
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（期限の確認）');
   assert.equal(field('priority').value, 'planned');
   conflict = true;
   field('write').click();
@@ -264,8 +365,12 @@ test('private history reloads the current owner and revision without serializing
   conflict = false;
   run('c');
   await flush();
+  field('title').value = '初動確認';
+  assert.equal(field('delete').ariaLabel, '本人用の検索を削除（期限の確認）');
   field('delete').click();
   await flush();
+  assert.equal(field('delete').ariaLabel, null);
+  assert.equal(writes.at(-1).id, 'c');
   assert.equal(writes.at(-1).action, 'delete');
   assert.equal(page.history.state, null);
   const count = runs.length;
@@ -287,6 +392,31 @@ test('private history reloads the current owner and revision without serializing
 });
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+for (const [scenario, target] of [
+  ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
+]) {
+  test('private delete respects keyboard focus: ' + scenario, async () => {
+    const post = Promise.withResolvers();
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=high', revision: 1 };
+    let items = [item, { ...item, id: 'two', name: '担当確認' }];
+    if (scenario === 'last') items.pop();
+    const fetch = (url, options) => options.method === 'POST' ? post.promise : {
+      ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'once' }),
+    };
+    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    selectPrivate();
+    field('delete').focus();
+    field('delete').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    if (scenario !== 'failed') items = items.slice(1);
+    post.resolve(scenario === 'failed' ? { ok: false, status: 500 } :
+      { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+  });
+}
 
 // Two tabs share one synthetic session and its one-use token. No cookies,
 // network, browser storage or external identity service are involved.
@@ -488,3 +618,108 @@ for (const width of [1366, 390]) {
     }
   });
 }
+
+for (const mode of ['private', 'temporary', 'standalone']) {
+  for (const moveAway of [false, true]) {
+    test('retry failed pagination with the same query and offset: ' + mode + ', move away: ' + moveAway, async () => {
+      const server = mockSession();
+      const fetch = server.fetch;
+      const attempts = [];
+      server.fetch = async (url, options) => {
+        if (url.endsWith('/results')) {
+          attempts.push([url, options.headers['X-Finding-Search']]);
+          if (attempts.length === 3) throw new TypeError('offline');
+          if (attempts.length === 4) return { ok: false, status: 503 };
+        }
+        return fetch(url, options);
+      };
+      const tab = mode === 'standalone' ? syntheticPage() : await openSyntheticTab(server);
+      const { field, history } = tab;
+      if (mode === 'standalone') tab.start(server.fetch);
+      if (mode === 'private') {
+        tab.selectPrivate();
+        field('open').click();
+      } else {
+        field('q').value = 'sample';
+        field('name').value = 'local';
+        field('save').click();
+      }
+      await settle();
+      const click = button => field('output').click({ target: { closest: () => button } });
+      click({ dataset: { offset: '50' } });
+      await settle();
+      const previous = field('output').child;
+      const before = structuredClone(history);
+      field('heading').textContent = '検索結果 125件（51–100 件目）';
+      let next = { dataset: { offset: '100' } };
+      for (let i = 0; i < 2; i++) {
+        click(next);
+        if (moveAway) field('q').focus();
+        await settle();
+        assert.match(field('message').textContent, /失敗.*51–100/);
+        assert.equal(field('document').activeElement, field(moveAway ? 'q' : 'message'));
+        assert.deepEqual(history, before);
+        assert.equal(field('output').lastElementChild, previous);
+        assert.equal(field(mode === 'private' ? 'severity' : 'q').value, mode === 'private' ? 'high' : 'sample');
+        next = field('output').child;
+        assert.match(next.textContent, /再試行/);
+      }
+      click(next);
+      await settle();
+      assert.equal(attempts.length, 5);
+      assert.deepEqual(attempts[2], attempts[3]);
+      assert.deepEqual(attempts[2], attempts[4]);
+      assert.equal(new URLSearchParams(attempts[4][1]).get('offset'), '100');
+      assert.equal(field('output').items.length, 1);
+      assert.equal(field('document').activeElement, field('heading'));
+      if (mode === 'private') assert.deepEqual(history.at(-1), { search: 'one', offset: 100 });
+    });
+  }
+}
+
+test('failed pagination never restores an unverified page or overwrites a later edit', async () => {
+  for (const mode of ['denied', 'changed', 'read-only', 'revision', 'unavailable', 'edit']) {
+    const server = mockSession();
+    const fetch = server.fetch;
+    server.fetch = async (url, options) => {
+      if (url.endsWith('/results') && server.searches.length === 2) {
+        if (mode === 'denied') return { ok: false, status: 403 };
+        throw new TypeError('offline');
+      }
+      return fetch(url, options);
+    };
+    const tab = await openSyntheticTab(server);
+    await tab.saveLocal();
+    tab.selectPrivate();
+    tab.field('open').click();
+    await settle();
+    if (mode === 'changed') server.context = 'b'.repeat(64);
+    if (mode === 'read-only') server.token = undefined;
+    if (mode === 'revision') server.revision++;
+    if (mode === 'unavailable') server.blocked = true;
+    if (mode === 'edit') server.delayed = Promise.withResolvers();
+    tab.field('output').click({ target: { closest: () => ({ dataset: { offset: '50' } }) } });
+    await settle();
+    assert.equal(server.reads, mode === 'denied' ? 1 : 2);
+    if (mode === 'edit') {
+      const q = tab.field('q');
+      q.value = 'new';
+      q.focus();
+      tab.field('form').input({ target: q });
+      server.delayed.resolve({
+        ok: true, headers: contextHeaders(),
+        json: async () => ({
+          items: [{ id: 'one', revision: 1, conditions: 'severity=high&limit=50' }],
+          csrf_token: server.token,
+        }),
+      });
+      await settle();
+      assert.equal(q.value, 'new');
+      assert.equal(tab.field('document').activeElement, q);
+      assert.equal(tab.field('output').child, undefined);
+    } else {
+      tab.noPreviousData();
+    }
+    assert.equal(server.writes.length, 0);
+  }
+});

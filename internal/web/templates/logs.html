@@ -2,7 +2,7 @@
 {{define "content"}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:1rem">
   <h1 style="margin:0">ログ</h1>
-  <span id="stream-status" class="badge badge-pending" style="font-size:0.75rem">接続中...</span>
+  <span id="stream-status" role="status" class="badge badge-pending" style="font-size:0.75rem">接続中...</span>
 </div>
 
 <div class="card" style="padding:0;overflow:hidden">
@@ -14,10 +14,9 @@
       {{if .AlertID}}<span style="color:var(--color-muted);font-size:0.8rem">[#{{.AlertID}}]</span>{{end}}
       <span class="log-msg">{{.Message}}</span>
     </div>
-    {{else}}
-    <div id="empty-msg" style="text-align:center;color:var(--color-muted);padding:2.5rem">ログなし</div>
     {{end}}
   </div>
+  <div id="empty-msg" {{if .Logs}}hidden{{end}} style="text-align:center;color:var(--color-muted);padding:2.5rem">ログなし</div>
 </div>
 
 <script data-cfasync="false">
@@ -25,12 +24,12 @@
   const container = document.getElementById('log-container');
   const status = document.getElementById('stream-status');
   const emptyMsg = document.getElementById('empty-msg');
-  let initialized = false;
 
   let es = null;
   function connectLogStream() {
     if (es) return;
-    initialized = false;
+    // undefined while disconnected, a fragment during replay, null when live.
+    let replay;
     status.textContent = '接続中...';
     status.className = 'badge badge-pending';
     const source = new EventSource('/api/logs-stream');
@@ -38,35 +37,44 @@
 
     source.onopen = function() {
       if (es !== source) return;
-      initialized = false;
-      status.textContent = '● ライブ';
-      status.className = 'badge badge-approved';
+      replay = document.createDocumentFragment();
+      status.textContent = '履歴を読み込み中…';
+      status.className = 'badge badge-pending';
     };
 
+    // Keep the last complete snapshot visible until the stream finishes replaying.
+    source.addEventListener('ready', function() {
+      if (es !== source || !replay) return;
+      emptyMsg.hidden = replay.childElementCount > 0;
+      container.replaceChildren(replay);
+      replay = null;
+      status.textContent = '● ライブ';
+      status.className = 'badge badge-approved';
+    });
+
     source.onmessage = function(e) {
-      if (es !== source) return;
+      if (es !== source || replay === undefined) return;
       const log = JSON.parse(e.data);
 
-      if (!initialized) {
-        // 初回メッセージ: サーバー側で既存ログを送ってくるのでコンテナをクリア
-        if (emptyMsg) emptyMsg.remove();
-        container.innerHTML = '';
-        initialized = true;
-      }
-
       const div = document.createElement('div');
-      div.className = 'log-entry log-entry-new';
+      div.className = replay ? 'log-entry' : 'log-entry log-entry-new';
       div.innerHTML =
         '<span class="log-ts">' + log.ts + '</span>' +
         '<span class="badge badge-' + log.level + '">' + log.level + '</span>' +
         (log.alert_id ? '<span style="color:var(--color-muted);font-size:0.8rem">[#' + log.alert_id + ']</span>' : '') +
         '<span class="log-msg">' + escapeHtml(log.message) + '</span>';
-      container.appendChild(div);
+      if (replay) {
+        replay.prepend(div);
+        return;
+      }
+      emptyMsg.hidden = true;
+      container.prepend(div);
       setTimeout(function() { div.classList.remove('log-entry-new'); }, 600);
     };
 
     source.onerror = function() {
       if (es !== source) return;
+      replay = undefined;
       status.textContent = '● 切断';
       status.className = 'badge badge-error';
     };

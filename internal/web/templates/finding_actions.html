@@ -1,3 +1,4 @@
+{{define "actionLinkContext"}}<span class="assistive">　{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}　{{findingOrUnknown .Source}}</span>{{end}}
 {{define "content"}}
 <header class="finding-page-heading finding-work-heading">
   <h1>{{.Title}}{{with .Query.CVEID}} <span class="finding-count">{{.}}</span>{{end}}</h1>
@@ -66,10 +67,10 @@
       </dl>
     </details>
     <nav class="finding-jumps" aria-label="記録 {{.ID}}">
-      <a href="{{.DetailURL}}">詳細</a>
-      <a href="{{.DetailURL}}#audit">観測の根拠</a>
-      <a href="{{.DetailURL}}#events">対応履歴</a>
-      {{with .CVEURL}}<a href="{{.}}">同じ CVE の全資産</a>{{end}}
+      <a href="{{.DetailURL}}">詳細{{template "actionLinkContext" .}}</a>
+      <a href="{{.DetailURL}}#audit">観測の根拠{{template "actionLinkContext" .}}</a>
+      <a href="{{.DetailURL}}#events">対応履歴{{template "actionLinkContext" .}}</a>
+      {{if .CVEURL}}<a href="{{.CVEURL}}">同じ CVE の全資産<span class="assistive">　{{.VulnerabilityID}}</span></a>{{end}}
     </nav>
   </article>
   {{end}}

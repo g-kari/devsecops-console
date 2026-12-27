@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -16,11 +18,75 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
+func TestReportRefreshLocation(t *testing.T) {
+	values := url.Values{"days": {"30"}, "feed": {"配信+元&#"}, "repo": {"org/repo"}, "cve": {"CVE-2026-12345"}}
+	want := "/reports/vulnerabilities?" + values.Encode()
+	values.Set("page", "3")
+	values.Set("csrf_token", "fixture")
+	r := httptest.NewRequest(http.MethodPost, "/reports/vulnerabilities/refresh", strings.NewReader(values.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if got := reportRefreshLocation(r); got != want {
+		t.Errorf("location = %q, want %q", got, want)
+	}
+	if got := reportRefreshLocation(httptest.NewRequest(http.MethodPost, "/reports/vulnerabilities/refresh?repo=ignored", nil)); got != "/reports/vulnerabilities" {
+		t.Errorf("empty form location = %q", got)
+	}
+}
+
+func TestVulnerabilityReportArticleLinks(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	srv.feedRefreshing = true
+	now := time.Now().UTC()
+	const title = "Atlas Server 4.2 セキュリティ更新"
+	const vendor = "https://vendor.example/rss"
+	const news = "https://news.example/rss"
+	articles := []struct{ source, title, link, labelSuffix string }{
+		{vendor, "Atlas CLI & SDK 更新", "https://vendor.example/cli?a=1&b=2", "Atlas CLI & SDK 更新"},
+		{vendor, title, "https://vendor.example/server", title + "、配信元 " + vendor + "、1件目"},
+		{news, title, "https://news.example/atlas", title + "、配信元 " + news},
+		{vendor, title, "https://vendor.example/server-update", title + "、配信元 " + vendor + "、2件目"},
+		{news, "", "https://news.example/bulletin", "配信元 " + news + "、1件目"},
+		{news, "", "https://news.example/follow-up", "配信元 " + news + "、2件目"},
+		{vendor, "", "https://vendor.example/notice", "配信元 " + vendor},
+		{vendor, "", "/missing-host", ""},
+	}
+	for i, a := range articles {
+		rss := fmt.Sprintf(`<rss><channel><item><title>%s</title><link>%s</link><pubDate>%s</pubDate></item></channel></rss>`,
+			html.EscapeString(a.title), html.EscapeString(a.link), now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339))
+		items, err := feed.Parse([]byte(rss), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveFeedItems(context.Background(), a.source, items, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	body := html.UnescapeString(w.Body.String())
+	for _, a := range articles {
+		if a.labelSuffix == "" {
+			if strings.Contains(body, `href="`+a.link+`"`) {
+				t.Errorf("unexpected article link %s", a.link)
+			}
+			continue
+		}
+		want := fmt.Sprintf(`href="%s" target="_blank" rel="noopener noreferrer" aria-label="配信元の記事を開く ↗、%s">配信元の記事を開く ↗</a>`, a.link, a.labelSuffix)
+		if !strings.Contains(body, want) {
+			t.Errorf("missing article link %s", want)
+		}
+	}
+}
+
 func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() { _ = s.Close() })
 	now := time.Now().UTC()
-	items := make([]feed.Item, 31)
+	items := make([]feed.Item, 53)
 	for i := range items {
 		items[i] = feed.Item{ExternalID: fmt.Sprint(i), Title: fmt.Sprintf("advisory-%02d", i), Published: now.Add(-time.Duration(i) * time.Minute), CVEIDs: []string{"CVE-2026-12345"}}
 	}
@@ -37,17 +103,76 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 		return w.Body.String()
 	}
 	body := request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345")
-	if !strings.Contains(body, "次のページ") || !strings.Contains(body, "31 件") || strings.Contains(body, "advisory-25") {
+	if !strings.Contains(body, "次のページ") || !strings.Contains(body, "53 件") || strings.Contains(body, "advisory-25") {
 		t.Fatal("first page should show 25 articles, total count and next page")
 	}
 	if !strings.Contains(body, "cve=CVE-2026-12345") || !strings.Contains(body, "days=30") || !strings.Contains(body, "feed=example.com") {
 		t.Fatal("pagination link lost filters")
 	}
 	body = request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345&page=2")
-	if !strings.Contains(body, "advisory-25") || strings.Contains(body, "次のページ") || !strings.Contains(body, "前のページ") {
+	if !strings.Contains(body, "advisory-25") || strings.Contains(body, "advisory-50") {
+		t.Fatal("middle page should show the second batch of articles")
+	}
+	const base = `href="/reports/vulnerabilities?cve=CVE-2026-12345&days=30&feed=example.com&page=`
+	for _, link := range []string{
+		base + `1" rel="prev" aria-label="前のページ、1ページ目">← 前のページ</a>`,
+		base + `3" rel="next" aria-label="次のページ、3ページ目">次のページ →</a>`,
+	} {
+		if !strings.Contains(html.UnescapeString(body), link) {
+			t.Errorf("page 2 missing %s", link)
+		}
+	}
+	body = request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345&page=3")
+	if !strings.Contains(body, "advisory-50") || strings.Contains(body, "次のページ") || !strings.Contains(body, "前のページ") {
 		t.Fatal("last page should show remaining articles and only previous link")
 	}
+	if !strings.Contains(body, `aria-label="前のページ、2ページ目"`) {
+		t.Error("page 3 should link back to page 2 by name")
+	}
 	request("/reports/vulnerabilities?page=9223372036854775807")
+	body = request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345&repo=org%2Frepo")
+	for name, value := range map[string]string{"days": "30", "feed": "example.com", "cve": "CVE-2026-12345", "repo": "org/repo"} {
+		if !strings.Contains(body, fmt.Sprintf(`type="hidden" name="%s" value="%s"`, name, value)) {
+			t.Errorf("refresh form lost %s", name)
+		}
+	}
+}
+
+func TestVulnerabilityReportEmptyPageRecovery(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	srv.cfg.Targets = []config.Target{{Owner: "org", Excludes: []string{"excluded"}}}
+	now := time.Now().UTC()
+	const cve = "CVE-2026-12345"
+	s.Save(&model.AlertRecord{Alert: model.Alert{Owner: "org", Repo: "active", Number: 1, CVEID: cve}, NotifiedAt: now})
+	item := feed.Item{ExternalID: "one", Title: "matching-article", CVEIDs: []string{cve}, Published: now}
+	if err := s.SaveFeedItems(context.Background(), "https://example.com/feed", []feed.Item{item}, now); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d", w.Code)
+		}
+		return html.UnescapeString(w.Body.String())
+	}
+	const base = "/reports/vulnerabilities?cve=" + cve + "&days=30&feed=example.com&page="
+	const repo = "&repo=org%2Factive"
+	body := get(base + "1000000" + repo)
+	first := base + "1" + repo
+	if !strings.Contains(body, `href="`+first+`">検索条件を保って先頭ページへ戻る</a>`) || strings.Contains(body, "前のページ") {
+		t.Error("expected direct recovery with all four filters")
+	}
+	if !strings.Contains(get(first), "matching-article") {
+		t.Error("first page did not restore article")
+	}
+	for _, path := range []string{base + "9&repo=org%2Fexcluded", "/reports/vulnerabilities?page=9&feed=missing"} {
+		if strings.Contains(get(path), "記事のページ送り") {
+			t.Error("unexpected pagination for " + path)
+		}
+	}
 }
 
 func TestVulnerabilityReportShowsPartialFailureAndRefreshing(t *testing.T) {

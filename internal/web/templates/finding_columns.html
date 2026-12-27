@@ -19,7 +19,11 @@
     <h2>{{.Step.Task}}</h2>
     <h3>次にすること</h3>
     <p>{{.Step.Reason}}</p>
-    <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
+    <nav class="investigation-rail" aria-label="調査の切り替え">
+      <a class="fc-link" id="open-versions" href="#versions">{{template "fcVersionLabel" .}}</a>
+      <a class="fc-link" id="open-summary" href="#summary">{{if .Review}}AI の一次整理{{if .Review.Evaluation}}を読む{{end}}{{else}}AI要約・和訳{{end}}</a>
+      <a class="fc-link" id="open-events" href="#events">対応履歴<span>{{len .Detail.Events}}{{if .Detail.EventsTruncated}}件以上{{else}}件{{end}}</span></a>
+    </nav>
     {{template "resolutionProof" .Proof}}
     <h3>判断の根拠</h3>
     <dl class="fc-facts">
@@ -28,11 +32,9 @@
       <div><dt>配備情報</dt><dd>{{if .Context.Entries}}手入力 {{len .Context.Entries}}件 · <a href="#versions">内容を確認</a>{{else}}<a href="{{.Context.EditURL}}">{{if .Detail.Asset.Environment}}配備版・公開範囲を入力{{else}}環境を入力{{end}}</a>{{end}}</dd></div>
     </dl>
     <a class="fc-link" href="/findings/{{.Detail.Finding.ID}}/priority-preview">優先度を試算</a>
-    <a class="fc-link" id="open-summary" href="#summary">{{if .Review}}AI の一次整理{{if .Review.Evaluation}}を読む{{end}}{{else}}AI要約・和訳{{end}}</a>
     <a class="fc-link" id="open-audit" href="#audit">監査結果</a>
     <a class="fc-link" id="open-linear" href="#linear">Linear の課題{{if .Linear}}（{{len .Linear}}件）{{end}}</a>
     {{template "nativeInvestigations" .}}
-    <a class="fc-link" id="open-events" href="#events">対応履歴</a>
     <a class="fc-link" id="open-related" href="#related">同じ CVE の記録</a>
     <div class="fc-tools">
       <a href="/findings/{{.Detail.Finding.ID}}">詳細を単独で開く</a>

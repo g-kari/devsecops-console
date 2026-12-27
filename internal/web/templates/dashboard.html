@@ -1,5 +1,5 @@
 {{define "content"}}
-<script>
+<script id="dashboard-script">
 // details 展開状態を sessionStorage で保持する
 (function() {
   function getOpenKeys() {
@@ -11,6 +11,14 @@
 
   // ページロード時に状態を復元
   document.addEventListener('DOMContentLoaded', function() {
+    // 件数が再び増えても、更新で補正前のページへ戻らないようにする。
+    var page = document.getElementById('alert-search').form.dataset.page;
+    var url = new URL(location.href);
+    if (Number(url.searchParams.get('page')) > Number(page)) {
+      url.searchParams.set('page', page);
+      history.replaceState(history.state, '', url);
+    }
+
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
       if (openKeys.indexOf(d.dataset.key) !== -1) d.open = true;
@@ -24,7 +32,17 @@
     });
   });
 
-  window.__reloadWithState = function() { location.reload(); };
+  // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
+  document.addEventListener('click', function(event) {
+    if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
+    var search = document.getElementById('alert-search');
+    if (search.value === search.defaultValue) return;
+    event.preventDefault();
+    event.stopPropagation();
+    document.getElementById('alert-search-status').textContent =
+      '未送信の検索語を残すため、更新を見送りました。「検索」を押すと最新の結果を表示します。';
+    search.focus();
+  }, true);
 })();
 
 // CSVコピー共通処理（data-* 属性から固定列を生成）
@@ -102,32 +120,33 @@ window.__copyGroupCSV = function(btn) {
     <form method="POST" action="/api/poll" class="inline-form">
       <button type="submit" class="btn btn-primary">今すぐ取得</button>
     </form>
-    <a href="javascript:window.__reloadWithState()" class="btn btn-ghost">更新</a>
+    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
     {{end}}
   </div>
 </div>
 
 <div class="view-tabs">
-  <a href="/?view=cve" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}">CVE別</a>
-  <a href="/?view=repo" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}">リポジトリ別</a>
+  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
+  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
-<form method="GET" action="/" class="search-form">
+<form method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
   <input type="hidden" name="view" value="{{.ViewMode}}">
+  <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
-    <input type="text" name="q" value="{{.SearchQuery}}" placeholder="リポジトリ、パッケージ、CVE..." class="search-input">
+    <input type="text" id="alert-search" name="q" value="{{.SearchQuery}}" aria-describedby="alert-search-hint" class="search-input">
     <button type="submit" class="btn btn-primary btn-sm">検索</button>
     {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
+  <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
+  <div id="alert-search-status" role="status"></div>
 </form>
 
-{{if eq .ViewMode "cve"}}
-{{if .CVEGroups}}
 {{if gt .Pagination.TotalItems 0}}
 <div class="pagination-info" style="text-align:right;margin-bottom:4px;">
-  {{.Pagination.TotalItems}} 件 / {{.Pagination.TotalPages}} ページ
+  全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
 </div>
-{{end}}
+{{if eq .ViewMode "cve"}}
 <div class="cve-list">
   {{range .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
@@ -148,6 +167,7 @@ window.__copyGroupCSV = function(btn) {
         <thead>
           <tr>
             <th>リポジトリ</th>
+            <th>番号</th>
             <th>デフォルトブランチ</th>
             <th>コントリビューター</th>
             <th>AI評価</th>
@@ -165,9 +185,10 @@ window.__copyGroupCSV = function(btn) {
               data-dependabot-url="{{.Alert.HTMLURL}}"
               data-contributors="{{joinStrings .Alert.Contributors ", "}}">
             <td>
-              <a href="/alerts/{{.Alert.ID}}" class="repo-link">{{.Alert.Owner}}/{{.Alert.Repo}}</a>
-              {{if .Alert.HTMLURL}}<a href="{{.Alert.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く">↗</a>{{end}}
+              <a href="/alerts/{{.Alert.ID}}" class="repo-link" aria-label="{{.Alert.Owner}}/{{.Alert.Repo}}、{{.Alert.PackageName}}{{template "dashboardAlertSuffix" .Alert}}">{{.Alert.Owner}}/{{.Alert.Repo}}</a>
+              {{template "dashboardGitHubLink" .Alert}}
             </td>
+            <td class="alert-number">{{if gt .Alert.Number 0}}#{{.Alert.Number}}{{else}}—{{end}}</td>
             <td>{{if .Alert.DefaultBranch}}<code>{{.Alert.DefaultBranch}}</code>{{else}}<span class="text-muted">—</span>{{end}}</td>
             <td class="contributors-cell">{{if .Alert.Contributors}}<span class="text-muted-small">{{contributorsSummary .Alert.Contributors}}</span>{{else}}<span class="text-muted">—</span>{{end}}</td>
             <td>
@@ -185,10 +206,10 @@ window.__copyGroupCSV = function(btn) {
             <td class="action-cell">
               {{if and (eq (printf "%s" .State) "pending") (not $.DisableApproval)}}
               <form method="POST" action="/alerts/{{.Alert.ID}}/approve" class="inline-form">
-                <button type="submit" class="btn btn-approve btn-sm">承認</button>
+                <button type="submit" class="btn btn-approve btn-sm" aria-label="承認、{{template "dashboardAlertTarget" .Alert}}">承認</button>
               </form>
               <form method="POST" action="/alerts/{{.Alert.ID}}/reject" class="inline-form">
-                <button type="submit" class="btn btn-reject btn-sm">却下</button>
+                <button type="submit" class="btn btn-reject btn-sm" aria-label="却下、{{template "dashboardAlertTarget" .Alert}}">却下</button>
               </form>
               {{end}}
             </td>
@@ -201,29 +222,22 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
-<div class="pagination">
+<nav class="pagination" aria-label="CVE別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
-</div>
+</nav>
 {{end}}
 {{else}}
-<div class="card empty-card">
-  <p class="empty-msg">アラートなし</p>
-</div>
-{{end}}
 
-{{else}}
-
-{{if .RepoGroups}}
 <div class="cve-list">
   {{range .RepoGroups}}
   <details class="cve-group" data-key="repo:{{.Owner}}/{{.Repo}}">
@@ -255,6 +269,7 @@ window.__copyGroupCSV = function(btn) {
         <thead>
           <tr>
             <th>パッケージ</th>
+            <th>番号</th>
             <th>CVE</th>
             <th>AI評価</th>
             <th>ステータス</th>
@@ -273,9 +288,10 @@ window.__copyGroupCSV = function(btn) {
               data-contributors="{{joinStrings .Alert.Contributors ", "}}"
               data-cve="{{.Alert.CVEID}}">
             <td>
-              <a href="/alerts/{{.Alert.ID}}" class="repo-link">{{.Alert.PackageName}}</a>
-              {{if .Alert.HTMLURL}}<a href="{{.Alert.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く">↗</a>{{end}}
+              <a href="/alerts/{{.Alert.ID}}" class="repo-link" aria-label="{{.Alert.PackageName}}、{{.Alert.Owner}}/{{.Alert.Repo}}{{template "dashboardAlertSuffix" .Alert}}">{{.Alert.PackageName}}</a>
+              {{template "dashboardGitHubLink" .Alert}}
             </td>
+            <td class="alert-number">{{if gt .Alert.Number 0}}#{{.Alert.Number}}{{else}}—{{end}}</td>
             <td>
               {{if .Alert.CVEID}}<span class="cve-id">{{.Alert.CVEID}}</span>{{else}}<span class="text-muted">—</span>{{end}}
             </td>
@@ -295,10 +311,10 @@ window.__copyGroupCSV = function(btn) {
             <td class="action-cell">
               {{if and (eq (printf "%s" .State) "pending") (not $.DisableApproval)}}
               <form method="POST" action="/alerts/{{.Alert.ID}}/approve" class="inline-form">
-                <button type="submit" class="btn btn-approve btn-sm">承認</button>
+                <button type="submit" class="btn btn-approve btn-sm" aria-label="承認、{{template "dashboardAlertTarget" .Alert}}">承認</button>
               </form>
               <form method="POST" action="/alerts/{{.Alert.ID}}/reject" class="inline-form">
-                <button type="submit" class="btn btn-reject btn-sm">却下</button>
+                <button type="submit" class="btn btn-reject btn-sm" aria-label="却下、{{template "dashboardAlertTarget" .Alert}}">却下</button>
               </form>
               {{end}}
             </td>
@@ -311,25 +327,30 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
-<div class="pagination">
+<nav class="pagination" aria-label="リポジトリ別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
-</div>
+</nav>
+{{end}}
 {{end}}
 {{else}}
 <div class="card empty-card">
-  <p class="empty-msg">アラートなし</p>
+  <p class="empty-msg">{{if .SearchQuery}}検索条件に一致するアラートはありません{{else}}アラートなし{{end}}</p>
 </div>
 {{end}}
+{{end}}
 
-{{end}}
-{{end}}
+{{define "dashboardAlertSuffix"}}{{with or .CVEID .GHSAID}}、{{.}}{{end}}、アラート #{{.Number}}{{end}}
+
+{{define "dashboardAlertTarget"}}{{.Owner}}/{{.Repo}}、{{.PackageName}}{{template "dashboardAlertSuffix" .}}{{end}}
+
+{{define "dashboardGitHubLink"}}{{if .HTMLURL}}<a href="{{.HTMLURL}}" target="_blank" rel="noopener" class="gh-link" title="GitHubで開く" aria-label="GitHubで開く、{{template "dashboardAlertTarget" .}}">↗</a>{{end}}{{end}}
