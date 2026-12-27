@@ -11,6 +11,8 @@ assert.equal(html.lastIndexOf(marker), start, 'duplicate dashboard script');
 const end = html.indexOf('</script>', start + marker.length);
 assert.ok(end > start + marker.length, 'dashboard script empty or unclosed');
 const script = html.slice(start + marker.length, end);
+const fragment = html.match(/<script id="dashboard-fragment">([\s\S]*?)<\/script>/)?.[1];
+assert.ok(fragment, 'dashboard fragment script missing');
 
 function fixture(value, defaultValue, href = 'https://example.test/', page = '1', options = {}) {
   const input = {
@@ -37,12 +39,13 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     replaceState(state, title, url) {
       assert.equal(state, this.state);
       replacements.push(String(url));
+      location.href = String(url);
     },
   };
   document.activeElement = options.focus ?? document.body;
   let signal;
   const navigation = {
-    currentEntry: { id: 'source' },
+    currentEntry: { id: 'source', key: options.key ?? 'slot' },
     activation: {
       navigationType: options.type ?? 'replace',
       from: { id: options.from ?? 'source', url: options.fromURL ?? href },
@@ -51,10 +54,14 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     removeEventListener(type, fn) { if (this[type] === fn) delete this[type]; },
   };
   const scrolls = [];
+  const pageshow = [];
   const window = {
     navigation, scrollX: 0, scrollY: 250,
     scrollTo(x, y) { scrolls.push([x, y]); },
-    addEventListener(type, fn) { this[type] = fn; },
+    addEventListener(type, fn) {
+      if (type === 'pageshow') pageshow.push(fn);
+      else this[type] = fn;
+    },
   };
   const performance = {
     timeOrigin: options.timeOrigin ?? 1000,
@@ -73,12 +80,18 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   };
   const frames = [];
   const timers = [];
+  runInNewContext(fragment, { window, history, location, sessionStorage });
+  if (options.partial) {
+    const atLoad = location.href;
+    pageshow.forEach(fn => fn());
+    return { atLoad, replacements };
+  }
   runInNewContext(script, {
     document, window, history, location, URL, performance, sessionStorage,
     setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
   });
   document.DOMContentLoaded();
-  window.pageshow();
+  pageshow.forEach(fn => fn());
   if (options.lateFocus) document.activeElement = options.lateFocus;
   frames.forEach(fn => fn());
   function click(selector, nextSignal = {}) {
@@ -161,6 +174,30 @@ for (const view of ['cve', 'repo']) {
     const updated = fixture('', '', url, '1', { storage, fromURL });
     assert.deepEqual(updated.replacements, [fromURL]);
     assert.deepEqual(updated.scrolls, [[0, 250]]);
+    const skip = url + '#main-content';
+    for (const cutBeforeHead of [false, true]) {
+      const old = fixture('', '', skip, '1', { storage, focus: link(1) });
+      old.click('#toast-container button.toast-btn');
+      old.window.pagehide();
+      if (!cutBeforeHead) {
+        const partial = fixture('', '', url, '1', { storage, fromURL: skip, partial: true });
+        assert.equal(partial.atLoad, skip, 'the skip target must be present before pageshow');
+        assert.deepEqual(partial.replacements, [skip]);
+      }
+      const retry = fixture('', '', cutBeforeHead ? url : skip, '1', {
+        storage, links, type: 'reload', from: 'partial',
+      });
+      assert.deepEqual(retry.replacements, cutBeforeHead ? [skip] : []);
+      assert.deepEqual(retry.scrolls, []);
+      assert.deepEqual(focused, [], 'reloading a partial document must never restore the old ID');
+    }
+    for (const options of [{ key: 'another' }, { type: 'traverse' }, { type: 'reload', from: 'source' }]) {
+      const old = fixture('', '', skip, '1', { storage });
+      old.click('#dashboard-refresh');
+      old.window.pagehide();
+      const other = fixture('', '', url, '1', { storage, from: 'partial', type: 'reload', ...options });
+      assert.deepEqual(other.replacements, []);
+    }
     for (const signal of [null, { aborted: true }]) {
       refresh({}, false, signal);
       assert.deepEqual(focused, []);
