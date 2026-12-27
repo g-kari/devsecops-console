@@ -34,6 +34,17 @@ function fixture() {
   return { input, repo, form, document, window, status };
 }
 
+test('refresh guidance offers manual search until the auto-refresh script runs', () => {
+  const manual = html.match(/<p id="report-refresh-status" role="status"[^>]*>([^<]+)<\/p>/);
+  assert.ok(manual);
+  assert.match(manual[1], /「検索」.*最新/);
+  assert.doesNotMatch(manual[1], /自動更新/);
+
+  const { status, window } = fixture();
+  assert.equal(typeof window.next, 'function');
+  assert.match(status.textContent, /フォーカス.*自動更新.*再開/);
+});
+
 test('history restoration without an input event preserves unsent filters after blur', () => {
   const { repo, document, window, status } = fixture();
   repo.value = '';
