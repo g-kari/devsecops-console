@@ -64,7 +64,7 @@ function entry(row) {
   return `<li><article class="finding-item">
     <div class="finding-identity">
       <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}${identityContext(row)}</a>
-      <span class="finding-env">${row.environment}</span>
+      ${environmentLinks(row, name)}
     </div>
     <div class="finding-item-main">
       <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
@@ -245,6 +245,28 @@ function factBody(row, key) {
   </dl><p>検出元の版から、実際の配備状況は判断できません。</p>`;
 }
 
+const deploymentFields = `
+  <div class="field deployment-name">
+    <label for="demo-env">環境名（必須）</label>
+    <input id="demo-env" name="env" type="text" required maxlength="64" aria-describedby="demo-env-error" placeholder="例　本番、検証、開発">
+    <span id="demo-env-error" role="alert"></span>
+  </div>
+  <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" maxlength="128" placeholder="未確認"></div>
+  <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
+  <button class="btn btn-primary" type="submit">保存して戻る</button>`;
+
+function environmentLinks(row, name) {
+  if (!row.editable) return `<span class="finding-env">${row.environment}</span>`;
+  const label = row.manual ? '編集・追加' : row.environment ? '配備情報を入力' : '<span aria-hidden="true">＋ </span>環境を入力';
+  const manual = document.createElement('span');
+  manual.className = 'deployment-manual';
+  if (row.manual) manual.textContent = [row.manual.env, row.manual.version].filter(Boolean).join(' · ') + '（手入力）';
+  return `<div class="finding-env">
+    ${row.environment ? '<span>' + row.environment + '</span>' : ''}${row.manual ? manual.outerHTML : ''}
+    <a class="deployment-edit" id="deployment-${row.id}" data-deployment="${row.id}" href="#heading-deployment"><span class="deployment-label">${label}</span><span class="assistive">　${row.asset} ${name} ${row.cve}</span>${identityContext(row)}</a>
+  </div>`;
+}
+
 function queue({ view, expanded = false, records = rows } = {}) {
   const root = document.createElement('div');
   const list = document.createElement('div');
@@ -287,6 +309,23 @@ function queue({ view, expanded = false, records = rows } = {}) {
     root.dataset.depth = root.childElementCount;
     if (root.isConnected) pane.querySelector('h2').focus();
     return pane;
+  }
+
+  function openDeployment(link) {
+    const row = records.find(item => item.id === link.dataset.deployment);
+    const pane = openPane(link, 'deployment', '環境と配備情報', '対応一覧へ戻る',
+      `<form class="deployment-fields">${deploymentFields}</form>`);
+    pane.querySelector('.fc-meta').textContent = [row.asset, row.source, row.source === 'trivy' && row.assetType].filter(Boolean).join(' · ');
+    const editor = pane.querySelector('form');
+    for (const [key, value] of Object.entries(row.manual || {})) editor.elements[key].value = value;
+    editor.elements.env.pattern = '.*\\S.*';
+    editor.onsubmit = event => {
+      event.preventDefault();
+      row.manual = Object.fromEntries(new FormData(editor));
+      row.manual.env = row.manual.env.trim();
+      show(start);
+      list.querySelector('#' + link.id).focus();
+    };
   }
 
   function openDecision(link) {
@@ -392,6 +431,9 @@ function queue({ view, expanded = false, records = rows } = {}) {
       filter = readFilter();
       show();
       list.querySelector(asset ? 'h2' : '#finding-q').focus();
+    } else if (target.dataset.deployment) {
+      event.preventDefault();
+      openDeployment(target);
     } else if (record) {
       event.preventDefault();
       openDecision(target);
@@ -544,14 +586,7 @@ export const DeploymentEntry = {
       <section class="deployment-entry" hidden>
         <h2>環境と配備情報</h2>
         <form class="deployment-fields">
-          <div class="field deployment-name">
-            <label for="demo-env">環境名（必須）</label>
-            <input id="demo-env" name="env" type="text" required maxlength="64" aria-describedby="demo-env-error" placeholder="例　本番、検証、開発">
-            <span id="demo-env-error" role="alert"></span>
-          </div>
-          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" maxlength="128" placeholder="未確認"></div>
-          <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
-          <button class="btn btn-primary" type="submit">保存して戻る</button>
+          ${deploymentFields}
         </form>
       </section>`;
     const add = el.querySelector('button');
@@ -620,6 +655,48 @@ export const SameNativeID = {
       await expect(label).toBeVisible();
       await expect(label.closest('a')).toHaveTextContent('quartz');
       await expect(label.closest('a')).toHaveTextContent('CVE-2099-0001');
+    }
+  }),
+};
+
+// Compare the same four identities before input, with an asset environment and after manual entry.
+const deploymentCases = [
+  { ...rows[1], id: 'D1', assetType: 'filesystem' },
+  { ...rows[1], id: 'D2' },
+  { ...rows[1], id: 'D3', asset: 'demo/legacy', assetType: '' },
+  { ...rows[0], id: 'D4', assetType: 'repository' },
+];
+
+export const DeploymentLinks = {
+  name: '通常一覧の環境入力と編集',
+  render: () => {
+    const states = [{}, { environment: '検証' }, { manual: { env: '本番' } }];
+    const records = states.flatMap((state, index) => deploymentCases.map(row => ({
+      ...row, id: row.id + '-' + index, environment: '', editable: true, ...state,
+    })));
+    return queue({ records });
+  },
+  play: interaction(async ({ canvas, userEvent }) => {
+    const articles = canvas.getAllByRole('article');
+    await expect(articles).toHaveLength(12);
+    const actions = ['環境を入力', '配備情報を入力', '編集・追加'];
+    const suffixes = [' 種別 filesystem', ' 種別 container_image', '', ''];
+    for (const [i, article] of articles.entries()) {
+      const [asset, edit, detail] = article.querySelectorAll('a');
+      const action = actions[Math.floor(i / 4)];
+      const suffix = suffixes[i % 4];
+      const nativeID = deploymentCases[i % 4].asset;
+      await expect(asset).toHaveAccessibleName(nativeID + suffix);
+      await expect(edit).toBeVisible();
+      await expect(edit).toHaveAccessibleName(action + ' ' + nativeID + ' quartz CVE-2099-0001' + suffix);
+      await expect(edit.querySelector('.deployment-label')).toHaveTextContent(i < 4 ? '＋ 環境を入力' : action);
+      asset.focus();
+      await userEvent.tab();
+      await expect(edit).toHaveFocus();
+      await userEvent.tab();
+      await expect(detail).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      await expect(edit).toHaveFocus();
     }
   }),
 };
