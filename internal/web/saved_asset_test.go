@@ -116,6 +116,10 @@ func TestSavedTrivyDetailAndRecordIdentifyAssetType(t *testing.T) {
 			if !found || !closed || !linked || !opened || !ended || !strings.Contains(states, "<dd>"+row.ID+"</dd>") || !strings.Contains(states, "<dd>"+ids[row.AssetType]+"</dd>") {
 				t.Fatalf("%s: missing detail or record for %s", mode, row.ID)
 			}
+			label := `<span class="finding-reference" aria-hidden="true">trivy · ` + row.AssetType + "</span>"
+			if strings.Count(link, label) != 1 {
+				t.Errorf("%s: detail for %s should show %s once outside its accessible name", mode, row.ID, row.AssetType)
+			}
 			want := `<span class="assistive">　種別 ` + row.AssetType + "</span>"
 			for control, markup := range map[string]string{"detail": link, "summary": summary} {
 				if strings.Count(markup, want) != 1 {
