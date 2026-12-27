@@ -3,6 +3,7 @@
 <html lang="ja" data-theme="{{consoleTheme}}" data-size="{{displaysize}}" data-density="{{displaydensity}}" data-detail="{{displaydetail}}">
 <head>
   <meta charset="UTF-8">
+  {{block "restoreFragment" .}}{{end}}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{block "pageTitle" .}}DevSecOps Console{{end}}</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico">

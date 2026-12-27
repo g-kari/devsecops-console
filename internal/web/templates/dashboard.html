@@ -1,3 +1,30 @@
+{{define "restoreFragment"}}
+<script id="dashboard-fragment">
+// 本文が途中で途切れても、次の再読込で本文へのスキップ位置を保つ。
+(function() {
+  var nav = window.navigation;
+  var activation = nav?.activation;
+  if (!activation?.from || location.href.includes('#')) return;
+  try {
+    var target = JSON.parse(sessionStorage.getItem('dashboardRefreshLink'));
+    if (!target?.key || target.key !== nav.currentEntry.key ||
+        !target.page.includes('#') || target.page.split('#')[0] !== location.href) return;
+    // head より前で途切れたときも、同じ履歴位置の再読込にはハッシュだけを戻す。
+    var refresh = activation.navigationType === 'replace' &&
+      target.from === activation.from.id && target.page === activation.from.url;
+    var retry = activation.navigationType === 'reload' && target.from !== activation.from.id;
+    if (retry || (refresh && target.page === location.href + '#main-content')) {
+      history.replaceState(history.state, '', target.page);
+      return;
+    }
+    // 明示更新中は #alert-search などへの自動フォーカスを避ける。
+    if (refresh) window.addEventListener('pageshow', function() {
+      if (location.href === target.page.split('#')[0]) history.replaceState(history.state, '', target.page);
+    }, {once: true});
+  } catch(e) {}
+})();
+</script>
+{{end}}
 {{define "content"}}
 <script id="dashboard-script">
 // details 展開状態を sessionStorage で保持する
@@ -9,19 +36,23 @@
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
   }
 
-  // 更新ボタンが開始した再読み込みだけを追跡する。
+  // 通常の再読込と区別できるよう、明示更新は履歴を増やさず同じページへ遷移する。
   var refreshSignal;
   var focusKey = 'dashboardRefreshLink';
   function trackRefresh(event) {
-    refreshSignal = event.navigationType === 'reload' ? event.signal : null;
+    refreshSignal = event.navigationType === 'replace' ? event.signal : null;
   }
   window.addEventListener('pagehide', function() {
     var signal = refreshSignal;
     refreshSignal = null;
     var active = document.activeElement;
-    if (!signal || signal.aborted || !active.matches('a.repo-link')) return;
+    if (!signal || signal.aborted) return;
     try {
-      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: active.getAttribute('href')}));
+      sessionStorage.setItem(focusKey, JSON.stringify({
+        page: location.href, from: window.navigation.currentEntry.id, key: window.navigation.currentEntry.key,
+        link: active.matches('a.repo-link') ? active.getAttribute('href') : null,
+        x: window.scrollX, y: window.scrollY
+      }));
     } catch(e) {}
   });
 
@@ -29,11 +60,16 @@
     try {
       var saved = sessionStorage.getItem(focusKey);
       sessionStorage.removeItem(focusKey);
-      if (!saved || document.activeElement !== document.body ||
-          performance.getEntriesByType('navigation')[0].type !== 'reload') return;
+      var activation = window.navigation?.activation;
+      if (!saved || activation?.navigationType !== 'replace') return;
       var target = JSON.parse(saved);
     } catch(e) { return; }
-    if (!target || target.page !== location.href) return;
+    // 途中までしか届かなかった文書の次の遷移では、更新元の履歴 ID が一致しない。
+    if (!target?.from || target.from !== activation.from?.id ||
+        target.page !== activation.from.url || target.page !== location.href) return;
+    if (document.activeElement !== document.body) return;
+    window.scrollTo(target.x, target.y);
+    if (!target.link) return;
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {
       if (link.getAttribute('href') === target.link) {
@@ -77,10 +113,16 @@
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
     var search = document.getElementById('alert-search');
     if (search.value === search.defaultValue) {
-      window.navigation?.addEventListener('navigate', trackRefresh, {once: true});
-      setTimeout(function() {
-        window.navigation?.removeEventListener('navigate', trackRefresh);
-      }, 0);
+      if (!window.navigation?.activation) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.navigation.addEventListener('navigate', trackRefresh, {once: true});
+      try {
+        // フラグメントだけの遷移を避け、更新後に元のフラグメントを戻す。
+        location.replace(location.href.split('#')[0]);
+      } finally {
+        window.navigation.removeEventListener('navigate', trackRefresh);
+      }
       return;
     }
     event.preventDefault();

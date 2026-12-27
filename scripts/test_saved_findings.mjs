@@ -418,6 +418,49 @@ for (const [scenario, target] of [
   });
 }
 
+for (const action of ['open', 'refresh']) {
+  for (const scenario of ['remaining', 'empty', 'moved']) {
+    test('private ' + action + ' after another tab deletes the selection: ' + scenario, async () => {
+      const first = { id: 'one', name: '初動確認', conditions: 'severity=high', revision: 1 };
+      const other = { ...first, id: 'two', name: '担当確認', conditions: 'severity=low' };
+      const reload = Promise.withResolvers();
+      let items = [first, other];
+      const fetch = async (url, options) => {
+        if (url === '/findings/saved/private/results') {
+          assert.equal(new URLSearchParams(options.headers['X-Finding-Search']).get('id'), first.id);
+          return { ok: false, status: 404 };
+        }
+        assert.equal(url, '/findings/saved/private');
+        if (!items) return reload.promise;
+        return { ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'once' }) };
+      };
+      const { field, selectPrivate } = await openSyntheticTab({ fetch }, 360);
+      selectPrivate();
+      items = null;
+      field(action).focus();
+      field(action).click();
+      await settle();
+      assert.equal(field('document').activeElement, field('access'));
+      if (scenario === 'moved') field('back').focus();
+      items = scenario === 'empty' ? [] : [other];
+      reload.resolve({ ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'fresh' }) });
+      await settle();
+      const target = scenario === 'moved' ? 'back' : items.length ? 'catalog' : 'refresh';
+      assert.equal(field('document').activeElement, field(target));
+      assert.deepEqual(field('catalog').items.map(option => option.value), ['', ...items.map(item => item.id)]);
+      assert.equal(field('open').ariaLabel, null);
+      assert.equal(field('delete').disabled, true);
+      if (scenario === 'remaining') {
+        if (action === 'open') assert.match(field('access').textContent, /選び直し/);
+        field('catalog').value = other.id;
+        field('catalog').change();
+        assert.equal(field('open').ariaLabel, '自分の検索を実行（担当確認）');
+        assert.doesNotMatch(field('access').textContent, /選び直し/);
+      }
+    });
+  }
+}
+
 for (const scenario of ['recall', 'body', 'moved', 'edited', 'newer']) {
   test('temporary rerun handles a late 503 after successful recheck: ' + scenario, async () => {
     const server = mockSession();
