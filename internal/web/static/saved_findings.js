@@ -372,15 +372,17 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '', origin = null) {
-      // The initiating button becomes disabled while the catalog is reloaded.
-      const refocus = origin && document.activeElement === origin;
+      // Tab may have moved from Run to Update while the result was pending.
+      // Move focus before suspend() disables the button.
+      const active = document.activeElement;
+      const refocus = origin && (active === origin || (origin === element('open') && active === element('write')));
+      if (refocus) access.focus();
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
-      if (refocus) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
