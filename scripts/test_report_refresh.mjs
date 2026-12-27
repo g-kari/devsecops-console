@@ -93,3 +93,23 @@ test('editing stops the display timer even after leaving the field', () => {
   assert.equal(window.loads, 0);
   assert.match(status.textContent, /「検索」/);
 });
+
+test('report search submits integer days after correcting number input without changing other filters', () => {
+  const script = html.match(/<script id="report-days-script">([\s\S]*?)<\/script>/);
+  assert.ok(script);
+  const days = {};
+  const form = { addEventListener(type, fn) { this[type] = fn; } };
+  const document = {
+    getElementById(id) { return { 'report-filters': form, 'report-days': days }[id]; },
+  };
+  runInNewContext(script[1], { document });
+  for (const raw of ['10.0', '1e1', '10', '1.5', '1e', '', '0', '91']) {
+    days.valueAsNumber = raw ? Number(raw) : NaN;
+    days.validity = { valid: ['10.0', '1e1', '10'].includes(raw) };
+    const formData = new URLSearchParams({ days: raw, feed: 'sample', cve: 'CVE-2026-12345', repo: 'org/demo' });
+    form.formdata({ formData });
+    assert.deepEqual(Object.fromEntries(formData), {
+      days: days.validity.valid ? '10' : raw, feed: 'sample', cve: 'CVE-2026-12345', repo: 'org/demo',
+    }, raw);
+  }
+});
