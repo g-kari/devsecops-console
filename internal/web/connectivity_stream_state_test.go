@@ -37,6 +37,10 @@ func connectivityStreamDiagnostics(elapsed time.Duration, ctxErr error, out []by
 	// Count only recognizable TAP or spec results. Output cannot establish child exit.
 	count, last := 0, "unknown"
 	for line := range strings.Lines(string(out)) {
+		// Node's spec reporter repeats failed results below this heading.
+		if strings.TrimRight(line, "\r\n") == "✖ failing tests:" {
+			break
+		}
 		switch {
 		case strings.HasPrefix(line, "ok "), strings.HasPrefix(line, "✔ "):
 			last = "pass"
@@ -61,6 +65,9 @@ func TestConnectivityStreamDiagnostics(t *testing.T) {
 		{"mid run", "ok 1 - synthetic\r\n# Subtest: next\r\n", context.DeadlineExceeded, "deadline_exceeded=true observed_results=1 last_result=pass"},
 		{"after results", strings.Repeat("✔ synthetic (1ms)\n", 7) + "ℹ tests 7\n", context.DeadlineExceeded, "deadline_exceeded=true observed_results=7 last_result=pass"},
 		{"ordinary failure", "ok 1 - synthetic\nnot ok 2 - synthetic\n  detail\n", nil, "deadline_exceeded=false observed_results=2 last_result=fail"},
+		{"spec mid run", "✖ first (1ms)\n", context.DeadlineExceeded, "deadline_exceeded=true observed_results=1 last_result=fail"},
+		{"spec failure recap", "✖ first (1ms)\n✔ second (2ms)\nℹ tests 2\n\n✖ failing tests:\n\ntest at spec.mjs:1:31\n✖ first (1ms)\n",
+			nil, "deadline_exceeded=false observed_results=2 last_result=pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := "elapsed=250ms " + tc.want
