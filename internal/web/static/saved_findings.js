@@ -75,6 +75,14 @@
     reset();
   }
 
+  function applyTemporary(key, selected, draft) {
+    cancel();
+    picker.value = key;
+    nameInput.value = draft;
+    for (const key of keys) element(key).value = selected[key];
+    element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
+  }
+
   async function restore(recall = false) {
     const key = picker.value;
     if (personal && saved.has(key)) {
@@ -86,12 +94,33 @@
       reset();
       return;
     }
-    cancel();
-    picker.value = nameInput.value = key;
-    for (const key of keys) element(key).value = selected[key];
-    element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
+    applyTemporary(key, selected, key);
     describe();
     if (recall) search('recall');
+  }
+
+  async function recoverRename(key) {
+    // load hides the form and only reattaches saved entries for the same session and rights.
+    const draft = nameInput.value;
+    const origin = document.activeElement;
+    const focused = origin === nameInput || origin === element('refresh');
+    const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
+    const loading = personal.load();
+    if (focused) element('access').focus();
+    if (await loading === undefined) return;
+    const refocus = focused && document.activeElement === element('access');
+    const selected = saved.get(key);
+    if (!selected) {
+      if (refocus) element('refresh').focus();
+      return;
+    }
+    applyTemporary(key, selected, draft);
+    describe();
+    status.textContent = '検索に失敗しました。入力を保持しています。「検索」で再試行してください。';
+    if (refocus) {
+      origin.focus();
+      if (origin === nameInput) nameInput.setSelectionRange(...selection);
+    }
   }
 
   function read() {
@@ -152,6 +181,9 @@
         signal: request.controller.signal,
       });
       if (pending !== request) return;
+      if (personal && action === 'recall' && response.status >= 500 && nameInput.value !== key) {
+        return recoverRename(key);
+      }
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
