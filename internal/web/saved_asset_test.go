@@ -58,3 +58,38 @@ func TestSavedSearchDistinguishesTrivyAssetsWithSameNativeID(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedDeploymentLinksIdentifyTrivyAssetType(t *testing.T) {
+	s, db := newFindingsAPITestServer(t)
+	ids := sameNativeAssets(t, db)
+	page, err := db.QueryFindingsPage(t.Context(), store.FindingQuery{Limit: 2})
+	if err != nil || page.Total != 2 || len(page.Items) != 2 {
+		t.Fatalf("expected two Trivy findings, got %d: %v", page.Total, err)
+	}
+	f, h := privateFixture(t, s, searchDB(t), "reader")
+	item := privatePost(t, h, f, privateForm("初動確認", "view=cve"), http.StatusOK)
+	for _, action := range []string{"環境を入力", "編集・追加"} {
+		if action == "編集・追加" {
+			for _, row := range page.Items {
+				if err := db.SaveFindingContext(t.Context(), store.FindingContext{FindingID: row.ID, Environment: "prod"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for mode, body := range map[string]string{
+			"temporary": savedResults(t, s, "view=list", http.StatusOK),
+			"private":   privateRun(t, h, f, item, 0, http.StatusOK),
+		} {
+			for _, row := range page.Items {
+				if ids[row.AssetType] != row.AssetID {
+					t.Fatalf("unexpected asset for %s: %s", row.AssetType, row.AssetID)
+				}
+				_, rest, found := strings.Cut(body, `href="/settings/finding-context/`+row.ID+`">`)
+				link, _, closed := strings.Cut(rest, "</a>")
+				if !found || !closed || !strings.Contains(link, action) || !strings.Contains(link, `<span class="assistive">　種別 `+row.AssetType+"</span>") {
+					t.Errorf("%s: expected %s and type %s on deployment link for %s, got %q", mode, action, row.AssetType, row.ID, link)
+				}
+			}
+		}
+	}
+}
