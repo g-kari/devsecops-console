@@ -1,9 +1,10 @@
+{{define "pageTitle"}}{{.Title}}{{with overviewAlertNumber .Detail.Finding}} アラート {{.}}{{end}} | DevSecOps Console{{end}}
 {{define "content"}}
 <div class="deployment-editor">
   <div class="finding-topline"><a href="{{.BackURL}}">戻る</a></div>
   <header class="finding-page-heading">
     <div>
-      <h1>環境と配備情報</h1>
+      <h1>環境と配備情報{{if eq .Detail.Finding.Source "trivy"}}{{with .Detail.Asset.Type}} <span class="finding-caption">種別 {{.}}</span>{{end}}{{end}}{{with overviewAlertNumber .Detail.Finding}} <span class="finding-caption">アラート {{.}}</span>{{end}}</h1>
       <p>{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}} ／ {{if .Detail.Finding.PackageName}}{{.Detail.Finding.PackageName}}{{else}}{{.Detail.Finding.Title}}{{end}} {{.Detail.Finding.VulnerabilityID}}</p>
       {{with .Detail.Asset.Environment}}<p>検出元の環境　{{.}}</p>{{end}}
     </div>

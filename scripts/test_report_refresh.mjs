@@ -34,6 +34,17 @@ function fixture() {
   return { input, repo, form, document, window, status };
 }
 
+test('refresh guidance offers manual search until the auto-refresh script runs', () => {
+  const manual = html.match(/<p id="report-refresh-status" role="status"[^>]*>([^<]+)<\/p>/);
+  assert.ok(manual);
+  assert.match(manual[1], /「検索」.*最新/);
+  assert.doesNotMatch(manual[1], /自動更新/);
+
+  const { status, window } = fixture();
+  assert.equal(typeof window.next, 'function');
+  assert.match(status.textContent, /フォーカス.*自動更新.*再開/);
+});
+
 test('history restoration without an input event preserves unsent filters after blur', () => {
   const { repo, document, window, status } = fixture();
   repo.value = '';
@@ -42,6 +53,21 @@ test('history restoration without an input event preserves unsent filters after 
   assert.equal(window.loads, 0);
   assert.equal(window.next, null);
   assert.match(status.textContent, /「検索」/);
+});
+
+test('history-restored filters show search guidance while a link retains focus', () => {
+  for (const href of ['https://example.invalid/article', '?page=3']) {
+    const { input, document, window, status } = fixture();
+    input.value = '14';
+    const link = { href };
+    document.activeElement = link;
+    window.next();
+    assert.equal(window.loads, 0);
+    assert.equal(document.activeElement, link);
+    assert.equal(input.value, '14');
+    assert.match(status.textContent, /「検索」/);
+    assert.equal(window.next, null);
+  }
 });
 
 test('idle page reloads after focus leaves unchanged filters', () => {
@@ -77,4 +103,62 @@ test('editing stops the display timer even after leaving the field', () => {
   assert.equal(window.next, null);
   assert.equal(window.loads, 0);
   assert.match(status.textContent, /「検索」/);
+});
+
+function reportDaysFixture() {
+  const script = html.match(/<script id="report-days-script">([\s\S]*?)<\/script>/);
+  assert.ok(script);
+  const attributes = new Map();
+  const days = {
+    closest(selector) {
+      assert.equal(selector, '.field');
+      return { scrollIntoView() { assert.equal(error.hidden, false); } };
+    },
+    addEventListener(type, fn) { this[type] = fn; },
+    setAttribute(name, value) { attributes.set(name, value); },
+    removeAttribute(name) { attributes.delete(name); },
+  };
+  const error = { textContent: '', hidden: true };
+  const form = { addEventListener(type, fn) { this[type] = fn; } };
+  const document = {
+    getElementById(id) { return { 'report-filters': form, 'report-days': days, 'report-days-error': error }[id]; },
+  };
+  runInNewContext(script[1], { document });
+  return { form, days, error, attributes };
+}
+
+test('report days retains correction guidance after failed submission until valid', () => {
+  const { days, error, attributes } = reportDaysFixture();
+  days.validity = { valid: false };
+  assert.equal(days.input, undefined);
+  assert.equal(error.textContent, '');
+  days.invalid();
+  assert.equal(error.hidden, false);
+  assert.equal(attributes.get('aria-invalid'), 'true');
+  assert.match(error.textContent, /1〜90の整数/);
+  days.input();
+  assert.equal(error.hidden, false);
+  assert.equal(attributes.get('aria-invalid'), 'true');
+  assert.match(error.textContent, /1〜90の整数/);
+  days.validity.valid = true;
+  days.input();
+  assert.equal(attributes.has('aria-invalid'), false);
+  assert.equal(error.hidden, true);
+  assert.equal(error.textContent, '');
+  days.validity.valid = false;
+  days.input();
+  assert.equal(error.hidden, false);
+});
+
+test('report search submits integer days after correcting number input without changing other filters', () => {
+  const { form, days } = reportDaysFixture();
+  for (const raw of ['10.0', '1e1', '10', '1.5', '1e', '', '0', '91']) {
+    days.valueAsNumber = raw ? Number(raw) : NaN;
+    days.validity = { valid: ['10.0', '1e1', '10'].includes(raw) };
+    const formData = new URLSearchParams({ days: raw, feed: 'sample', cve: 'CVE-2026-12345', repo: 'org/demo' });
+    form.formdata({ formData });
+    assert.deepEqual(Object.fromEntries(formData), {
+      days: days.validity.valid ? '10' : raw, feed: 'sample', cve: 'CVE-2026-12345', repo: 'org/demo',
+    }, raw);
+  }
 });
