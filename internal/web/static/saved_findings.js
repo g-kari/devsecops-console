@@ -135,6 +135,15 @@
       }
     }
     const request = { action, controller: new AbortController() };
+    const origin = document.activeElement;
+    function requireRefresh(message) {
+      // The session check may already have blurred the temporarily disabled rerun button.
+      const refocus = action === 'recall' && (origin === element('recall') || origin === document.body)
+        && document.activeElement === origin;
+      discard();
+      status.textContent = message;
+      if (refocus) element('refresh').focus();
+    }
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
@@ -161,8 +170,7 @@
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
-        discard();
-        status.textContent = '利用者または閲覧範囲を確認できません。一覧を再取得してください。';
+        requireRefresh('利用者または閲覧範囲を確認できません。一覧を再取得してください。');
         return;
       }
       if (response.status === 400) {
@@ -209,9 +217,8 @@
           return;
         }
       }
-      if (personal) discard();
-      status.textContent = personal ? '検索に失敗しました。一覧を再取得してください。'
-        : '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
+      if (personal) requireRefresh('検索に失敗しました。一覧を再取得してください。');
+      else status.textContent = '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
     } finally {
       if (pending === request) {
         pending = null;
