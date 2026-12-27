@@ -620,6 +620,34 @@ export const DeploymentEntry = {
   }),
 };
 
+export const SamePackageAlerts = {
+  name: '同じパッケージの別アラート',
+  args: { action: '配備情報を入力' },
+  argTypes: { action: { name: '操作', options: ['環境を入力', '配備情報を入力', '編集・追加'], control: 'select' } },
+  render: ({ action }) => {
+    const root = document.createElement('div');
+    root.className = 'finding-list';
+    root.innerHTML = [41, 42].map(number => `
+      <article class="finding-item">
+        <div class="finding-identity">
+          <span>demo/checkout</span>
+          <div class="finding-env">
+            ${action === '環境を入力' ? '' : '<span>本番</span>'}
+            <a class="deployment-edit" href="#record-${number}">${action}<span class="assistive">　demo/checkout quartz CVE-2099-0001</span><span class="assistive">　アラート ${number}</span></a>
+          </div>
+        </div>
+        <h3 id="record-${number}" tabindex="-1">quartz CVE-2099-0001<span class="assistive">　アラート ${number}</span></h3>
+      </article>`).join('');
+    return root;
+  },
+  play: interaction(async ({ canvas, args }) => {
+    for (const number of [41, 42]) {
+      const name = args.action + ' demo/checkout quartz CVE-2099-0001 アラート ' + number;
+      await expect(canvas.getByRole('link', { name })).toHaveAttribute('href', '#record-' + number);
+    }
+  }),
+};
+
 export const SameNativeID = {
   name: '同名の Trivy 資産',
   render: () => queue({ view: 'cve', records: [
