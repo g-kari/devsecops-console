@@ -43,6 +43,10 @@ type nativeFindingRow struct {
 // SavedSourceLabel identifies the alert visually in saved results.
 func (row nativeFindingRow) SavedSourceLabel() string {
 	switch row.Source {
+	case "trivy":
+		if row.AssetType != "" {
+			return row.Source + " · " + row.AssetType
+		}
 	case "dependabot", "github_code_scanning", "github_secret_scanning":
 		// GitHub source IDs use repository:number. Only display a positive alert number.
 		if suffix, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":"); ok {

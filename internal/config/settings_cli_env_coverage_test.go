@@ -464,7 +464,7 @@ func collectCLIEnvCoverageScoped(filename, source string, scope cliEnvScope) (ma
 			return false
 		}
 		key := cliEnvKey{kind, value}
-		if keys[key] && !(kind == "ENV" && scope.allowRepeatedEnv) {
+		if keys[key] && (kind != "ENV" || !scope.allowRepeatedEnv) {
 			foundErr = fmt.Errorf("%s: duplicate %s name %q", position, kind, value)
 			return false
 		}
