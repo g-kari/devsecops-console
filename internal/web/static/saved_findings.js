@@ -208,7 +208,8 @@
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
         personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
-          : '保存内容が変わりました。最新の一覧から選び直してください。');
+          : '保存内容が変わりました。最新の一覧から選び直してください。',
+          action === 'private' ? element('open') : null);
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
@@ -278,6 +279,10 @@
     let transfer;
     let context;
     let held;
+
+    function catalogSummary() {
+      return token ? '本人用の検索は ' + items.size + ' 件です。' : '本人用の検索は閲覧のみです。';
+    }
 
     function buttons() {
       const item = items.get(catalog.value);
@@ -366,16 +371,16 @@
 
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
-    async function load(state = null, command = null, message = '') {
-      // The delete button becomes disabled while the catalog is reloaded.
-      const deleting = command?.get('action') === 'delete' && document.activeElement === element('delete');
+    async function load(state = null, command = null, message = '', origin = null) {
+      // The initiating button becomes disabled while the catalog is reloaded.
+      const refocus = origin && document.activeElement === origin;
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
-      if (deleting) access.focus();
+      if (refocus) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -436,7 +441,7 @@
         refreshPicker();
         transfer = null;
         buttons();
-        access.textContent = message || (token ? '本人用の検索は ' + items.size + ' 件です。' : '本人用の検索は閲覧のみです。');
+        access.textContent = message || catalogSummary();
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
@@ -446,7 +451,7 @@
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
       }
-      if (deleting && document.activeElement === access) {
+      if (refocus && document.activeElement === access) {
         (catalog.disabled ? element('refresh') : catalog).focus();
       }
       return !!context;
@@ -480,17 +485,19 @@
         command.set('version', version);
         command.set('name', title.value);
       }
-      load(null, command);
+      load(null, command, '', remove ? element('delete') : null);
     }
 
-    catalog.addEventListener('change', () => select(catalog.value));
+    catalog.addEventListener('change', () => {
+      if (select(catalog.value)) access.textContent = catalogSummary();
+    });
     element('open').addEventListener('click', () => {
       const item = select(catalog.value);
       if (item) search('private', 0, item);
     });
     element('write').addEventListener('click', () => change(false));
     element('delete').addEventListener('click', () => change(true));
-    element('refresh').addEventListener('click', () => load());
+    element('refresh').addEventListener('click', () => load(null, null, '', element('refresh')));
     window.addEventListener('popstate', event => load(event.state));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) suspend();
