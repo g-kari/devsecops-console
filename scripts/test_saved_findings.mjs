@@ -418,6 +418,47 @@ for (const [scenario, target] of [
   });
 }
 
+for (const scenario of ['recall', 'body', 'moved', 'edited', 'newer']) {
+  test('temporary rerun handles a late 503 after successful recheck: ' + scenario, async () => {
+    const server = mockSession();
+    const result = Promise.withResolvers();
+    const { field, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    server.delayedResult = result;
+    field('document').body = field('body');
+    field(scenario === 'body' ? 'body' : 'recall').focus();
+    field('recall').click();
+    await settle();
+    assert.equal(server.reads, 2);
+    assert.equal(server.searches.length, 2);
+    server.delayedResult = null;
+    if (scenario === 'moved') field('back').focus();
+    if (scenario === 'edited') {
+      field('q').value = 'changed';
+      field('form').input({ target: field('q') });
+    }
+    if (scenario === 'newer') {
+      field('form').submit({ preventDefault() {} });
+      await settle();
+    }
+    result.resolve({ ok: false, status: 503 });
+    await settle();
+    if (scenario === 'edited' || scenario === 'newer') {
+      assert.equal(field('q').value, scenario === 'edited' ? 'changed' : 'private-term');
+      assert.equal(field('output').child?.id, scenario === 'edited' ? undefined : 'result');
+      assert.equal(field('document').activeElement === field('recall'), true);
+      return;
+    }
+    noPreviousData();
+    assert.match(field('message').textContent, /一覧を再取得/);
+    assert.equal(field('document').activeElement === field(scenario === 'moved' ? 'back' : 'refresh'), true);
+    field('refresh').click();
+    await settle();
+    assert.equal(server.reads, 3);
+    assert.equal(field('run').disabled, false);
+  });
+}
+
 // Two tabs share one synthetic session and its one-use token. No cookies,
 // network, browser storage or external identity service are involved.
 function mockSession() {
@@ -446,6 +487,7 @@ function mockSession() {
       return { ok: true, json: async () => receipt };
     }
     server.searches.push(url);
+    if (server.delayedResult) return server.delayedResult.promise;
     return { ok: true, status: 200, headers: contextHeaders(server.context), text: async () => 'result' };
   };
   return server;
