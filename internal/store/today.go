@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 type TodayItem struct {
 	ID, Name, Repository, Status                              string
 	Severity                                                  model.Severity
+	AlertNumber                                               int
 	Owner                                                     int
 	Due                                                       time.Time
 	Overdue, Reopened, Escalated, Expired, Production, Review bool
@@ -30,7 +32,9 @@ type TodayPage struct {
 
 // Use the existing earliest open case. Only compare observations belonging to
 // this finding. Never treat an environment name alone as proof of a deployed version.
-const todaySQL = `SELECT f.id,f.canonical_key,coalesce(a.native_id,''),f.severity,f.source_status,
+var todaySQL = `SELECT f.id,f.canonical_key,coalesce(a.native_id,''),f.severity,f.source_status,
+ coalesce((SELECT CASE WHEN o.source='dependabot' THEN o.source_finding_id END
+  FROM observations o WHERE o.finding_id=f.id ORDER BY ` + securityTimeDescending("o.observed_at") + `,o.id DESC LIMIT 1),''),
  CASE WHEN c.owner IS NULL THEN 0 ELSE dense_rank() OVER (ORDER BY c.owner IS NULL,c.owner) END,
  coalesce(c.due,''),coalesce(json_extract(x.value,'$.start'),''),coalesce(json_extract(x.value,'$.until'),''),coalesce(json_extract(x.value,'$.revoked'),''),
  EXISTS(SELECT 1 FROM finding_contexts fc WHERE fc.finding_id=f.id AND fc.asset_id=f.asset_id
@@ -83,9 +87,14 @@ func (s *Store) QueryToday(ctx context.Context, at time.Time, owner int, filter 
 			return TodayPage{}, fmt.Errorf("today queue exceeds 50000 findings")
 		}
 		var item TodayItem
-		var due, start, end, revoked, reopen string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Repository, &item.Severity, &item.Status, &item.Owner, &due, &start, &end, &revoked, &item.Production, &reopen); err != nil {
+		var sourceID, due, start, end, revoked, reopen string
+		if err := rows.Scan(&item.ID, &item.Name, &item.Repository, &item.Severity, &item.Status, &sourceID, &item.Owner, &due, &start, &end, &revoked, &item.Production, &reopen); err != nil {
 			return TodayPage{}, fmt.Errorf("scan today row: %w", err)
+		}
+		if suffix, ok := strings.CutPrefix(sourceID, item.Repository+":"); ok && item.Repository != "" {
+			if n, err := strconv.Atoi(suffix); err == nil && n > 0 && strconv.Itoa(n) == suffix {
+				item.AlertNumber = n
+			}
 		}
 		maxOwner = max(maxOwner, item.Owner)
 		if owner >= 0 && item.Owner != owner {
