@@ -23,7 +23,7 @@
 {{range .}}
 <li><article class="finding-item">
   <div class="finding-identity">
-    <a class="finding-asset-link" {{if .DigestAsset}}data-digest{{end}} href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>
+    <a class="finding-asset-link" {{if .DigestAsset}}data-digest{{end}} href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}{{block "findingAssetContext" .}}{{end}}</a>
     <div class="finding-env">
       {{if .AssetEnvironment}}<span>{{.AssetEnvironment}}</span>{{end}}
       {{if .Context.Entries}}
