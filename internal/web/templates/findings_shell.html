@@ -49,7 +49,7 @@
     </div>
   </div>
   <div class="finding-item-main">
-    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
+    <h3><a href="{{if .Selected}}#decision{{else}}{{.DetailURL}}{{end}}"{{with .AssetPageAnchor}} id="{{.}}"{{end}}{{if .InQueue}} id="row-{{.ID}}"{{if .Selected}} aria-current="true" autofocus{{end}}{{end}}>
       <span class="finding-labels">
         {{template "findingSubject" .}}
         {{with .Assignment}}
