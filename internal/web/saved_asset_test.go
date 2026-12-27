@@ -93,3 +93,35 @@ func TestSavedDeploymentLinksIdentifyTrivyAssetType(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedTrivyDetailAndRecordIdentifyAssetType(t *testing.T) {
+	s, db := newFindingsAPITestServer(t)
+	ids := sameNativeAssets(t, db)
+	page, err := db.QueryFindingsPage(t.Context(), store.FindingQuery{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("expected two Trivy findings, got %d: %v", len(page.Items), err)
+	}
+	f, h := privateFixture(t, s, searchDB(t), "reader")
+	item := privatePost(t, h, f, privateForm("初動確認", "view=cve"), http.StatusOK)
+	for mode, body := range map[string]string{
+		"temporary": savedResults(t, s, "view=list", http.StatusOK),
+		"private":   privateRun(t, h, f, item, 0, http.StatusOK),
+	} {
+		for _, row := range page.Items {
+			_, rest, found := strings.Cut(body, `href="/findings/`+row.ID+`"`)
+			article, _, closed := strings.Cut(rest, "</article>")
+			link, after, linked := strings.Cut(article, "</a>")
+			_, record, opened := strings.Cut(after, "<summary>")
+			summary, states, ended := strings.Cut(record, "</summary>")
+			if !found || !closed || !linked || !opened || !ended || !strings.Contains(states, "<dd>"+row.ID+"</dd>") || !strings.Contains(states, "<dd>"+ids[row.AssetType]+"</dd>") {
+				t.Fatalf("%s: missing detail or record for %s", mode, row.ID)
+			}
+			want := `<span class="assistive">　種別 ` + row.AssetType + "</span>"
+			for control, markup := range map[string]string{"detail": link, "summary": summary} {
+				if strings.Count(markup, want) != 1 {
+					t.Errorf("%s: %s for %s should identify %s once", mode, control, row.ID, row.AssetType)
+				}
+			}
+		}
+	}
+}

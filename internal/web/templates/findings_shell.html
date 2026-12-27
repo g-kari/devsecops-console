@@ -43,7 +43,7 @@
         {{end}}
         <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
       </span>
-      {{template "findingLinkContext" .}}{{with .SavedAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
+      {{template "findingLinkContext" .}}{{template "findingAssetContext" .}}{{with .SavedAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
     </a></h3>
   </div>
   <div class="finding-status">
@@ -53,7 +53,7 @@
   </div>
   {{with .Provenance}}{{template "findingProvenance" .}}{{end}}
   <details class="finding-origin">
-    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .SavedAlertNumber}}<span class="assistive">　{{.AssetNativeID}}　アラート {{.SavedAlertNumber}}</span>{{end}}</summary>
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .SavedAlertNumber}}<span class="assistive">　{{.AssetNativeID}}　アラート {{.SavedAlertNumber}}</span>{{end}}{{template "findingAssetContext" .}}</summary>
     <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
     <dl class="finding-row-states">
       {{with .Assignment}}{{if .CaseID}}<div><dt>並べ替えに使った案件ID</dt><dd>{{.CaseID}}</dd></div>{{end}}{{end}}
