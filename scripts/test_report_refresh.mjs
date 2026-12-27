@@ -44,6 +44,21 @@ test('history restoration without an input event preserves unsent filters after 
   assert.match(status.textContent, /「検索」/);
 });
 
+test('history-restored filters show search guidance while a link retains focus', () => {
+  for (const href of ['https://example.invalid/article', '?page=3']) {
+    const { input, document, window, status } = fixture();
+    input.value = '14';
+    const link = { href };
+    document.activeElement = link;
+    window.next();
+    assert.equal(window.loads, 0);
+    assert.equal(document.activeElement, link);
+    assert.equal(input.value, '14');
+    assert.match(status.textContent, /「検索」/);
+    assert.equal(window.next, null);
+  }
+});
+
 test('idle page reloads after focus leaves unchanged filters', () => {
   const { input, document, window } = fixture();
   document.activeElement = input;
