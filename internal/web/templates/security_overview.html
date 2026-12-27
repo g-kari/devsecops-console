@@ -13,7 +13,7 @@
  <article class="console-severe-item">
    <span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span>
    <div>
-     <h3><a href="/findings/{{.ID}}">{{template "findingSubject" .}}</a></h3>
+     <h3><a href="/findings/{{.ID}}">{{template "findingSubject" .}}{{template "findingLinkContext" .}}</a></h3>
      <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}Asset 詳細{{end}}</a>
      <p class="finding-caption">{{findingOrUnknown .Source}} / {{findingOrUnknown .SourceFindingID}}</p>
      <p class="finding-caption">最終検出 (UTC): {{findingTime .LastSeen}}</p>

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,6 +49,44 @@ func TestSavedSearchShellDoesNotPersistOrAcceptURLFilters(t *testing.T) {
 	}
 }
 
+func TestSavedSearchReturnsToFirstWhenPreviousIsAlsoEmpty(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	seedAPIFinding(t, db, "first", 1, model.SeverityHigh, "open")
+	for _, tt := range []struct{ query, button string }{
+		{"limit=1&offset=2", `data-offset="0">先頭へ`},
+		{"limit=1&offset=1", `data-offset="0">前へ`},
+		{"limit=1&offset=2&environment=not-recorded", ""},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if tt.button == "" {
+			if strings.Contains(body, "data-offset=") {
+				t.Error("no results should not offer empty pages")
+			}
+		} else if !strings.Contains(body, tt.button) || strings.Count(body, "data-offset=") != 1 {
+			t.Errorf("%s: expected only %s", tt.query, tt.button)
+		}
+	}
+}
+
+func TestSavedSearchHeadingReportsDisplayedRange(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i, name := range []string{"first", "second", "third"} {
+		seedAPIFinding(t, db, name, i+1, model.SeverityHigh, "open")
+	}
+	for _, tt := range []struct{ query, heading string }{
+		{"limit=2", "検索結果 3件（1–2 件目）"},
+		{"limit=2&offset=2", "検索結果 3件（3–3 件目）"},
+		{"view=focus&offset=1", "検索結果 3件（2–2 件目）"},
+		{"limit=2&offset=4", "検索結果 3件（このページは0件）"},
+		{"environment=not-recorded", "検索結果 0件"},
+	} {
+		body := savedResults(t, srv, tt.query, http.StatusOK)
+		if !strings.Contains(body, `<h2 id="saved-heading" tabindex="-1">`+tt.heading+"</h2>") {
+			t.Errorf("query %s: expected focusable heading %q", tt.query, tt.heading)
+		}
+	}
+}
+
 func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedAPIFinding(t, db, "early", 1, model.SeverityHigh, "open")
@@ -78,5 +117,33 @@ func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	}
 	if nativeSnapshot(t, db) != before {
 		t.Fatal("search modified data")
+	}
+}
+
+func TestSavedResultsIdentifySeparateAlertsForTheSamePackage(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[string]string{}
+	for _, n := range []int{1, 2} {
+		id := seedConsoleDependabot(t, db, "service", n, "CVE-2099-0001")
+		ids[id] = strconv.Itoa(n)
+	}
+	f, h := privateFixture(t, srv, searchDB(t), "reader")
+	item := privatePost(t, h, f, privateForm("初動確認", "severity=high&limit=1"), http.StatusOK)
+	for mode, body := range map[string]string{
+		"temporary": savedResults(t, srv, "view=cve", http.StatusOK),
+		"private":   privateRun(t, h, f, item, 0, http.StatusOK) + privateRun(t, h, f, item, 1, http.StatusOK),
+	} {
+		for id, number := range ids {
+			for _, prefix := range []string{"/findings/", "/settings/finding-context/"} {
+				_, rest, ok := strings.Cut(body, `href="`+prefix+id+`"`)
+				link, _, closed := strings.Cut(rest, "</a>")
+				if !ok || !closed || !strings.Contains(link, "example/service") || !strings.Contains(link, "アラート "+number+"<") {
+					t.Errorf("%s: %s%s missing context for alert %s", mode, prefix, id, number)
+				}
+			}
+			if !strings.Contains(body, "example/service　アラート "+number+"</span></summary>") {
+				t.Errorf("%s: record disclosure missing alert %s", mode, number)
+			}
+		}
 	}
 }

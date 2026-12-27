@@ -116,6 +116,30 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 	}
 }
 
+func TestFindingActionLinkTargets(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	const cve = "CVE-2099-0001"
+	ids := map[string]string{
+		"service": seedConsoleDependabot(t, db, "service", 1, cve),
+		"other":   seedConsoleDependabot(t, db, "other", 2, cve),
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+	if strings.Count(body, `href="/findings/actions?cve=`+cve+`">同じ CVE の全資産<span class="assistive">　`+cve+`</span></a>`) != len(ids) {
+		t.Fatal("CVE links must name their shared target")
+	}
+	for repo, id := range ids {
+		for label, fragment := range map[string]string{"詳細": "", "観測の根拠": "#audit", "対応履歴": "#events"} {
+			context := label + `<span class="assistive">　example/` + repo + "　" + cve + "　dependabot</span></a>"
+			before, _, found := strings.Cut(body, context)
+			start := strings.LastIndex(before, `<a href="`)
+			if !found || start < 0 || !strings.HasPrefix(before[start:], `<a href="/findings/`+id+"?list=") ||
+				strings.Contains(before[start:], "#") != (fragment != "") || !strings.HasSuffix(before, fragment+`">`) {
+				t.Errorf("missing or mismatched %s link for %s", label, repo)
+			}
+		}
+	}
+}
+
 func TestFindingActionsReadOnlyPage(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	const route = "/findings/actions"
