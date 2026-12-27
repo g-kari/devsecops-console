@@ -632,6 +632,62 @@ function netlogAudit(log, origins, endpoints) {
 // On Linux the Chrome ticks and Node monotonic clock are in milliseconds here.
 // Missing boundaries, out-of-window ticks and near ties give no ordering.
 const monotonicMs=()=>Number(process.hrtime.bigint()/1000000n);
+// Parallel to pending. Compare NetLog observation order only, never wall time
+// or transport outcome. One socket may have both connect and attempt keys.
+function cancelVsSocketEnd(log,selected) {
+  const {logEventTypes:t,logEventPhase:p,logSourceType:s,netError}=log.constants;
+  const distinct=values=>values.every(Number.isSafeInteger)&&new Set(values).size===values.length;
+  const validId=id=>Number.isSafeInteger(id)&&id!==0;
+  const sockets=new Map();
+  let next=0;
+  function observe(id) {
+    if(!distinct([t.SOCKET_ALIVE,t.TCP_CONNECT_JOB_CONNECT,t.TCP_CONNECT,t.TCP_CONNECT_ATTEMPT])||
+       !distinct([p.PHASE_BEGIN,p.PHASE_END])||!distinct([s?.SOCKET,s?.TCP_CONNECT_JOB])||
+       netError?.ERR_ABORTED!==-3||!validId(id))return [null,'unknown'];
+    let begin=-1,end=-1,job,start,lastBegin=-1;
+    const seen=new Set();
+    for(const [i,e] of log.events.entries()) {
+      if(e.source?.id!==id)continue;
+      if(e.source.type!==s.SOCKET||typeof e.source.start_time!=='string'||!/^\d+$/.test(e.source.start_time))return [null,'unknown'];
+      start??=e.source.start_time;
+      if(start!==e.source.start_time)return [null,'unknown'];
+      if(e.type===t.SOCKET_ALIVE) {
+        if(e.phase===p.PHASE_BEGIN&&begin<0) {
+          begin=i;
+          const dep=e.params?.source_dependency;
+          if(dep?.type===s.TCP_CONNECT_JOB&&validId(dep.id)&&dep.id!==id)job=dep.id;
+        } else if(e.phase===p.PHASE_END&&end<0)end=i;
+        else return [null,'unknown'];
+      }
+      if((e.type===t.TCP_CONNECT||e.type===t.TCP_CONNECT_ATTEMPT)&&e.phase===p.PHASE_BEGIN) {
+        if(seen.has(e.type)||begin<0||end>=0)return [null,'unknown'];
+        seen.add(e.type);
+        lastBegin=i;
+      }
+    }
+    if(begin<0)return [null,'unknown'];
+    const ordinal=++next,unknown=[ordinal,'unknown'];
+    if(!job||end<=begin)return unknown;
+    let jobStart,opened=-1,cancel=-1;
+    for(const [i,e] of log.events.entries()) {
+      if(e.type===t.SOCKET_ALIVE&&i!==begin&&e.params?.source_dependency?.id===job)return unknown;
+      if(e.source?.id!==job)continue;
+      if(e.source.type!==s.TCP_CONNECT_JOB||typeof e.source.start_time!=='string'||!/^\d+$/.test(e.source.start_time))return unknown;
+      jobStart??=e.source.start_time;
+      if(jobStart!==e.source.start_time)return unknown;
+      if(e.type!==t.TCP_CONNECT_JOB_CONNECT)continue;
+      if(e.phase===p.PHASE_BEGIN&&opened<0)opened=i;
+      else if(e.phase===p.PHASE_END&&cancel<0&&e.params?.net_error===-3)cancel=i;
+      else return unknown;
+    }
+    if(opened<0||opened>=begin||cancel<=lastBegin)return unknown;
+    return [ordinal,cancel<end?'before':'after'];
+  }
+  return selected.map(({id})=>{
+    if(!sockets.has(id))sockets.set(id,observe(id));
+    return sockets.get(id);
+  });
+}
 function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
   const types=log.constants.logEventTypes, phases=log.constants.logEventPhase;
   const result={connect:{began:0,ended:0},attempt:{began:0,ended:0},pending:[],omitted:0};
@@ -678,6 +734,7 @@ function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
       for(const s of selected)if(i>s.i&&s.id===e.source?.id&&s.row.socket_end==='missing')s.row.socket_end=stage(e.time);
     }
   }
+  if(selected.length)result.cancel_vs_socket_end=cancelVsSocketEnd(log,selected);
   return result;
 }
 // This only observes/signals the Chrome parent. Linux Go supervision separately
@@ -1321,6 +1378,66 @@ async function selfTest() {
   const cancelled=netlogAudit(interrupted, origins, policy.endpoints);
   assert.equal(cancelled.tcp_diagnostics.unfinished_key_count, 2);
   assert.deepEqual(cancelled.violations, ['unfinished TCP attempt; transport outcome unknown']);
+  {
+    const f=structuredClone(interrupted);
+    f.constants.logSourceType={SOCKET:10,TCP_CONNECT_JOB:7};
+    f.constants.netError={ERR_ABORTED:-3};
+    const socket=987654,job=876543;
+    for(const e of f.events.slice(5)) {
+      const isJob=e.source.id===2;
+      e.source={id:isJob?job:socket,type:isJob?7:10,start_time:'1234567890123'};
+      e.time='1234567890124'; // equal ticks, distinct observation positions
+    }
+    f.events[6].params.source_dependency={id:job,type:7};
+    f.events[10].params.secret='https://private.invalid/token';
+    const summary=(x,keys=[7,8])=>tcpSummary(x,keys,origins,'http://127.0.0.1:126',{});
+    const order=x=>summary(x).cancel_vs_socket_end;
+    const checkVerdict=x=>{
+      const before=netlogAudit(x,origins,policy.endpoints);
+      summary(x,x===log?[]:[7,8]);
+      assert.deepEqual(netlogAudit(x,origins,policy.endpoints),before);
+      assert.deepEqual(before.violations,x===log?[]:cancelled.violations);
+    };
+    checkVerdict(log);
+    checkVerdict(f);
+    assert.deepEqual(order(f),[[1,'after'],[1,'after']]);
+    assert(!/987654|876543|123456789|127\.0|https|private|token|secret/.test(JSON.stringify(summary(f))));
+    const incomplete=structuredClone(f);
+    incomplete.events.pop();
+    for(let id=2;id<=27;id++)for(const e of structuredClone(log.events)) {
+      e.source.id=id;
+      incomplete.events.push(e);
+    }
+    const counts=summary(incomplete);
+    for(const kind of ['connect','attempt'])assert.deepEqual(counts[kind],{began:28,ended:27});
+    assert.deepEqual(counts.cancel_vs_socket_end,[[1,'unknown'],[1,'unknown']]);
+    checkVerdict(incomplete);
+    const reverse=structuredClone(f);
+    [reverse.events[9],reverse.events[10]]=[reverse.events[10],reverse.events[9]];
+    assert.deepEqual(order(reverse),[[1,'before'],[1,'before']]);
+    checkVerdict(reverse);
+    const both=structuredClone(f);
+    for(const e of reverse.events.slice(5)) {
+      e.source.id+=100;
+      if(e.params?.source_dependency)e.params.source_dependency.id+=100;
+      both.events.push(e);
+    }
+    assert.deepEqual(summary(both,[7,13,8,14]).cancel_vs_socket_end,[[1,'after'],[2,'before'],[1,'after'],[2,'before']]);
+    assert.deepEqual(summary(both,[13]).cancel_vs_socket_end,[[1,'before']]);
+    for(const mutate of [
+      e=>e.splice(9,1),e=>e.pop(),e=>delete e[6].params.source_dependency,
+      e=>e[10].source.id++,e=>e[10].params.net_error=0,e=>e[10].source.start_time='1',
+      e=>e.push(structuredClone(e[10])),e=>e.push({...structuredClone(e[6]),source:{...e[6].source,id:555}})
+    ]) {
+      const x=structuredClone(f);mutate(x.events);
+      assert.deepEqual(order(x),[[1,'unknown'],[1,'unknown']]);
+      checkVerdict(x);
+    }
+    for(const i of [6,7,8,9]) {
+      const x=structuredClone(f);x.events.push(structuredClone(x.events[i]));
+      assert.deepEqual(order(x),[[null,'unknown'],[null,'unknown']]);
+    }
+  }
   {
     const sample=structuredClone(interrupted);
     const marks={start:100, lastView:200, targetClose:300, browserClose:400, stopped:500};
