@@ -94,6 +94,11 @@ func TestDashboard_Pagination_Navigation(t *testing.T) {
 		}
 	}
 	for view, label := range map[string]string{"cve": "CVE別", "repo": "リポジトリ別"} {
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, "/?view="+view+"&page=5&q=lodash", nil))
+		if !strings.Contains(w.Body.String(), `class="search-form field" data-page="2"`) {
+			t.Errorf("view=%s: expected page 2 for refresh after clamping page 5", view)
+		}
 		for page, direction := range map[int]string{1: "次へ", 2: "前へ"} {
 			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?view=%s&page=%d&q=lodash", view, page), nil)
 			w := httptest.NewRecorder()

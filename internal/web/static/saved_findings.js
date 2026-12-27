@@ -25,14 +25,22 @@
     status.textContent = '';
   }
 
+  function labelTarget(action, target) {
+    const button = element(action);
+    button.ariaLabel = target ? button.textContent + '（' + target + '）' : null;
+  }
+
   function updateSaveLabel() {
-    element('save').textContent = picker.value && picker.value === name()
-      ? '保存条件を上書き' : '条件を一時保存';
+    const overwrite = picker.value && picker.value === name();
+    element('save').textContent = overwrite ? '保存条件を上書き' : '条件を一時保存';
+    labelTarget('save', overwrite && picker.value);
   }
 
   function describe() {
     const selected = saved.get(picker.value);
     element('recall').disabled = element('clear').disabled = !selected;
+    labelTarget('recall', selected && picker.value);
+    labelTarget('clear', selected && picker.value);
     element('label').textContent = selected
       ? '保存中の項目　' + keys.filter(k => selected[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
       : saved.size ? 'この画面に' + saved.size + '件保存中です。' : '保存した条件はありません。';
@@ -67,23 +75,62 @@
     reset();
   }
 
+  function applyTemporary(key, selected, draft) {
+    cancel();
+    picker.value = key;
+    nameInput.value = draft;
+    for (const key of keys) element(key).value = selected[key];
+    element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
+  }
+
   async function restore(recall = false) {
     const key = picker.value;
+    const refocus = personal && recall && document.activeElement === element('recall');
     if (personal && saved.has(key)) {
       // Recheck before exposing a local term or using it for a new search.
-      if (!await personal.load()) return;
+      // The session check disables the rerun button until the selection is restored.
+      const loading = personal.load();
+      if (refocus) element('access').focus();
+      const ready = await loading;
+      if (ready === undefined) return; // A newer catalog request took over.
+      if (refocus && document.activeElement === element('access') && !saved.has(key)) {
+        element('refresh').focus();
+      }
+      if (!ready) return;
     }
     const selected = saved.get(key);
     if (!selected) {
       reset();
       return;
     }
-    cancel();
-    picker.value = nameInput.value = key;
-    for (const key of keys) element(key).value = selected[key];
-    element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
+    applyTemporary(key, selected, key);
     describe();
+    if (refocus && document.activeElement === element('access')) element('recall').focus();
     if (recall) search('recall');
+  }
+
+  async function recoverRename(key) {
+    // load hides the form and only reattaches saved entries for the same session and rights.
+    const draft = nameInput.value;
+    const origin = document.activeElement;
+    const focused = origin === nameInput || origin === element('refresh');
+    const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
+    const loading = personal.load();
+    if (focused) element('access').focus();
+    if (await loading === undefined) return;
+    const refocus = focused && document.activeElement === element('access');
+    const selected = saved.get(key);
+    if (!selected) {
+      if (refocus) element('refresh').focus();
+      return;
+    }
+    applyTemporary(key, selected, draft);
+    describe();
+    status.textContent = '検索に失敗しました。入力を保持しています。「検索」で再試行してください。';
+    if (refocus) {
+      origin.focus();
+      if (origin === nameInput) nameInput.setSelectionRange(...selection);
+    }
   }
 
   function read() {
@@ -127,6 +174,15 @@
       }
     }
     const request = { action, controller: new AbortController() };
+    const origin = document.activeElement;
+    function requireRefresh(message) {
+      // The session check may already have blurred the temporarily disabled rerun button.
+      const refocus = action === 'recall' && (origin === element('recall') || origin === document.body)
+        && document.activeElement === origin;
+      discard();
+      status.textContent = message;
+      if (refocus) element('refresh').focus();
+    }
     pending = request;
     output.setAttribute('aria-busy', 'true');
     status.textContent = '検索中です。';
@@ -144,6 +200,9 @@
         signal: request.controller.signal,
       });
       if (pending !== request) return;
+      if (personal && action === 'recall' && response.status >= 500 && nameInput.value !== key) {
+        return recoverRename(key);
+      }
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
@@ -153,8 +212,7 @@
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
-        discard();
-        status.textContent = '利用者または閲覧範囲を確認できません。一覧を再取得してください。';
+        requireRefresh('利用者または閲覧範囲を確認できません。一覧を再取得してください。');
         return;
       }
       if (response.status === 400) {
@@ -201,9 +259,8 @@
           return;
         }
       }
-      if (personal) discard();
-      status.textContent = personal ? '検索に失敗しました。一覧を再取得してください。'
-        : '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
+      if (personal) requireRefresh('検索に失敗しました。一覧を再取得してください。');
+      else status.textContent = '検索に失敗しました。保存条件は変更していません。もう一度お試しください。';
     } finally {
       if (pending === request) {
         pending = null;
@@ -233,6 +290,8 @@
       element('delete').disabled = busy || !token || !item;
       title.disabled = element('write').disabled = busy || !token || !!(item && !item.conditions);
       element('write').textContent = item ? '本人用の条件を更新' : '本人用に保存';
+      // The title can be an unsaved rename. Actions still target the catalog entry.
+      for (const action of ['open', 'write', 'delete']) labelTarget(action, item?.name);
     }
 
     function deselect() {
@@ -308,12 +367,15 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '') {
+      // The delete button becomes disabled while the catalog is reloaded.
+      const deleting = command?.get('action') === 'delete' && document.activeElement === element('delete');
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      if (deleting) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -379,12 +441,15 @@
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
         }
-        return true;
       } catch {
         if (transfer !== request) return;
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
       }
+      if (deleting && document.activeElement === access) {
+        (catalog.disabled ? element('refresh') : catalog).focus();
+      }
+      return !!context;
     }
 
     function change(remove) {
@@ -459,10 +524,11 @@
   });
   element('clear').addEventListener('click', () => {
     if (!saved.delete(picker.value)) return;
-    cancel();
+    // Deleting a name does not change the filters behind completed results.
+    if (pending) cancel();
     refreshPicker();
     status.textContent = '保存条件を削除しました。入力はそのままです。';
-    element('save').focus();
+    (picker.disabled ? element('q') : picker).focus();
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;

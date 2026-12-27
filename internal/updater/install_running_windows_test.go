@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -128,8 +129,11 @@ func runningImageFileInfo(path string) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	return f.Stat()
+	info, statErr := f.Stat()
+	if closeErr := f.Close(); closeErr != nil {
+		return nil, errors.Join(statErr, fmt.Errorf("close running image: %w", closeErr))
+	}
+	return info, statErr
 }
 
 func TestInstallBinaryRunningImageChild(t *testing.T) {

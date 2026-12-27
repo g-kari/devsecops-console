@@ -37,6 +37,21 @@ func TestCLIEnvCoverageMatchesScopedSource(t *testing.T) {
 			actual[key] = true
 		}
 	}
+	feedbackPath := "../web/feedback_mcp.go"
+	feedback, err := os.ReadFile(feedbackPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedbackKeys, err := collectFeedbackCLIEnvCoverage(feedbackPath, string(feedback))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range feedbackKeys {
+		if actual[key] {
+			t.Fatalf("duplicate scoped source key: %v", key)
+		}
+		actual[key] = true
+	}
 	raw, err := os.ReadFile("../../docs/settings-cli-env-coverage.md")
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +132,60 @@ func TestCLIEnvCoverageCollectorRejectsAmbiguousSources(t *testing.T) {
 	}
 }
 
+// Seeder's token name is a package-level constant used for both startup
+// validation and the configured sender's later credential lookup.
+func collectFeedbackCLIEnvCoverage(filename, source string) (map[cliEnvKey]bool, error) {
+	return collectCLIEnvCoverageScoped(filename, source, cliEnvScope{
+		envConstant:      "seederMCPTokenEnv",
+		allowRepeatedEnv: true,
+	})
+}
+
+func TestFeedbackCLIEnvCoverageConstantAndRepeatedRead(t *testing.T) {
+	source := `package example
+import env "os"
+const seederMCPTokenEnv = "DEVSECOPS_SEEDER_FEEDBACK_ACCESS_TOKEN"
+func configure() {
+	env.Getenv("DEVSECOPS_SEEDER_FEEDBACK_ENABLED")
+	env.Getenv("DEVSECOPS_SEEDER_FEEDBACK_PROJECT_ID")
+	env.Getenv("DEVSECOPS_SEEDER_FEEDBACK_PROJECT_NAME")
+	env.Getenv(seederMCPTokenEnv)
+}
+func credential() string { return env.Getenv(seederMCPTokenEnv) }
+`
+	keys, err := collectFeedbackCLIEnvCoverage("fixture.go", source)
+	if err != nil || len(keys) != 4 {
+		t.Fatalf("expected 4 unique name-only settings, got %v, %v", keys, err)
+	}
+	for _, name := range []string{"DEVSECOPS_SEEDER_FEEDBACK_ENABLED", "DEVSECOPS_SEEDER_FEEDBACK_PROJECT_ID", "DEVSECOPS_SEEDER_FEEDBACK_PROJECT_NAME", "DEVSECOPS_SEEDER_FEEDBACK_ACCESS_TOKEN"} {
+		if !keys[cliEnvKey{"ENV", name}] {
+			t.Errorf("unclassified expected setting %s", name)
+		}
+	}
+}
+
+func TestFeedbackCLIEnvCoverageRejectsUnresolvedOrShadowedNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, declaration, body, want string
+	}{
+		{"dynamic identifier", `const seederMCPTokenEnv = "TOKEN"`, `env.Getenv(name)`, "literal"},
+		{"unsupported constant expression", `const seederMCPTokenEnv = "TOKEN" + "_SUFFIX"`, `env.Getenv(seederMCPTokenEnv)`, "literal"},
+		{"unapproved identifier", `const key = "TOKEN"; const seederMCPTokenEnv = "KNOWN"`, `env.Getenv(key)`, "literal"},
+		{"constant shadow declaration", `const seederMCPTokenEnv = "TOKEN"`, `{ seederMCPTokenEnv := name; env.Getenv(seederMCPTokenEnv) }`, "shadow"},
+		{"constant shadow parameter", `const seederMCPTokenEnv = "TOKEN"`, `func(seederMCPTokenEnv string) { env.Getenv(seederMCPTokenEnv) }(name)`, "shadow"},
+		{"missing constant", `var seederMCPTokenEnv = "TOKEN"`, `env.Getenv(seederMCPTokenEnv)`, "literal"},
+		{"duplicate CLI unchanged", `const seederMCPTokenEnv = "TOKEN"`, `f.Bool("same", false, ""); f.Bool("same", false, "")`, "duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package example\nimport (env \"os\"; f \"flag\")\n" + tc.declaration + "\nfunc configure(){" + tc.body + "}"
+			_, err := collectFeedbackCLIEnvCoverage("fixture.go", src)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 const cliEnvFixtureHeader = cliEnvCoverageHeading + "\n\n|種別|名前|分類|根拠・次の確認|\n|---|---|---|---|\n"
 const cliEnvFixtureRow = "|CLI|`fixture`|起動時限定|fixture only|\n"
 
@@ -181,7 +250,18 @@ func TestCLIEnvCoverageComparison(t *testing.T) {
 
 // CLI/env coverage uses only Go syntax and documentation. No registration is
 // executed, and no process environment or secret value is read.
+type cliEnvScope struct {
+	// Only an explicitly named package-level string literal constant can
+	// identify an environment key in this additional source scope.
+	envConstant      string
+	allowRepeatedEnv bool
+}
+
 func collectCLIEnvCoverage(filename, source string) (map[cliEnvKey]bool, error) {
+	return collectCLIEnvCoverageScoped(filename, source, cliEnvScope{})
+}
+
+func collectCLIEnvCoverageScoped(filename, source string, scope cliEnvScope) (map[cliEnvKey]bool, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, filename, source, parser.SkipObjectResolution)
 	if err != nil {
@@ -205,13 +285,46 @@ func collectCLIEnvCoverage(filename, source string) (map[cliEnvKey]bool, error) 
 			imports[local] = pkg
 		}
 	}
+	var envConstantDecl *ast.Ident
+	var envConstantLiteral *ast.BasicLit
+	if scope.envConstant != "" {
+		for _, decl := range f.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				value, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for _, name := range value.Names {
+					if name.Name != scope.envConstant {
+						continue
+					}
+					if envConstantDecl != nil || len(value.Names) != 1 || len(value.Values) != 1 {
+						return nil, fmt.Errorf("%s: scoped environment constant requires a unique string literal", filename)
+					}
+					literal, ok := value.Values[0].(*ast.BasicLit)
+					if !ok || literal.Kind != token.STRING {
+						return nil, fmt.Errorf("%s: scoped environment constant requires a string literal", filename)
+					}
+					envConstantDecl, envConstantLiteral = name, literal
+				}
+			}
+		}
+		if envConstantDecl == nil {
+			return nil, fmt.Errorf("%s: scoped environment constant requires a package-level string literal", filename)
+		}
+	}
 	// Keep package selection deterministic without the deprecated parser object
-	// resolver: new shadowing of either tracked import must receive review.
+	// resolver: new shadowing of a tracked import or name must receive review.
 	var shadowErr error
 	checkNames := func(names ...*ast.Ident) {
 		for _, id := range names {
-			if id != nil && imports[id.Name] != "" && shadowErr == nil {
-				shadowErr = fmt.Errorf("%s: tracked import alias shadow requires coverage review", fset.Position(id.Pos()))
+			if id != nil && id != envConstantDecl && shadowErr == nil &&
+				(imports[id.Name] != "" || (scope.envConstant != "" && id.Name == scope.envConstant)) {
+				shadowErr = fmt.Errorf("%s: tracked import alias or environment constant shadow requires coverage review", fset.Position(id.Pos()))
 			}
 		}
 	}
@@ -336,7 +449,12 @@ func collectCLIEnvCoverage(filename, source string) (map[cliEnvKey]bool, error) 
 			return false
 		}
 		literal, ok := call.Args[index].(*ast.BasicLit)
-		if !ok || literal.Kind != token.STRING {
+		if !ok && kind == "ENV" && envConstantLiteral != nil {
+			if id, ok := call.Args[index].(*ast.Ident); ok && id.Name == scope.envConstant {
+				literal = envConstantLiteral
+			}
+		}
+		if literal == nil || literal.Kind != token.STRING {
 			foundErr = fmt.Errorf("%s: %s name requires a non-empty string literal", position, kind)
 			return false
 		}
@@ -346,7 +464,7 @@ func collectCLIEnvCoverage(filename, source string) (map[cliEnvKey]bool, error) 
 			return false
 		}
 		key := cliEnvKey{kind, value}
-		if keys[key] {
+		if keys[key] && !(kind == "ENV" && scope.allowRepeatedEnv) {
 			foundErr = fmt.Errorf("%s: duplicate %s name %q", position, kind, value)
 			return false
 		}

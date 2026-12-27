@@ -1,3 +1,5 @@
+{{define "findingSubjectSource"}}<span class="finding-reference" aria-hidden="true">{{.SavedSourceLabel}}</span>{{end}}
+{{define "findingAssetContext"}}{{if eq .Source "trivy"}}{{with .AssetType}}<span class="assistive">　種別 {{.}}</span>{{end}}{{end}}{{end}}
 {{define "content"}}
 <section id="saved-result" aria-labelledby="saved-heading">
   <div class="section-heading finding-list-header">

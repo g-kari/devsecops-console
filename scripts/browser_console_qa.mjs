@@ -1729,6 +1729,113 @@ async function main() {
     });
     assert(ratio>=4.5, `${label} hover contrast below 4.5:1`);
   }
+  async function savedAssetScroll(session) {
+    // Mobile emulation can scale the overflowing document and report zero scrollX.
+    const width=360;
+    await client.call('Emulation.setDeviceMetricsOverride', {
+      width, height:844, screenWidth:width, screenHeight:844, mobile:false, deviceScaleFactor:1
+    }, session);
+    await navigate(session, fixture.origins.primary+'/findings/saved');
+    await ev(session, `document.querySelector('#saved-source').value='trivy';
+      document.querySelector('#saved-run').click()`);
+    await until(session, "!!document.querySelector('#saved-result .finding-asset-link[data-digest] > .assistive')", 'saved Trivy asset context');
+    const savedWidth=await ev(session, `(()=>{
+      const root=document.documentElement;
+      window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+      // A classic vertical scrollbar consumes part of the layout viewport.
+      const result={innerWidth:window.innerWidth,clientWidth:root.clientWidth,width:root.scrollWidth,scrollX:window.scrollX};
+      window.scrollTo({left:0,behavior:'instant'});
+      return result;
+    })()`);
+    assert.equal(savedWidth.innerWidth, width, 'unexpected saved search viewport width');
+    assert.equal(savedWidth.width, savedWidth.clientWidth, 'saved Trivy asset widened the document');
+    assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
+    // This public fixture has no catalog. Reproduce the layout state after losing context.
+    const recovery=await ev(session, `(()=>{
+      const form=document.querySelector('#saved-form');
+      const message=document.querySelector('#saved-message');
+      const hint=document.querySelector('#saved-hint');
+      const catalog=document.createElement('section');
+      catalog.className='card';
+      const refresh=document.createElement('button');
+      refresh.textContent='一覧を再取得';
+      refresh.className='btn btn-ghost';
+      catalog.append(refresh);
+      hint.before(catalog);
+      const normal=message.getBoundingClientRect().top>=form.getBoundingClientRect().bottom;
+      form.inert=true;
+      message.textContent='利用者または閲覧範囲を確認できません。一覧を再取得してください。';
+      refresh.focus();
+      const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
+      return {normal, visible:button.top>=0 && button.bottom<=notice.top && notice.bottom<=innerHeight,
+        adjacent:notice.bottom<=hint.getBoundingClientRect().top, width:document.documentElement.scrollWidth};
+    })()`);
+    assert(recovery.normal && recovery.visible && recovery.adjacent && recovery.width<=width,
+      'saved search recovery notice must follow the catalog before the inactive filters: '+JSON.stringify(recovery));
+  }
+  // Resource Timing can report 0 when the failed response body is discarded.
+  const savedResponses=[];
+  async function savedKeyboardRecovery(session) {
+    async function checkWidth(stage) {
+      const size=await ev(session,`(()=>{
+        const root=document.documentElement;
+        const initialX=scrollX;
+        window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+        const result={innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,initialX,scrollX};
+        window.scrollTo({left:initialX,behavior:'instant'});
+        return result;
+      })()`);
+      assert.equal(size.innerWidth,360,stage+' viewport width');
+      assert.equal(size.scrollWidth,size.clientWidth,stage+' widened the document');
+      assert.equal(size.initialX,0,stage+' started horizontally displaced');
+      assert.equal(size.scrollX,0,stage+' allowed horizontal scrolling');
+      return size;
+    }
+    await client.call('Emulation.setDeviceMetricsOverride', {
+      width:360, height:844, screenWidth:360, screenHeight:844, mobile:false, deviceScaleFactor:1
+    }, session);
+    await navigate(session, fixture.origins.empty+'/findings/saved');
+    const readyCatalog="document.querySelector('#saved-private #saved-write:enabled') && !document.querySelector('#saved-form').inert && document.querySelector('#saved-access').textContent==='本人用の検索は 0 件です。'";
+    await until(session, readyCatalog, 'personal saved searches');
+    async function tabTo(id, backwards=false) {
+      for(let i=0;i<40;i++) {
+        if(await ev(session,'document.activeElement.id')===id)return;
+        await key(session,'Tab','Tab',9,backwards?8:0);
+      }
+      assert.fail('keyboard navigation did not reach '+id);
+    }
+    await tabTo('saved-q');
+    await client.call('Input.insertText',{text:'browser'},session);
+    await tabTo('saved-name');
+    await client.call('Input.insertText',{text:'retry'},session);
+    await tabTo('saved-save');
+    await key(session,'Enter','Enter',13);
+    await until(session, "document.querySelector('#saved-picker').value==='retry' && document.querySelector('#saved-result')!==null", 'temporary save');
+    await tabTo('saved-recall',true);
+    await key(session,'Enter','Enter',13);
+    await until(session, "document.querySelector('#saved-form').inert && document.querySelector('#saved-message').textContent==='利用者または閲覧範囲を確認できません。一覧を再取得してください。'", 'rerun failure notice');
+    const state=await ev(session,`(()=>{
+      const refresh=document.querySelector('#saved-private #saved-refresh');
+      const message=document.querySelector('#saved-message[role=status][aria-live=polite][aria-atomic=true]');
+      const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
+      const visible=rect=>rect.width>0 && rect.height>0 && rect.left>=0 && rect.right<=document.documentElement.clientWidth && rect.top>=0 && rect.bottom<=innerHeight;
+      return {focused:document.activeElement===refresh && refresh.matches(':focus-visible:enabled'),
+        visible:[refresh,message].every(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})) &&
+          visible(button) && visible(notice) && button.bottom<=notice.top,
+        buttonTop:button.top, noticeBottom:notice.bottom};
+    })()`);
+    const failedWidth=await checkWidth('saved rerun failure');
+    assert(state.focused && state.visible,
+      'saved rerun must show the focused refresh button and live notice together: '+JSON.stringify(state));
+    await key(session,'Enter','Enter',13);
+    await until(session, readyCatalog, 'catalog restored by keyboard');
+    const restoredWidth=await checkWidth('saved catalog recovery');
+    assert(await ev(session,`document.querySelector('#saved-message').textContent==='' &&
+      !document.querySelector('#saved-result') && document.querySelector('#saved-picker').disabled`), 'stale saved search state after refresh');
+    const catalog=['/findings/saved/private',200], results='/findings/saved/results';
+    assert.deepEqual(savedResponses,[catalog,[results,200],catalog,[results,503],catalog]);
+    checks.flows.push({check:'temporary saved search keyboard rerun and catalog recovery',viewport:'360x844',...state,failedWidth,restoredWidth,responses:savedResponses});
+  }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
     await navigate(session, base+'/assets');
@@ -2070,6 +2177,10 @@ async function main() {
         else violation('request bound exceeded');
         requests.set(message.sessionId, list);
         if(allRequests.length<1024)allRequests.push(request.url);
+      }else if(message.method==='Network.responseReceived' && message.params.type==='Fetch' &&
+        message.params.response.url.startsWith(fixture.origins.empty+'/findings/saved/')) {
+        const {url,status}=message.params.response;
+        savedResponses.push([new URL(url).pathname,status]);
       }else if(message.method==='Network.responseReceived'&&message.params.type==='Document') {
         navigationDiagnostic(checks.navigation_events,'document-response',{
           url:message.params.response.url,status:message.params.response.status
@@ -2162,6 +2273,10 @@ async function main() {
           streamFailure.checkpoint();
           assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
         }
+      } else {
+        await savedAssetScroll(session);
+        await savedKeyboardRecovery(session);
+        streamFailure.checkpoint();
       }
       await fetchDecisions.drain();
       if(viewport.mobile)tcpMarks.targetClose=monotonicMs();

@@ -138,6 +138,29 @@ func TestConsoleAssetsEmptyPageRecovery(t *testing.T) {
 	}
 }
 
+func TestConsoleAssetsPaginationNamesMatchDestinations(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i := 1; i <= 5; i++ {
+		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
+	}
+	for _, tc := range []struct {
+		offset, target int
+		rel, label     string
+	}{
+		{1, 0, "prev", "前へ、1件目から2件目"},
+		{1, 3, "next", "次へ、4件目から5件目"},
+		{2, 4, "next", "次へ、5件目"},
+		{6, 4, "prev", "前へ、5件目"},
+	} {
+		path := fmt.Sprintf("/assets?provider=github&q=service&limit=2&offset=%d", tc.offset)
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
+		want := fmt.Sprintf(`rel="%s" href="/assets?limit=2&offset=%d&provider=github&q=service" aria-label="%s"`, tc.rel, tc.target, tc.label)
+		if !strings.Contains(html.UnescapeString(body), want) {
+			t.Errorf("%s: missing %s", path, want)
+		}
+	}
+}
+
 func TestConsoleAssetsPreviousPageRequiresResults(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")

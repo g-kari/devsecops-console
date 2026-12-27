@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
@@ -155,6 +156,16 @@ func (s *Server) renderSavedResults(w http.ResponseWriter, r *http.Request, sear
 	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
 		s.nativeFindingReadError(w, r, "saved_context", err)
 		return
+	}
+	for i := range data.Rows {
+		row := &data.Rows[i]
+		switch row.Source {
+		case "dependabot", "github_code_scanning", "github_secret_scanning":
+			// GitHub alert IDs are repository:number. The repository is already in the link name.
+			if number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":"); ok {
+				row.SavedAlertNumber = number
+			}
+		}
 	}
 	data.Groups = groupFindingRows(data.Rows, search.View)
 	if len(page.Items) > 0 {

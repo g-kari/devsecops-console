@@ -388,15 +388,15 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    /* CVE別ビュー: col1=リポジトリ(flex), col2=AI評価(160px), col3=ステータス(100px), col4=操作(140px) */
-    .cve-repos th:nth-child(2), .cve-repos td:nth-child(2) { width: 160px; white-space: nowrap; }
-    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 100px; white-space: nowrap; }
-    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 140px; white-space: nowrap; }
-    /* リポジトリ別ビュー: col1=パッケージ(flex), col2=CVE(120px), col3=AI評価(160px), col4=ステータス(100px), col5=操作(140px) */
-    .cve-repos-repo th:nth-child(2), .cve-repos-repo td:nth-child(2) { width: 120px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 160px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 100px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos td:first-child { min-width: 6rem; overflow-wrap: anywhere; }
+    .cve-repos th:nth-child(2), .cve-repos .alert-number { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 160px; white-space: nowrap; }
+    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 100px; white-space: nowrap; }
+    .cve-repos th:nth-child(5), .cve-repos td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 120px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 160px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 100px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(6), .cve-repos-repo td:nth-child(6) { width: 140px; white-space: nowrap; }
     .cve-repos tr:last-child td { border-bottom: none; }
     .cve-repos tbody tr { transition: background 0.15s; }
     .cve-repos tbody tr:hover { background: var(--color-surface); }
@@ -833,7 +833,10 @@
       color: var(--color-bg); background: var(--color-text); border: 0;
     }
     .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 14px; }
+    /* Resizing must not hide a focused control or change the native disclosure state. */
     .finding-menu { display: none; }
+    .finding-menu:focus-within { display: block; }
+    .finding-menu-temporary { display: none; }
     .finding-work-heading { align-items: center; flex-wrap: wrap; gap: 8px; margin-block-end: 18px; }
     .finding-count { font-weight: 500; font-size: 1rem; color: var(--color-muted); vertical-align: middle; }
     .finding-view-switch, .finding-query-line {
@@ -912,6 +915,14 @@
     }
     .finding-identity { display: flex; flex-direction: column; align-items: start; gap: 4px; font-size: 1rem; }
     .finding-asset-link { max-width: 100%; font-weight: 600; }
+    /* Only the catalog can make the form inert. Keep the heading and catalog above the live region. */
+    main:has(> #saved-form[inert] + #saved-message:not(:empty)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #saved-form[inert] + #saved-message:not(:empty) { grid-row: 3; margin-bottom: var(--space-4); }
+    #saved-result .finding-asset-link:has(> .assistive) { position: relative; }
+    #saved-result .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-asset-link[data-digest]:is(:hover,:focus) { white-space: normal; }
     .finding-env, .finding-caption, .finding-section-note, .finding-topline, .finding-evidence td { font-size: .9375rem; color: var(--color-muted); }
@@ -968,7 +979,11 @@
         min-height: 44px; font-size: .9375rem; font-weight: 600;
       }
       .finding-menu summary::-webkit-details-marker { display: none; }
-      .finding-menu:not([open]) + .finding-nav { display: none; }
+      .finding-menu-scope { display: none; }
+      .finding-menu:not([open]):has(+ .finding-nav:focus-within) .finding-menu-temporary {
+        display: block; font-size: .75rem;
+      }
+      .finding-menu:not([open]) + .finding-nav:not(:focus-within) { display: none; }
       .finding-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10.5rem),1fr)); grid-column: 1 / -1; padding: 8px 0; }
       .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 0; }
     }
@@ -1502,7 +1517,7 @@
 <a href="#main-content" class="finding-skip">本文へ移動</a>
 <aside class="finding-sidebar" aria-label="DevSecOps Console">
   <a href="/security" class="finding-brand"><span class="finding-brand-mark" aria-hidden="true"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h9a8 8 0 1 1 0 16H4v-5h9a3 3 0 0 0 0-6H4z"/></svg></span><span>DevSecOps</span></a>
-  <details class="finding-menu"><summary aria-controls="console-sections"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>メニュー</summary></details>
+  <details class="finding-menu"><summary aria-controls="console-sections"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg><span><span class="finding-menu-scope">狭い画面の</span>メニュー<span class="finding-menu-temporary">一時表示中</span></span></summary></details>
   <nav id="console-sections" class="finding-nav" aria-label="メインナビゲーション">
     <a class="nav-link interactive-scale" href="/security" {{if consoleNavCurrent "/security"}}aria-current="page"{{end}}>概要<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></a>
     <a class="nav-link interactive-scale" href="/findings" {{if consoleNavCurrent "/findings"}}aria-current="page"{{end}}>対応一覧<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l1.5 1.5L8 4m3 2h10M3 13l1.5 1.5L8 11m3 2h10M4 20h2m5 0h10"/></svg></a>
