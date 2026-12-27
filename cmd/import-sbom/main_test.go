@@ -262,7 +262,11 @@ func TestOfflineSBOMReportsSecurityMigrationWithoutPrivateData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() {
+		if err := raw.Close(); err != nil {
+			t.Errorf("close verification database: %v", err)
+		}
+	}()
 	var count int
 	if err := raw.QueryRow("SELECT COUNT(*) FROM alert_records WHERE number=1").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("legacy record not preserved: %d %v", count, err)
@@ -279,7 +283,11 @@ func TestOfflineSBOMWriterUsesBoundedBusyTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close writer database: %v", err)
+		}
+	}()
 	var millis int
 	if err := db.QueryRow("PRAGMA busy_timeout").Scan(&millis); err != nil || millis != 2000 {
 		t.Fatalf("expected driver busy_timeout of 2000ms, got %d: %v", millis, err)
@@ -288,12 +296,20 @@ func TestOfflineSBOMWriterUsesBoundedBusyTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() {
+		if err := tx.Rollback(); err != nil {
+			t.Errorf("roll back writer transaction: %v", err)
+		}
+	}()
 	other, err := sql.Open("sqlite", path+"?_busy_timeout=0&_txlock=immediate")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer func() {
+		if err := other.Close(); err != nil {
+			t.Errorf("close competing database: %v", err)
+		}
+	}()
 	if otherTx, err := other.BeginTx(t.Context(), nil); err == nil {
 		_ = otherTx.Rollback()
 		t.Fatal("writer transaction did not reserve the database before reading")
