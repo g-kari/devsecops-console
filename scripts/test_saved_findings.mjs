@@ -418,6 +418,47 @@ for (const [scenario, target] of [
   });
 }
 
+for (const scenario of ['recall', 'body', 'moved', 'edited', 'newer']) {
+  test('temporary rerun handles a late 503 after successful recheck: ' + scenario, async () => {
+    const server = mockSession();
+    const result = Promise.withResolvers();
+    const { field, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    server.delayedResult = result;
+    field('document').body = field('body');
+    field(scenario === 'body' ? 'body' : 'recall').focus();
+    field('recall').click();
+    await settle();
+    assert.equal(server.reads, 2);
+    assert.equal(server.searches.length, 2);
+    server.delayedResult = null;
+    if (scenario === 'moved') field('back').focus();
+    if (scenario === 'edited') {
+      field('q').value = 'changed';
+      field('form').input({ target: field('q') });
+    }
+    if (scenario === 'newer') {
+      field('form').submit({ preventDefault() {} });
+      await settle();
+    }
+    result.resolve({ ok: false, status: 503 });
+    await settle();
+    if (scenario === 'edited' || scenario === 'newer') {
+      assert.equal(field('q').value, scenario === 'edited' ? 'changed' : 'private-term');
+      assert.equal(field('output').child?.id, scenario === 'edited' ? undefined : 'result');
+      assert.equal(field('document').activeElement === field('recall'), true);
+      return;
+    }
+    noPreviousData();
+    assert.match(field('message').textContent, /一覧を再取得/);
+    assert.equal(field('document').activeElement === field(scenario === 'moved' ? 'back' : 'refresh'), true);
+    field('refresh').click();
+    await settle();
+    assert.equal(server.reads, 3);
+    assert.equal(field('run').disabled, false);
+  });
+}
+
 // Two tabs share one synthetic session and its one-use token. No cookies,
 // network, browser storage or external identity service are involved.
 function mockSession() {
@@ -446,6 +487,7 @@ function mockSession() {
       return { ok: true, json: async () => receipt };
     }
     server.searches.push(url);
+    if (server.delayedResult) return server.delayedResult.promise;
     return { ok: true, status: 200, headers: contextHeaders(server.context), text: async () => 'result' };
   };
   return server;
@@ -483,6 +525,25 @@ async function openSyntheticTab(server, width) {
     assert.doesNotMatch(JSON.stringify(server.requests), /local-only-name|a{64}/);
   }
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
+}
+
+for (const [scenario, target] of [
+  ['same', 'recall'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
+]) {
+  test('temporary rerun respects keyboard focus during session check: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, saveLocal } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    if (scenario === 'changed') server.context = 'b'.repeat(64);
+    if (scenario === 'failed') server.blocked = true;
+    field('recall').focus();
+    field('recall').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+    assert.equal(server.searches.length, target === 'refresh' ? 1 : 2);
+  });
 }
 
 for (const width of [1366, 390]) {
@@ -723,3 +784,77 @@ test('failed pagination never restores an unverified page or overwrites a later 
     assert.equal(server.writes.length, 0);
   }
 });
+
+for (const scenario of ['same', 'changed', 'denied', 'readonly', 'moved', 'late', 'success', 'filter']) {
+  test('a rename during temporary rerun respects session continuity: ' + scenario, async () => {
+    const server = mockSession();
+    const result = Promise.withResolvers();
+    const fetch = server.fetch;
+    server.fetch = (url, options) => url.endsWith('/results') && server.searches.length
+      ? result.promise : fetch(url, options);
+    const { field, page, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    field('recall').click();
+    await settle();
+    field('name').focus();
+    let selection;
+    Object.assign(field('name'), {
+      selectionStart: 1, selectionEnd: 3, selectionDirection: 'backward',
+      setSelectionRange(...args) { selection = args; },
+    });
+    field('name').value = ' draft ';
+    field('form').input({ target: field('name') });
+    if (scenario === 'filter') {
+      field('q').value = 'new';
+      field('form').input({ target: field('q') });
+    }
+    const check = Promise.withResolvers();
+    server.delayed = check;
+    result.resolve(scenario === 'success'
+      ? { ok: true, status: 200, headers: contextHeaders(), text: async () => 'latest' }
+      : { ok: false, status: 503 });
+    await settle();
+    if (scenario === 'success' || scenario === 'filter') {
+      assert.equal(server.reads, 2);
+      assert.equal(field('name').value, ' draft ');
+      assert.equal(field('q').value, scenario === 'filter' ? 'new' : 'private-term');
+      assert.equal(field('output').child?.id, scenario === 'success' ? 'latest' : undefined);
+      return;
+    }
+    noPreviousData();
+    assert.equal(field('form').inert, true);
+    assert.equal(field('refresh').disabled, true);
+    assert.equal(field('document').activeElement, field('access'));
+    if (scenario === 'moved') field('back').focus();
+    if (scenario === 'late') {
+      server.delayed = null;
+      page.popstate({ state: null });
+      await settle();
+      field('name').value = 'new';
+    }
+    check.resolve({
+      ok: scenario !== 'denied',
+      headers: contextHeaders(scenario === 'changed' ? 'b'.repeat(64) : server.context),
+      json: async () => ({ items: [], csrf_token: scenario === 'readonly' ? undefined : server.token }),
+    });
+    await settle();
+    if (scenario === 'late') {
+      assert.equal(field('name').value, 'new');
+    } else if (['changed', 'denied', 'readonly'].includes(scenario)) {
+      noPreviousData();
+      assert.equal(field('document').activeElement, field('refresh'));
+      assert.match(field('access').textContent, /消去|再取得/);
+      assert.equal(field('run').disabled, scenario === 'denied');
+    } else {
+      assert.equal(field('name').value, ' draft ');
+      assert.equal(field('q').value, 'private-term');
+      assert.equal(field('picker').value, 'local-only-name');
+      assert.equal(field('save').textContent, '条件を一時保存');
+      assert.equal(field('output').child, undefined);
+      assert.match(field('message').textContent, /検索に失敗/);
+      assert.equal(field('document').activeElement, field(scenario === 'moved' ? 'back' : 'name'));
+      assert.deepEqual(selection, scenario === 'moved' ? undefined : [1, 3, 'backward']);
+    }
+    assert.equal(server.writes.length, 0);
+  });
+}

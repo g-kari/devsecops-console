@@ -1750,6 +1750,28 @@ async function main() {
     assert.equal(savedWidth.innerWidth, width, 'unexpected saved search viewport width');
     assert.equal(savedWidth.width, savedWidth.clientWidth, 'saved Trivy asset widened the document');
     assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
+    // This public fixture has no catalog. Reproduce the layout state after losing context.
+    const recovery=await ev(session, `(()=>{
+      const form=document.querySelector('#saved-form');
+      const message=document.querySelector('#saved-message');
+      const hint=document.querySelector('#saved-hint');
+      const catalog=document.createElement('section');
+      catalog.className='card';
+      const refresh=document.createElement('button');
+      refresh.textContent='一覧を再取得';
+      refresh.className='btn btn-ghost';
+      catalog.append(refresh);
+      hint.before(catalog);
+      const normal=message.getBoundingClientRect().top>=form.getBoundingClientRect().bottom;
+      form.inert=true;
+      message.textContent='利用者または閲覧範囲を確認できません。一覧を再取得してください。';
+      refresh.focus();
+      const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
+      return {normal, visible:button.top>=0 && button.bottom<=notice.top && notice.bottom<=innerHeight,
+        adjacent:notice.bottom<=hint.getBoundingClientRect().top, width:document.documentElement.scrollWidth};
+    })()`);
+    assert(recovery.normal && recovery.visible && recovery.adjacent && recovery.width<=width,
+      'saved search recovery notice must follow the catalog before the inactive filters: '+JSON.stringify(recovery));
   }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
