@@ -154,9 +154,30 @@ func TestConsoleAssetsPaginationNamesMatchDestinations(t *testing.T) {
 	} {
 		path := fmt.Sprintf("/assets?provider=github&q=service&limit=2&offset=%d", tc.offset)
 		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
-		want := fmt.Sprintf(`rel="%s" href="/assets?limit=2&offset=%d&provider=github&q=service" aria-label="%s"`, tc.rel, tc.target, tc.label)
+		want := fmt.Sprintf(`rel="%s" href="/assets?limit=2&offset=%d&provider=github&q=service#asset-first" aria-label="%s"`, tc.rel, tc.target, tc.label)
 		if !strings.Contains(html.UnescapeString(body), want) {
 			t.Errorf("%s: missing %s", path, want)
+		}
+	}
+}
+
+func TestConsoleAssetsPaginationTargetsOnlyFirstAssetLink(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i := 1; i <= 3; i++ {
+		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
+	}
+	for _, offset := range []int{0, 2, 4} {
+		path := fmt.Sprintf("/assets?q=service&limit=2&offset=%d", offset)
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
+		const target = `name="asset-first"`
+		if offset == 4 {
+			if strings.Contains(body, target) {
+				t.Errorf("%s: empty page has a first asset target", path)
+			}
+			continue
+		}
+		if strings.Count(body, target) != 1 || !strings.Contains(body, `<tbody><tr><td><a name="asset-first" id="asset-link-`) {
+			t.Errorf("%s: expected a single pagination target on the first asset detail link", path)
 		}
 	}
 }
@@ -179,7 +200,7 @@ func TestConsoleAssetsPreviousPageRequiresResults(t *testing.T) {
 			if strings.Contains(body, `rel="prev"`) {
 				t.Errorf("%s: previous page has no results but a link was shown", tc.query)
 			}
-		} else if !strings.Contains(html.UnescapeString(body), `rel="prev" href="/assets?`+tc.previous+`"`) {
+		} else if !strings.Contains(html.UnescapeString(body), `rel="prev" href="/assets?`+tc.previous+`#asset-first"`) {
 			t.Errorf("%s: missing previous link for %q", tc.query, tc.previous)
 		}
 	}
@@ -196,7 +217,7 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 	before := nativeSnapshot(t, db)
 	body := nativeConsoleRequest(t, srv, http.MethodGet, "/assets?provider=github&limit=1", http.StatusOK)
-	for _, want := range []string{`rel="next" href="/assets?limit=1&amp;offset=1&amp;provider=github"`, "assets_query=", "Account", "未管理・未検査"} {
+	for _, want := range []string{`rel="next" href="/assets?limit=1&amp;offset=1&amp;provider=github#asset-first"`, "assets_query=", "Account", "未管理・未検査"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("assets missing %q", want)
 		}
