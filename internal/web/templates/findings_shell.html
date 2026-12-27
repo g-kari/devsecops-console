@@ -67,7 +67,7 @@
   </div>
   {{with .Provenance}}{{template "findingProvenance" .}}{{end}}
   <details class="finding-origin">
-    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .SavedAlertNumber}}<span class="assistive">　{{.AssetNativeID}}　アラート {{.SavedAlertNumber}}</span>{{end}}{{template "findingAssetContext" .}}</summary>
+    <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">{{.Source}} · {{.LastSeen.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .SavedAlertNumber}}<span class="assistive">　{{.AssetNativeID}}　アラート {{.SavedAlertNumber}}</span>{{end}}{{template "trivyAssetType" .}}</summary>
     <div class="finding-source-note">{{if .Title}}<p>{{.Title}}</p>{{end}}<p>{{.Step.Reason}}</p></div>
     <dl class="finding-row-states">
       {{with .Assignment}}{{if .CaseID}}<div><dt>並べ替えに使った案件ID</dt><dd>{{.CaseID}}</dd></div>{{end}}{{end}}
