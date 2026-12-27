@@ -28,6 +28,7 @@ type nativeFindingSignal struct {
 type nativeFindingRow struct {
 	store.FindingView
 	SavedAlertNumber string
+	QueueAlertNumber string
 
 	Provenance  *findingProvenance
 	Context     deploymentView
@@ -232,8 +233,15 @@ func (s *Server) findingQueue(r *http.Request, state findingListState, selected 
 	}
 	attachFindingList(data.Rows, state.values().Encode())
 	for i := range data.Rows {
-		data.Rows[i].InQueue = true
-		data.Rows[i].Selected = data.Rows[i].ID == selected
+		row := &data.Rows[i]
+		row.InQueue = true
+		row.Selected = row.ID == selected
+		if (state.View == "list" || state.View == "cve") && row.Source == "dependabot" && row.AssetNativeID != "" {
+			number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(number); ok && err == nil && n > 0 && strconv.Itoa(n) == number {
+				row.QueueAlertNumber = number
+			}
+		}
 	}
 	if err := s.applyDeploymentRows(r, data.Rows, state.values().Encode()); err != nil {
 		return nil, err
