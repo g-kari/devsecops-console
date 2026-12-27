@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,5 +117,33 @@ func TestSavedSearchFiltersBeforePagingAndReadsAgain(t *testing.T) {
 	}
 	if nativeSnapshot(t, db) != before {
 		t.Fatal("search modified data")
+	}
+}
+
+func TestSavedResultsIdentifySeparateAlertsForTheSamePackage(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[string]string{}
+	for _, n := range []int{1, 2} {
+		id := seedConsoleDependabot(t, db, "service", n, "CVE-2099-0001")
+		ids[id] = strconv.Itoa(n)
+	}
+	f, h := privateFixture(t, srv, searchDB(t), "reader")
+	item := privatePost(t, h, f, privateForm("初動確認", "severity=high&limit=1"), http.StatusOK)
+	for mode, body := range map[string]string{
+		"temporary": savedResults(t, srv, "view=cve", http.StatusOK),
+		"private":   privateRun(t, h, f, item, 0, http.StatusOK) + privateRun(t, h, f, item, 1, http.StatusOK),
+	} {
+		for id, number := range ids {
+			for _, prefix := range []string{"/findings/", "/settings/finding-context/"} {
+				_, rest, ok := strings.Cut(body, `href="`+prefix+id+`"`)
+				link, _, closed := strings.Cut(rest, "</a>")
+				if !ok || !closed || !strings.Contains(link, "example/service") || !strings.Contains(link, "アラート "+number+"<") {
+					t.Errorf("%s: %s%s missing context for alert %s", mode, prefix, id, number)
+				}
+			}
+			if !strings.Contains(body, "example/service　アラート "+number+"</span></summary>") {
+				t.Errorf("%s: record disclosure missing alert %s", mode, number)
+			}
+		}
 	}
 }
