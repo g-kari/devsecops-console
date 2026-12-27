@@ -1742,11 +1742,13 @@ async function main() {
     const savedWidth=await ev(session, `(()=>{
       const root=document.documentElement;
       window.scrollTo({left:root.scrollWidth,behavior:'instant'});
-      const result={width:root.scrollWidth,scrollX:window.scrollX};
+      // A classic vertical scrollbar consumes part of the layout viewport.
+      const result={innerWidth:window.innerWidth,clientWidth:root.clientWidth,width:root.scrollWidth,scrollX:window.scrollX};
       window.scrollTo({left:0,behavior:'instant'});
       return result;
     })()`);
-    assert.equal(savedWidth.width, width, 'saved Trivy asset widened the document');
+    assert.equal(savedWidth.innerWidth, width, 'unexpected saved search viewport width');
+    assert.equal(savedWidth.width, savedWidth.clientWidth, 'saved Trivy asset widened the document');
     assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
   }
   async function flows(session, viewport) {
