@@ -40,6 +40,20 @@ type nativeFindingRow struct {
 	KEV         nativeFindingSignal
 }
 
+// SavedSourceLabel identifies the alert visually in saved results.
+func (row nativeFindingRow) SavedSourceLabel() string {
+	switch row.Source {
+	case "dependabot", "github_code_scanning", "github_secret_scanning":
+		// GitHub source IDs use repository:number. Only display a positive alert number.
+		if suffix, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":"); ok {
+			if n, err := strconv.ParseUint(suffix, 10, 64); err == nil && n > 0 {
+				return row.Source + " #" + suffix
+			}
+		}
+	}
+	return row.Source
+}
+
 type nativeSourceCount struct {
 	Name  string
 	Count int

@@ -5,6 +5,7 @@
 {{define "findingLinkContext"}}<span class="assistive">　資産 {{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　検出元 {{findingOrUnknown .Source}}</span>{{end}}
 {{define "findingSubject"}}
 <span class="finding-subject">
+  {{block "findingSubjectSource" .}}{{end}}
   <strong>{{if .PackageName}}{{.PackageName}}{{else if .RuleID}}{{.RuleID}}{{else if .Title}}{{.Title}}{{else if .VulnerabilityID}}{{.VulnerabilityID}}{{else}}{{.ID}}{{end}}</strong>
   {{if .PackageName}}<span>検出時の版 {{findingOrUnknown .InstalledVersion}}</span>{{if .FixedVersion}}<span class="finding-fixed">修正版 {{.FixedVersion}}</span>{{end}}{{end}}
   {{if and .VulnerabilityID (or .PackageName .RuleID (and .Title (ne .Title .VulnerabilityID)))}}<span class="finding-reference">{{.VulnerabilityID}}</span>{{end}}
