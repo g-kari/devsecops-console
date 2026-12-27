@@ -81,7 +81,7 @@ function entry(row, mode) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
-        <span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}${alert}
+        ${alert}<span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}
       </a></h3>
     </div>
     <div class="finding-status">
@@ -432,7 +432,10 @@ export const Queue = {
     await expect(sameCVE).toHaveLength(2);
     for (const record of sameCVE) {
       const row = rows.find(item => item.id === record.dataset.record);
-      const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '\\s+アラート ' + row.alertNumber;
+      if (row.source === 'dependabot') {
+        await expect(record).toHaveAccessibleName(new RegExp('アラート ' + row.alertNumber + '\\s+資産 '));
+      }
+      const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '';
       await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + suffix + '$'));
     }
     for (const row of rows) {

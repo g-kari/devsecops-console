@@ -57,7 +57,7 @@
         {{end}}
         <span class="finding-guidance"><span class="finding-task">{{.Step.Task}}</span> <span class="finding-why">{{if and .PackageName (eq .SourceStatus "active") (ne .TriageStatus "closed") (ne .TriageStatus "risk_accepted")}}{{if not .FixedVersion}}修正版の記録なし。{{end}}{{if .Context.HasVersion}}手入力した配備版を確認{{else}}配備状況は未確認{{end}}{{else}}{{.Step.Reason}}{{end}}</span></span>
       </span>
-      {{template "findingLinkContext" .}}{{with or .SavedAlertNumber .QueueAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
+      {{with .QueueAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}{{template "findingLinkContext" .}}{{with .SavedAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
     </a></h3>
   </div>
   <div class="finding-status">
