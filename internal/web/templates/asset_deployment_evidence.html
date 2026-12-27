@@ -1,0 +1,65 @@
+{{define "assetDeploymentEvidence"}}
+<section class="card" aria-label="配備版の観測">
+  <div class="section-heading"><h2>配備版の観測</h2><span class="badge {{.StateClass}}">{{.StateLabel}}</span></div>
+  <p class="finding-section-note">{{.StateExplanation}}</p>
+  {{if .HasBinding}}
+  <dl class="finding-facts finding-facts-compact">
+    <div><dt>リポジトリ</dt><dd>{{.Repository}}</dd></div>
+    <div><dt>環境</dt><dd>{{.Environment}}</dd></div>
+    <div><dt>プロバイダー / アカウント</dt><dd>{{.Provider}} / {{.Account}}</dd></div>
+    <div><dt>配備先</dt><dd>{{.Target}}</dd></div>
+    {{if .ConfiguredAt}}<div><dt>設定の更新時刻（UTC）</dt><dd><time datetime="{{.ConfiguredAt}}">{{.ConfiguredAt}}</time></dd></div>{{end}}
+    {{if .LatestFetchAt}}<div><dt>最新の取得時刻（UTC）</dt><dd><time datetime="{{.LatestFetchAt}}">{{.LatestFetchAt}}</time>{{if .LatestFetchStale}} <span class="badge badge-warn">取得結果の鮮度期限切れ</span>{{end}}</dd></div>{{end}}
+    {{if .FailureLabel}}<div><dt>取得失敗の分類</dt><dd>{{.FailureLabel}}</dd></div>{{end}}
+  </dl>
+  {{end}}
+  {{with .Release}}
+  <h3>リポジトリのリリース情報</h3>
+  <p class="finding-section-note">リリースの公開だけでは、対象環境への配備は確認できません。</p>
+  <dl class="finding-facts finding-facts-compact">
+    <div><dt>リリースタグ</dt><dd>{{.Tag}}</dd></div>
+    <div><dt>Git SHA</dt><dd>{{.SHA}}</dd></div>
+    <div><dt>公開時刻（UTC）</dt><dd><time datetime="{{.PublishedAt}}">{{.PublishedAt}}</time></dd></div>
+    <div><dt>確認時刻（UTC）</dt><dd><time datetime="{{.ObservedAt}}">{{.ObservedAt}}</time></dd></div>
+    <div><dt>リリース証拠 ID</dt><dd>{{.EvidenceID}}</dd></div>
+  </dl>
+  {{else}}
+  <p class="finding-section-note">リポジトリのリリース情報は未確認です。配備版からリリースを推定しません。</p>
+  {{end}}
+  {{with .Snapshot}}
+  <h3>{{.Label}}</h3>
+  {{if .Historical}}<p class="finding-section-note">前回成功した観測のみを履歴として表示します。現在の配備構成は未確認です。</p>{{end}}
+  {{if .Stale}}<p class="finding-section-note"><span class="badge badge-warn">観測の鮮度期限切れ</span> この観測は現在の配備を表しません。</p>{{end}}
+  <dl class="finding-facts finding-facts-compact">
+    <div><dt>配備 ID</dt><dd>{{.DeploymentID}}</dd></div>
+    <div><dt>配備時刻（UTC）</dt><dd><time datetime="{{.DeployedAt}}">{{.DeployedAt}}</time></dd></div>
+    <div><dt>観測時刻（UTC）</dt><dd><time datetime="{{.ObservedAt}}">{{.ObservedAt}}</time></dd></div>
+    <div><dt>配備証拠 ID</dt><dd>{{.EvidenceID}}</dd></div>
+  </dl>
+  <p class="finding-section-note">通常配分は観測したプロバイダー上の設定値です。実際のリクエスト数や全地点への反映を示す数値ではありません。0%でも明示的なバージョン指定で実行される場合があります。</p>
+  <div class="table-wrap console-table" tabindex="0" role="region" aria-label="配備バージョン別観測（横スクロール可能）">
+    <table>
+      <thead><tr><th scope="col">バージョン</th><th scope="col">通常配分（設定値）</th><th scope="col">版別の Git SHA / 証拠 ID</th><th scope="col">版別証拠の確認時刻（UTC）</th></tr></thead>
+      <tbody>{{range .Versions}}
+        <tr>
+          <td class="url-cell"><strong>{{.VersionID}}</strong></td>
+          <td>{{.Allocation}}{{if .ZeroAllocation}}（通常配分なし）{{end}}</td>
+          <td>{{.SHA}}{{if .EvidenceID}}<br><span class="finding-caption">証拠 ID: {{.EvidenceID}}</span>{{end}}</td>
+          <td>{{if .EvidenceAt}}<time datetime="{{.EvidenceAt}}">{{.EvidenceAt}}</time>{{else}}未確認{{end}}</td>
+        </tr>
+      {{end}}</tbody>
+    </table>
+  </div>
+  <h3>通常配分とリリースの比較</h3>
+  {{with .Comparison}}
+  <dl class="finding-facts finding-facts-compact">
+    <div><dt>比較結果</dt><dd>{{.Label}}</dd></div>
+    <div><dt>一致する通常配分</dt><dd>{{.Matching}}</dd></div>
+    <div><dt>異なる通常配分</dt><dd>{{.Other}}</dd></div>
+    <div><dt>SHA 未確認の通常配分</dt><dd>{{.Unknown}}</dd></div>
+  </dl>
+  {{else}}<p class="finding-section-note">未確認（リリースの Git SHA または比較に必要な証拠が不足）</p>{{end}}
+  <p class="finding-section-note">比較はこの観測の通常配分に限ります。Finding の対応状況や脆弱性の解消は判定しません。</p>
+  {{end}}
+</section>
+{{end}}

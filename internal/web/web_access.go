@@ -209,6 +209,8 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 		"GET /api/v1/assets", "GET /api/v1/findings", "GET /api/v1/findings/{id}",
 		"GET /api/v1/findings/{id}/related", "GET /api/v1/findings/{id}/priority-preview", "GET /api/v1/openapi.json":
 		return pattern, webauth.Read
+	case "GET " + assetDeploymentSettingsPattern, "POST " + assetDeploymentSettingsPattern:
+		return pattern, webauth.ManageConnections
 	case "GET /integrations", "GET /integrations/coverage", "GET /api/v1/connectors/status", "GET /api/v2/connectors/status":
 		return pattern, webauth.ManageConnections
 	case "POST /settings/appearance", "POST /settings/repositories/exclude", "POST /settings/repositories/include":
@@ -229,6 +231,16 @@ func webRoute(mux *http.ServeMux, r *http.Request) (string, webauth.Operation) {
 }
 
 func (s *Server) webScope(r *http.Request, route string, op webauth.Operation) string {
+	if route == "GET "+assetDeploymentSettingsPattern || route == "POST "+assetDeploymentSettingsPattern {
+		// Route matching precedes dispatch, so PathValue is not populated here.
+		id := strings.TrimPrefix(r.URL.Path, assetDeploymentSettingsPrefix)
+		asset, err := s.deploymentSettingsAsset(r.Context(), id)
+		if err != nil {
+			return ""
+		}
+		return "asset:" + asset.ID
+	}
+
 	var prefix string
 	switch {
 	case route == "GET /api/v1/findings/{id}" || op == webauth.Triage || isInvestigationRoute(route):

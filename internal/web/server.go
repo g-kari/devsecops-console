@@ -172,6 +172,7 @@ func (s *Server) routes() *http.ServeMux {
 	registerOpenAPI(mux)
 	s.registerFindingsConsole(mux)
 	s.registerSecurityConsole(mux)
+	s.registerAssetDeploymentSettings(mux)
 	s.registerAISettings(mux)
 	s.registerFeedback(mux)
 	mux.HandleFunc("GET /", s.handleDashboard)

@@ -1,0 +1,30 @@
+{{define "content"}}
+{{if .BackURL}}<div class="finding-topline"><a href="{{.BackURL}}">← Asset 詳細</a></div>{{end}}
+<header class="finding-page-heading"><div><h1>保存済み配備先の設定</h1><p class="finding-caption">Asset ID: {{.AssetID}}</p></div><span class="badge badge-info">限定管理</span></header>
+<section class="card">
+  <h2>Cloudflare 配備先</h2>
+  <p class="finding-section-note">保存済みの配備先について、配備メタデータの取得設定を無効にできます。Cloudflare の実配備、鍵、権限、過去の観測は変更しません。この画面で外部通信は行いません。</p>
+  <p class="finding-section-note">新規登録・再有効化・変更は、接続先の独立した確認が必要なため、現在この画面では利用できません。</p>
+  {{if .Incomplete}}<p class="msg msg-error" role="status">配備先の一部のみを表示しています。表示対象外の設定は未確認です。</p>{{end}}
+  {{if not .Bindings}}<p>この資産に保存済み配備先はありません。</p>{{end}}
+  {{range .Bindings}}
+  <div class="card">
+    <div class="section-heading"><h3>{{.Identity.Environment}}</h3><span class="badge {{if .Enabled}}badge-info{{else}}badge-pending{{end}}">{{if .Enabled}}設定あり{{else}}無効{{end}}</span></div>
+    <dl class="finding-facts finding-facts-compact">
+      <div><dt>リポジトリ</dt><dd>{{.Identity.Repository}}</dd></div>
+      <div><dt>アカウント</dt><dd>{{.Identity.Account}}</dd></div>
+      <div><dt>配備先</dt><dd>{{.Identity.Target}}</dd></div>
+      <div><dt>設定リビジョン</dt><dd>{{.Revision}}</dd></div>
+    </dl>
+    {{if .Enabled}}
+    <form method="post" action="{{$.ActionURL}}">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="environment" value="{{.Identity.Environment}}">
+      <input type="hidden" name="revision" value="{{.Revision}}">
+      <button class="btn btn-ghost" type="submit" name="operation" value="pause">取得を無効にする</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
