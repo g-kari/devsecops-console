@@ -1,3 +1,8 @@
+{{define "findingSubjectSource"}}
+  {{if or .SavedAlertNumber (and (eq .Source "trivy") .AssetType)}}
+    <span class="finding-reference" aria-hidden="true">{{.SavedSourceLabel}}</span>
+  {{end}}
+{{end}}
 {{define "content"}}
 <div class="finding-topline"><a href="{{.BackURL}}">← Assets</a><a href="{{.FindingsURL}}" class="btn btn-ghost btn-sm interactive-scale">共通 Findings で開く</a></div>
 <header class="finding-page-heading"><div><h1>{{findingOrUnknown .Detail.Asset.NativeID}}</h1><p class="finding-caption">Asset ID: {{.Detail.Asset.ID}}</p></div><span class="badge badge-info">Read-only</span></header>
