@@ -1,3 +1,30 @@
+{{define "restoreFragment"}}
+<script id="dashboard-fragment">
+// 本文が途中で途切れても、次の再読込で本文へのスキップ位置を保つ。
+(function() {
+  var nav = window.navigation;
+  var activation = nav?.activation;
+  if (!activation?.from || location.href.includes('#')) return;
+  try {
+    var target = JSON.parse(sessionStorage.getItem('dashboardRefreshLink'));
+    if (!target?.key || target.key !== nav.currentEntry.key ||
+        !target.page.includes('#') || target.page.split('#')[0] !== location.href) return;
+    // head より前で途切れたときも、同じ履歴位置の再読込にはハッシュだけを戻す。
+    var refresh = activation.navigationType === 'replace' &&
+      target.from === activation.from.id && target.page === activation.from.url;
+    var retry = activation.navigationType === 'reload' && target.from !== activation.from.id;
+    if (retry || (refresh && target.page === location.href + '#main-content')) {
+      history.replaceState(history.state, '', target.page);
+      return;
+    }
+    // 明示更新中は #alert-search などへの自動フォーカスを避ける。
+    if (refresh) window.addEventListener('pageshow', function() {
+      if (location.href === target.page.split('#')[0]) history.replaceState(history.state, '', target.page);
+    }, {once: true});
+  } catch(e) {}
+})();
+</script>
+{{end}}
 {{define "content"}}
 <script id="dashboard-script">
 // details 展開状態を sessionStorage で保持する
@@ -22,7 +49,7 @@
     if (!signal || signal.aborted) return;
     try {
       sessionStorage.setItem(focusKey, JSON.stringify({
-        page: location.href, from: window.navigation.currentEntry.id,
+        page: location.href, from: window.navigation.currentEntry.id, key: window.navigation.currentEntry.key,
         link: active.matches('a.repo-link') ? active.getAttribute('href') : null,
         x: window.scrollX, y: window.scrollY
       }));
@@ -39,8 +66,7 @@
     } catch(e) { return; }
     // 途中までしか届かなかった文書の次の遷移では、更新元の履歴 ID が一致しない。
     if (!target?.from || target.from !== activation.from?.id ||
-        target.page !== activation.from.url || target.page.split('#')[0] !== location.href) return;
-    if (target.page !== location.href) history.replaceState(history.state, '', target.page);
+        target.page !== activation.from.url || target.page !== location.href) return;
     if (document.activeElement !== document.body) return;
     window.scrollTo(target.x, target.y);
     if (!target.link) return;
