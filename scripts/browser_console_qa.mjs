@@ -1776,6 +1776,21 @@ async function main() {
   // Resource Timing can report 0 when the failed response body is discarded.
   const savedResponses=[];
   async function savedKeyboardRecovery(session) {
+    async function checkWidth(stage) {
+      const size=await ev(session,`(()=>{
+        const root=document.documentElement;
+        const initialX=scrollX;
+        window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+        const result={innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,initialX,scrollX};
+        window.scrollTo({left:initialX,behavior:'instant'});
+        return result;
+      })()`);
+      assert.equal(size.innerWidth,360,stage+' viewport width');
+      assert.equal(size.scrollWidth,size.clientWidth,stage+' widened the document');
+      assert.equal(size.initialX,0,stage+' started horizontally displaced');
+      assert.equal(size.scrollX,0,stage+' allowed horizontal scrolling');
+      return size;
+    }
     await client.call('Emulation.setDeviceMetricsOverride', {
       width:360, height:844, screenWidth:360, screenHeight:844, mobile:false, deviceScaleFactor:1
     }, session);
@@ -1803,23 +1818,23 @@ async function main() {
       const refresh=document.querySelector('#saved-private #saved-refresh');
       const message=document.querySelector('#saved-message[role=status][aria-live=polite][aria-atomic=true]');
       const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
-      const visible=rect=>rect.width>0 && rect.height>0 && rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight;
+      const visible=rect=>rect.width>0 && rect.height>0 && rect.left>=0 && rect.right<=document.documentElement.clientWidth && rect.top>=0 && rect.bottom<=innerHeight;
       return {focused:document.activeElement===refresh && refresh.matches(':focus-visible:enabled'),
         visible:[refresh,message].every(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})) &&
           visible(button) && visible(notice) && button.bottom<=notice.top,
-        width:innerWidth, pageWidth:document.documentElement.scrollWidth, scrollX,
         buttonTop:button.top, noticeBottom:notice.bottom};
     })()`);
-    assert(state.focused && state.visible && state.width===360 && state.pageWidth===360 && state.scrollX===0,
+    const failedWidth=await checkWidth('saved rerun failure');
+    assert(state.focused && state.visible,
       'saved rerun must show the focused refresh button and live notice together: '+JSON.stringify(state));
     await key(session,'Enter','Enter',13);
     await until(session, readyCatalog, 'catalog restored by keyboard');
+    const restoredWidth=await checkWidth('saved catalog recovery');
     assert(await ev(session,`document.querySelector('#saved-message').textContent==='' &&
-      !document.querySelector('#saved-result') && document.querySelector('#saved-picker').disabled &&
-      document.documentElement.scrollWidth===360 && scrollX===0`), 'stale saved search state after refresh');
+      !document.querySelector('#saved-result') && document.querySelector('#saved-picker').disabled`), 'stale saved search state after refresh');
     const catalog=['/findings/saved/private',200], results='/findings/saved/results';
     assert.deepEqual(savedResponses,[catalog,[results,200],catalog,[results,503],catalog]);
-    checks.flows.push({check:'temporary saved search keyboard rerun and catalog recovery',viewport:'360x844',...state,responses:savedResponses});
+    checks.flows.push({check:'temporary saved search keyboard rerun and catalog recovery',viewport:'360x844',...state,failedWidth,restoredWidth,responses:savedResponses});
   }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
