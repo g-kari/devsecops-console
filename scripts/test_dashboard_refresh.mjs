@@ -12,11 +12,18 @@ const end = html.indexOf('</script>', start + marker.length);
 assert.ok(end > start + marker.length, 'dashboard script empty or unclosed');
 const script = html.slice(start + marker.length, end);
 
-function fixture(value, defaultValue, href = 'https://example.test/', page = '1') {
-  const input = { form: { dataset: { page } }, value, defaultValue, focus() { document.activeElement = this; } };
+function fixture(value, defaultValue, href = 'https://example.test/', page = '1', options = {}) {
+  const input = {
+    form: { dataset: { page } }, value, defaultValue,
+    matches: () => false,
+    focus() { document.activeElement = this; },
+  };
   const status = {};
   const document = {
-    querySelectorAll() { return []; },
+    body: { matches: () => false },
+    querySelectorAll(selector) {
+      return selector.includes('.repo-link') ? options.links ?? [] : [];
+    },
     getElementById(id) { return { 'alert-search': input, 'alert-search-status': status }[id]; },
     addEventListener(type, fn, capture) {
       if (type === 'click') assert.equal(capture, true);
@@ -31,7 +38,11 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
       replacements.push(String(url));
     },
   };
-  runInNewContext(script, { document, window: {}, history, location: { href }, URL });
+  document.activeElement = options.focus ?? document.body;
+  const window = { addEventListener(type, fn) { this[type] = fn; } };
+  const performance = { getEntriesByType: () => [{ type: options.type ?? 'reload' }] };
+  const sessionStorage = options.storage;
+  runInNewContext(script, { document, window, history, location: { href }, URL, performance, sessionStorage });
   document.DOMContentLoaded();
   function click(selector) {
     const event = {
@@ -43,7 +54,46 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     assert.equal(event.prevented, event.stopped);
     return Boolean(event.stopped);
   }
-  return { document, input, status, click, replacements };
+  return { document, input, status, click, replacements, window };
+}
+
+for (const view of ['cve', 'repo']) {
+  test(view + ' refresh restores only the same still-focused detail after reordering', () => {
+    const url = 'https://example.test/?view=' + view;
+    const focused = [];
+    function link(id) {
+      return {
+        matches: selector => selector.includes('.repo-link'),
+        getAttribute: name => name === 'href' ? '/alerts/' + id : null,
+        focus: () => focused.push(id),
+      };
+    }
+    const data = new Map();
+    const storage = {
+      setItem: (k, v) => data.set(k, v),
+      getItem: k => data.get(k),
+      removeItem: k => data.delete(k),
+    };
+    const links = [link(12), link(1)];
+    function refresh(options = {}, moved = false) {
+      focused.length = 0;
+      const old = fixture('', '', url, '1', { storage, focus: link(1) });
+      old.click('#toast-container button.toast-btn');
+      if (moved) old.document.activeElement = old.input;
+      old.window.pagehide();
+      fixture('', '', url, '1', { storage, links, ...options });
+    }
+    refresh();
+    assert.deepEqual(focused, [1]);
+    fixture('', '', url, '1', { storage, links });
+    assert.deepEqual(focused, [1], 'restore only once');
+    for (const options of [{ links: [link(12)] }, { focus: {} }, { type: 'navigate' }]) {
+      refresh(options);
+      assert.deepEqual(focused, []);
+    }
+    refresh({}, true);
+    assert.deepEqual(focused, []);
+  });
 }
 
 for (const selector of ['#dashboard-refresh', '#toast-container button.toast-btn']) {

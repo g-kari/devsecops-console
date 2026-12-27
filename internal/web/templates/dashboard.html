@@ -9,6 +9,34 @@
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
   }
 
+  // 更新中に利用者が移動した場合は、元のリンクへ戻さない。
+  var refreshLink;
+  var focusKey = 'dashboardRefreshLink';
+  window.addEventListener('pagehide', function() {
+    if (!refreshLink || document.activeElement !== refreshLink) return;
+    try {
+      sessionStorage.setItem(focusKey, JSON.stringify({page: location.href, link: refreshLink.getAttribute('href')}));
+    } catch(e) {}
+  });
+
+  function restoreDetailFocus() {
+    try {
+      var saved = sessionStorage.getItem(focusKey);
+      sessionStorage.removeItem(focusKey);
+      if (!saved || document.activeElement !== document.body ||
+          performance.getEntriesByType('navigation')[0].type !== 'reload') return;
+      var target = JSON.parse(saved);
+    } catch(e) { return; }
+    if (!target || target.page !== location.href) return;
+    var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
+    for (var link of links) {
+      if (link.getAttribute('href') === target.link) {
+        link.focus();
+        return;
+      }
+    }
+  }
+
   // ページロード時に状態を復元
   document.addEventListener('DOMContentLoaded', function() {
     // 件数が再び増えても、更新で補正前のページへ戻らないようにする。
@@ -30,13 +58,18 @@
         saveOpenKeys(keys);
       });
     });
+    restoreDetailFocus();
   });
 
   // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
   document.addEventListener('click', function(event) {
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
     var search = document.getElementById('alert-search');
-    if (search.value === search.defaultValue) return;
+    if (search.value === search.defaultValue) {
+      var active = document.activeElement;
+      refreshLink = active.matches('a.repo-link') ? active : null;
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     document.getElementById('alert-search-status').textContent =
