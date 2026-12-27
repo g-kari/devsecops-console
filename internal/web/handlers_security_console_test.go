@@ -209,6 +209,10 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 		}
 	}
 	nativeConsoleRequest(t, srv, http.MethodHead, target, http.StatusOK)
+	direct := nativeConsoleRequest(t, srv, http.MethodGet, "/assets/"+detail.Asset.ID, http.StatusOK)
+	if !strings.Contains(direct, `href="/assets">← Assets</a>`) {
+		t.Fatal("direct detail visit should return to the unfiltered ledger without a fragment")
+	}
 	for _, path := range []string{"/assets?limit=201", "/assets?q=x&q=y", "/assets?provider=%00", "/assets/" + detail.Asset.ID + "?assets_query=" + url.QueryEscape("https://evil.test")} {
 		nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusBadRequest)
 	}
@@ -459,7 +463,7 @@ func TestConsoleAssetGeneratedLongQueriesReachDetailAndBack(t *testing.T) {
 		}
 		body := nativeConsoleRequest(t, srv, http.MethodGet, link, http.StatusOK)
 		back := "/assets?" + consoleAssetValues(query).Encode()
-		if !strings.Contains(body, `href="`+html.EscapeString(back)+`"`) || !strings.Contains(body, id) {
+		if !strings.Contains(body, `href="`+html.EscapeString(back)+`#asset-link-`+detail.Asset.ID+`"`) || !strings.Contains(body, id) {
 			t.Fatal("generated detail/Back round trip lost canonical filters or Finding")
 		}
 		nativeConsoleRequest(t, srv, http.MethodGet, back, http.StatusOK)

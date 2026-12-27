@@ -284,7 +284,7 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 			s.nativeConsoleError(w, r, http.StatusBadRequest)
 			return
 		}
-		back += "?" + consoleAssetValues(q).Encode()
+		back += "?" + consoleAssetValues(q).Encode() + "#asset-link-" + id
 	}
 	backQuery := values.Get("assets_query")
 	values.Del("assets_query")
