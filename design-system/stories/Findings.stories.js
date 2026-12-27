@@ -66,6 +66,7 @@ function entry(row) {
       <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
         <span class="finding-labels">
           <span class="finding-subject">
+            ${row.source === 'trivy' && row.assetType ? `<span class="finding-reference" aria-hidden="true">trivy · ${row.assetType}</span>` : ''}
             <strong>${name}</strong>
             ${version ? '<span>検出時の版 ' + version + '</span>' : ''}
             ${fixed ? '<span>修正版 ' + fixed + '</span>' : ''}
@@ -240,7 +241,7 @@ function factBody(row, key) {
   </dl><p>検出元の版から、実際の配備状況は判断できません。</p>`;
 }
 
-function queue({ view, expanded = false } = {}) {
+function queue({ view, expanded = false, records = rows } = {}) {
   const root = document.createElement('div');
   const list = document.createElement('div');
   root.className = 'fc-board';
@@ -285,7 +286,7 @@ function queue({ view, expanded = false } = {}) {
   }
 
   function openDecision(link) {
-    const row = rows.find(item => item.id === link.dataset.record);
+    const row = records.find(item => item.id === link.dataset.record);
     const links = [...list.querySelectorAll('[data-record]')];
     const index = links.indexOf(link);
     const tools = `<span>
@@ -336,7 +337,7 @@ function queue({ view, expanded = false } = {}) {
     trimAfter(list);
     start = offset;
     select.value = mode;
-    const filtered = rows.filter(row => matches(row, filter));
+    const filtered = records.filter(row => matches(row, filter));
     list.querySelector('.finding-count').textContent = filtered.length + '件';
     list.querySelector('.finding-results').innerHTML = results(mode, filtered, start, limit(), filter.source_status);
     more.open = false;
@@ -596,5 +597,21 @@ export const DeploymentEntry = {
     await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
     await expect(canvas.getByText(/本番 ／ 配備版未確認/).textContent).toBe('本番 ／ 配備版未確認 ／ 未確認 ／ 手入力');
     await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
+  }),
+};
+
+export const SameNativeID = {
+  name: '同名の Trivy 資産',
+  render: () => queue({ view: 'cve', records: [
+    rows[1],
+    { ...rows[1], id: 'A05', assetType: 'filesystem' },
+  ] }),
+  play: interaction(async ({ canvas }) => {
+    for (const kind of ['container_image', 'filesystem']) {
+      const label = canvas.getByText('trivy · ' + kind);
+      await expect(label).toBeVisible();
+      await expect(label.closest('a')).toHaveTextContent('quartz');
+      await expect(label.closest('a')).toHaveTextContent('CVE-2099-0001');
+    }
   }),
 };
