@@ -103,6 +103,15 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 		return w.Body.String()
 	}
 	body := request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345")
+	for _, want := range []string{
+		`id="report-days-help" class="text-muted"><noscript>期間は1〜90の整数`,
+		`「10.0」や「1e1」は7日間で検索されるため、10日間なら「10」と入力してください。</noscript>`,
+		`id="report-days" name="days" type="number" min="1" max="90" value="30" required aria-describedby="report-days-help"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing report period control or guidance: %s", want)
+		}
+	}
 	if !strings.Contains(body, "次のページ") || !strings.Contains(body, "53 件") || strings.Contains(body, "advisory-25") {
 		t.Fatal("first page should show 25 articles, total count and next page")
 	}

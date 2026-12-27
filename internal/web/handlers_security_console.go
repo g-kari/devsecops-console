@@ -37,6 +37,7 @@ type nativeAssetPage struct {
 	Query                                      store.FindingQuery
 	Rows                                       []nativeFindingRow
 	PreviousURL, NextURL, FindingsURL, BackURL string
+	PreviousRange, NextRange                   string
 }
 type nativeIntegrationsPage struct {
 	Title                        string
@@ -44,6 +45,7 @@ type nativeIntegrationsPage struct {
 	Page                         store.ConnectorStatusPage
 	AWS                          store.AWSCollectionPage
 	HasEvaluation                bool
+	InvalidAsOf                  string
 	PreviousURL, NextURL, APIURL string
 }
 
@@ -301,18 +303,36 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		s.nativeConsoleError(w, r, http.StatusInternalServerError)
 		return
 	}
+	// A monitoring change can leave several consecutive pages empty.
+	// Keep both validated queries and reset only the finding offset.
+	if detail.Findings.Total > 0 && query.Offset >= detail.Findings.Total {
+		values.Set("offset", "0")
+		if backQuery != "" {
+			values.Set("assets_query", backQuery)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/assets/"+id+"?"+values.Encode(), http.StatusSeeOther)
+		return
+	}
 	data := nativeAssetPage{Title: "Asset 詳細", Detail: detail, Query: query, Rows: nativeFindingRows(detail.Findings), BackURL: back}
 	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
 		s.nativeFindingReadError(w, r, "asset_context", err)
 		return
 	}
 	for i := range data.Rows {
+		row := &data.Rows[i]
+		if row.Source == "dependabot" && row.AssetNativeID != "" {
+			number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(number); ok && err == nil && n > 0 && strconv.Itoa(n) == number {
+				row.SavedAlertNumber = number
+			}
+		}
 		// Reuse the validated detail query, including pagination and asset-list context.
-		target := data.Rows[i].Context.EditURL + "/from-asset"
+		target := row.Context.EditURL + "/from-asset"
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
-		data.Rows[i].Context.EditURL = target
+		row.Context.EditURL = target
 	}
 	query.AssetID = id
 	data.FindingsURL = "/findings?" + nativeFindingQueryValues(query).Encode()
@@ -321,9 +341,19 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	if backQuery != "" {
 		paging.Set("assets_query", backQuery)
 	}
-	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+	if detail.Findings.Total > 0 {
+		data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+		if data.PreviousURL != "" {
+			data.PreviousRange = assetPageRange(max(0, query.Offset-query.Limit), query.Limit, detail.Findings.Total)
+		}
+		if data.NextURL != "" {
+			data.NextRange = assetPageRange(query.Offset+query.Limit, query.Limit, detail.Findings.Total)
+		}
+	}
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }
+
+var errInvalidEvaluationTime = errors.New("invalid evaluation time")
 
 func parseConsoleIntegrationQuery(raw string) (store.ConnectorStatusQuery, bool, error) {
 	values, err := parseFindingsAPIValues(raw, "source", "scope", "as_of", "limit", "offset")
@@ -347,12 +377,12 @@ func parseConsoleIntegrationQuery(raw string) (store.ConnectorStatusQuery, bool,
 	}
 	at, err := time.Parse(time.RFC3339Nano, rawTime)
 	if err != nil || !findingPreviewTime.MatchString(rawTime) || at.IsZero() || at.Year() < 1 || at.Year() > 9999 || at.UTC().Year() < 1 || at.UTC().Year() > 9999 {
-		return query, false, fmt.Errorf("invalid evaluation time")
+		return query, false, errInvalidEvaluationTime
 	}
 	if rawTime[len(rawTime)-1] != 'Z' {
 		zone := rawTime[len(rawTime)-6:]
 		if zone[1:3] > "23" || zone[4:6] > "59" {
-			return query, false, fmt.Errorf("invalid evaluation timezone")
+			return query, false, errInvalidEvaluationTime
 		}
 	}
 	query.AsOf = at.UTC()
@@ -373,11 +403,19 @@ func (s *Server) handleNativeIntegrations(w http.ResponseWriter, r *http.Request
 		return
 	}
 	query, evaluate, err := parseConsoleIntegrationQuery(r.URL.RawQuery)
+	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if err != nil {
+		if errors.Is(err, errInvalidEvaluationTime) {
+			input := r.URL.Query().Get("as_of")
+			if validFindingsAPIText(input, 35) && !strings.ContainsFunc(input, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) {
+				data.InvalidAsOf = input
+				s.renderNativeFindings(w, r, http.StatusBadRequest, "integrations.html", data)
+				return
+			}
+		}
 		s.nativeConsoleError(w, r, http.StatusBadRequest)
 		return
 	}
-	data := nativeIntegrationsPage{Title: "Recorded Integrations", Query: query, HasEvaluation: evaluate}
 	if evaluate {
 		data.Page, err = s.store.QueryConnectorStatusPage(r.Context(), query)
 		if err == nil && query.Source == "" && query.Scope == "" {

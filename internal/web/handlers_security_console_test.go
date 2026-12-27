@@ -220,6 +220,46 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 }
 
+func TestRecordedIntegrationsCorrectInvalidEvaluationTime(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	at := time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)
+	const scope = "example/<scope>&identity"
+	for _, pair := range [][2]string{{"trivy", scope}, {"trivy", "other-scope"}, {"dependabot", scope}} {
+		if _, err := db.StartIngestRun(t.Context(), pair[0], pair[1], at.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := "/integrations?source=trivy&scope=" + url.QueryEscape(scope) + "&as_of="
+	for _, input := range []string{"2026-02-30T12:00:00Z", "2026-02-28T12:00:00+24:00", `"><bad>`} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, target+url.QueryEscape(input), http.StatusBadRequest)
+		for _, want := range []string{
+			`value="` + strings.ReplaceAll(html.EscapeString(input), "+", "&#43;") + `"`,
+			`aria-invalid="true" autofocus`,
+			`aria-describedby="collection-clock-error collection-clock-note"`,
+			`id="collection-clock-error"`, "実在する日時", `value="trivy" selected`,
+			`value="` + html.EscapeString(scope) + `"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("as_of=%q: missing %q", input, want)
+			}
+		}
+		if strings.Contains(body, "一致 ") || strings.Contains(body, "<bad>") || strings.Contains(body, "評価時点を指定してください") {
+			t.Errorf("as_of=%q: misleading results or unescaped input", input)
+		}
+	}
+	for _, invalid := range []string{"bad&source=trivy", "bad&limit=201", "bad%0A", strings.Repeat("x", 36)} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, target+invalid, http.StatusBadRequest)
+		if strings.Contains(body, "collection-as-of") {
+			t.Errorf("unexpected editable form for invalid query %q", invalid)
+		}
+	}
+	nativeConsoleRequest(t, srv, http.MethodHead, target+"bad", http.StatusBadRequest)
+	body := nativeConsoleRequest(t, srv, http.MethodGet, target+at.Format(time.RFC3339), http.StatusOK)
+	if !strings.Contains(body, "一致 1 組") || strings.Contains(body, "other-scope") || strings.Contains(body, "collection-clock-error") {
+		t.Error("corrected clock should show only the matching pair and clear the error")
+	}
+}
+
 func TestRecordedIntegrationsExplicitClockFailureFutureAndAllSources(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	ctx := context.Background()
@@ -369,6 +409,15 @@ func TestNativeConsoleShowsEveryActualFindingSourceAndAssetIdentity(t *testing.T
 			}
 		}
 		body = nativeConsoleRequest(t, srv, http.MethodGet, "/assets?source="+source, http.StatusOK)
+		for _, want := range []string{
+			`id="asset-source" aria-describedby="asset-finding-scope"`,
+			`id="asset-finding-scope">検出元の条件は資産の絞り込みにだけ使います。Finding 件数・最終観測・件数リンク先には、同じ資産の他の検出元も含みます。監視対象外の Dependabot は除きます。</span>`,
+			`href="/findings?asset_id=` + page.Items[0].AssetID + `" aria-describedby="asset-finding-scope">全 `,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing asset scope guidance %q", source, want)
+			}
+		}
 		assetLink := consoleTemplateFuncs("assets.html")["consoleAssetURL"].(func(string, store.ConsoleAssetQuery) string)(page.Items[0].AssetID, store.ConsoleAssetQuery{Source: source, Limit: 50})
 		linked, err := url.Parse(assetLink)
 		if err != nil || linked.Query().Get("source") != source {
