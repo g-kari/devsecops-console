@@ -60,10 +60,17 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 	if _, err := req.Target.Scope(); err != nil {
 		return err
 	}
+	// An explicitly supplied empty value or zero still selects an operation's
+	// option. Check presence instead of allowing conflicting controls to vanish.
+	supplied := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { supplied[f.Name] = true })
 	read := *current || *history
-	if (*current && *history) || (*offset != 0 && !*history) || (*dry && (read || *path != "")) ||
-		(read && (req.Kind != "" || req.Status != "" || *clock != "")) {
+	if (*current && *history) || (supplied["offset"] && !*history) || (*dry && (read || supplied["db"])) ||
+		(read && (supplied["kind"] || supplied["status"] || supplied["observed-at"])) {
 		return errors.New("select exactly one operation, see --help")
+	}
+	if !*dry && strings.TrimSpace(*path) == "" {
+		return errors.New("--db requires an explicit local SQLite file path unless --dry-run is used")
 	}
 	var raw []byte
 	if !read {
