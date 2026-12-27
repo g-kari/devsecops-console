@@ -91,4 +91,9 @@ func TestAssetDetailStaleOffsetAfterRepositoryExclusion(t *testing.T) {
 	if !strings.Contains(empty, "検索に一致 0 件") || strings.Contains(empty, `rel="prev"`) {
 		t.Error("empty filter should have no previous page")
 	}
+	for _, page := range []string{body, empty} {
+		if !strings.Contains(page, "現在の監視範囲") || strings.Contains(page, "保存済みの検索結果") {
+			t.Error("asset count must describe the current monitoring scope, not a saved result")
+		}
+	}
 }
