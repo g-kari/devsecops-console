@@ -409,6 +409,15 @@ func TestNativeConsoleShowsEveryActualFindingSourceAndAssetIdentity(t *testing.T
 			}
 		}
 		body = nativeConsoleRequest(t, srv, http.MethodGet, "/assets?source="+source, http.StatusOK)
+		for _, want := range []string{
+			`id="asset-source" aria-describedby="asset-finding-scope"`,
+			`id="asset-finding-scope">検出元の条件は資産の絞り込みにだけ使います。Finding 件数・最終観測・件数リンク先には、同じ資産の他の検出元も含みます。監視対象外の Dependabot は除きます。</span>`,
+			`href="/findings?asset_id=` + page.Items[0].AssetID + `" aria-describedby="asset-finding-scope">全 `,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing asset scope guidance %q", source, want)
+			}
+		}
 		assetLink := consoleTemplateFuncs("assets.html")["consoleAssetURL"].(func(string, store.ConsoleAssetQuery) string)(page.Items[0].AssetID, store.ConsoleAssetQuery{Source: source, Limit: 50})
 		linked, err := url.Parse(assetLink)
 		if err != nil || linked.Query().Get("source") != source {
