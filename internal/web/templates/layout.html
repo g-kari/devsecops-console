@@ -925,6 +925,9 @@
     #saved-result .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-asset-link[data-digest]:is(:hover,:focus) { white-space: normal; }
+    /* Scrolling past a stationary pointer must not expand a digest above keyboard focus. */
+    #saved-result .finding-asset-link[data-digest] { white-space: normal; overflow-wrap: anywhere; }
+    #saved-result :is(a, summary, button) { scroll-margin-block: var(--space-3); }
     .finding-env, .finding-caption, .finding-section-note, .finding-topline, .finding-evidence td { font-size: .9375rem; color: var(--color-muted); }
     .review-checks { padding-inline-start: 1.5rem; margin-block: .75rem; }
     .review-checks li + li { margin-block-start: .625rem; }
