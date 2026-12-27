@@ -302,6 +302,17 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 		s.nativeConsoleError(w, r, http.StatusInternalServerError)
 		return
 	}
+	// A monitoring change can leave several consecutive pages empty.
+	// Keep both validated queries and reset only the finding offset.
+	if detail.Findings.Total > 0 && query.Offset >= detail.Findings.Total {
+		values.Set("offset", "0")
+		if backQuery != "" {
+			values.Set("assets_query", backQuery)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/assets/"+id+"?"+values.Encode(), http.StatusSeeOther)
+		return
+	}
 	data := nativeAssetPage{Title: "Asset 詳細", Detail: detail, Query: query, Rows: nativeFindingRows(detail.Findings), BackURL: back}
 	if err := s.applyDeploymentRows(r, data.Rows, ""); err != nil {
 		s.nativeFindingReadError(w, r, "asset_context", err)
@@ -322,7 +333,9 @@ func (s *Server) handleNativeAsset(w http.ResponseWriter, r *http.Request) {
 	if backQuery != "" {
 		paging.Set("assets_query", backQuery)
 	}
-	data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+	if detail.Findings.Total > 0 {
+		data.PreviousURL, data.NextURL = nativeFindingPagination("/assets/"+id, paging, detail.Findings.Total, query.Limit, query.Offset)
+	}
 	s.renderNativeFindings(w, r, http.StatusOK, "asset_detail.html", data)
 }
 
