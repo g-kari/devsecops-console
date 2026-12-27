@@ -77,9 +77,18 @@
 
   async function restore(recall = false) {
     const key = picker.value;
+    const refocus = personal && recall && document.activeElement === element('recall');
     if (personal && saved.has(key)) {
       // Recheck before exposing a local term or using it for a new search.
-      if (!await personal.load()) return;
+      // The session check disables the rerun button until the selection is restored.
+      const loading = personal.load();
+      if (refocus) element('access').focus();
+      const ready = await loading;
+      if (ready === undefined) return; // A newer catalog request took over.
+      if (refocus && document.activeElement === element('access') && !saved.has(key)) {
+        element('refresh').focus();
+      }
+      if (!ready) return;
     }
     const selected = saved.get(key);
     if (!selected) {
@@ -91,6 +100,7 @@
     for (const key of keys) element(key).value = selected[key];
     element('extra').open = extra.some(k => k === 'limit' ? selected[k] !== '50' : selected[k]);
     describe();
+    if (refocus && document.activeElement === element('access')) element('recall').focus();
     if (recall) search('recall');
   }
 
