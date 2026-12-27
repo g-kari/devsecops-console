@@ -485,6 +485,25 @@ async function openSyntheticTab(server, width) {
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
 }
 
+for (const [scenario, target] of [
+  ['same', 'recall'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
+]) {
+  test('temporary rerun respects keyboard focus during session check: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, saveLocal } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    if (scenario === 'changed') server.context = 'b'.repeat(64);
+    if (scenario === 'failed') server.blocked = true;
+    field('recall').focus();
+    field('recall').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+    assert.equal(server.searches.length, target === 'refresh' ? 1 : 2);
+  });
+}
+
 for (const width of [1366, 390]) {
   test('history never restores the previous user during or after a switch at ' + width + 'px', async () => {
     const server = mockSession();
