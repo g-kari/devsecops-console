@@ -54,12 +54,16 @@ function evidence(row) {
   </dl>`;
 }
 
+function identityContext(row) {
+  return row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
+}
+
 function entry(row) {
   const [name, version, , fixed] = row.version.split(' ');
   const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
   return `<li><article class="finding-item">
     <div class="finding-identity">
-      <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}</a>
+      <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}${identityContext(row)}</a>
       <span class="finding-env">${row.environment}</span>
     </div>
     <div class="finding-item-main">
@@ -417,6 +421,10 @@ export const Queue = {
     await userEvent.click(change);
     await expect(canvas.getByText('CVE の指定なし')).toBeVisible();
     await expect(canvas.getAllByRole('article')).toHaveLength(rows.length);
+    for (const row of rows) {
+      const name = row.asset + (row.source === 'trivy' ? ' 種別 ' + row.assetType : '');
+      await expect(canvas.getByRole('link', { name })).toBeVisible();
+    }
     const sameCVE = canvas.getAllByRole('link', { name: /CVE-2099-0001/ });
     await expect(sameCVE).toHaveLength(2);
     for (const record of sameCVE) {
@@ -532,7 +540,7 @@ export const DeploymentEntry = {
       <h1>demo/checkout</h1>
       <p>quartz ／ CVE-2099-0001</p>
       <div data-entries aria-live="polite"></div>
-      <button class="btn btn-ghost" type="button">＋ 環境を入力</button>
+      <button class="btn btn-ghost" type="button"><span aria-hidden="true">＋ </span>環境を入力<span class="assistive">　demo/checkout quartz CVE-2099-0001</span>${identityContext(rows[2])}</button>
       <section class="deployment-entry" hidden>
         <h2>環境と配備情報</h2>
         <form class="deployment-fields">
@@ -580,7 +588,7 @@ export const DeploymentEntry = {
     return el;
   },
   play: interaction(async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
+    await userEvent.click(canvas.getByRole('button', { name: '環境を入力 demo/checkout quartz CVE-2099-0001 種別 filesystem' }));
     const environment = canvas.getByLabelText('環境名（必須）');
     const version = canvas.getByLabelText('配備版（任意）');
     await userEvent.type(environment, '　 ');
