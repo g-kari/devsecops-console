@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const [origin, second, third] = process.argv.slice(2);
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH,
+  ignoreDefaultArgs: ['--disable-back-forward-cache'],
+});
+
+async function check(viewport, forcedColors) {
+  const page = await browser.newPage({ viewport, forcedColors, serviceWorkers: 'block' });
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  const enter = async () => {
+    await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  };
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const first = page.locator('#asset-finding-first');
+  const checkFirst = async id => {
+    await settle();
+    assert.equal(await first.getAttribute('href'), '/findings/' + id);
+    assert(await first.evaluate(a => {
+      const r = a.getBoundingClientRect();
+      return a === document.activeElement && a.matches(':focus-visible') &&
+        r.top >= 0 && r.bottom <= innerHeight && a.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+    }), 'first finding must be focused and visible');
+  };
+  const next = page.locator('a[rel=next]');
+  await page.goto(origin + '/assets?limit=2&offset=2&provider=github&q=example&source=dependabot');
+  const row = page.locator('a[id^=asset-link]').first();
+  assert.match(await row.innerText(), /example\/ccc/);
+  const ledger = page.url();
+  const rowID = await row.getAttribute('id');
+  await row.focus();
+  await enter();
+  await page.goto(page.url() + '&limit=20&offset=0&severity=high&source_status=active&cve=CVE-2099-0001&q=synthetic');
+  assert.equal(await next.getAttribute('aria-label'), '次へ、21件目から40件目');
+  await next.focus();
+  await enter();
+  await checkFirst(second);
+  for (let i = 0; i < 200 && !await next.evaluate(a => a === document.activeElement); i++) {
+    await page.keyboard.press('Tab');
+  }
+  assert(await next.evaluate(a => a === document.activeElement));
+  const bottom = await page.evaluate(() => scrollY);
+  const middle = page.url();
+  await enter();
+  await checkFirst(third);
+  const top = await page.evaluate(() => scrollY);
+  await page.goBack();
+  await settle();
+  assert.equal(page.url(), middle);
+  assert.equal(await page.evaluate(() => scrollY), bottom);
+  const focus = await page.evaluate(() => {
+    const a = document.activeElement;
+    const r = a.getBoundingClientRect();
+    return { tag: a.tagName, y: r.top, visible: r.top >= 0 && r.bottom <= innerHeight };
+  });
+  console.log(viewport.width, forcedColors, bottom, focus);
+  if (focus.tag === 'A') await enter();
+  else await page.keyboard.press('Enter');
+  await settle();
+  assert.equal(page.url(), middle, 'Enter must not open an offscreen finding');
+  assert(focus.tag === 'BODY' || focus.visible);
+  await page.goForward();
+  await settle();
+  assert.equal(await page.evaluate(() => scrollY), top);
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.equal(new URL(page.url()).searchParams.get('offset'), '40');
+  await page.locator('a[rel=prev]').focus();
+  await enter();
+  await checkFirst(second);
+  await next.focus();
+  await enter();
+  await checkFirst(third);
+  await enter();
+  assert.equal(new URL(page.url()).pathname, '/findings/' + third);
+  await page.goBack();
+  await settle();
+  const previous = page.locator('a[rel=prev]');
+  assert.equal(await previous.getAttribute('aria-label'), '前へ、21件目から40件目');
+  await previous.focus();
+  await enter();
+  assert.equal(page.url(), middle);
+  await checkFirst(second);
+  await page.locator('.finding-topline a').first().focus();
+  await enter();
+  await settle();
+  assert.equal(page.url().split('#')[0], ledger);
+  assert.equal(await page.evaluate(() => document.activeElement.id), rowID);
+  await page.close();
+}
+
+try {
+  for (const viewport of [{ width: 360, height: 640 }, { width: 1440, height: 900 }]) {
+    for (const colors of ['none', 'active']) await check(viewport, colors);
+  }
+} finally {
+  await browser.close();
+}
