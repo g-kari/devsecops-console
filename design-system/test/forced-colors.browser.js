@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import preview from '../.storybook/preview.js';
+import { Queue } from '../stories/Findings.stories.js';
 import { Palette, Typography } from '../stories/Foundations.stories.js';
 import { Overview } from '../stories/Guide.stories.js';
 
@@ -7,6 +8,22 @@ const [decorate] = preview.decorators;
 afterEach(() => document.querySelector('#main-content')?.remove());
 
 for (const theme of ['light', 'dark']) {
+  test(`${theme}: only the selected finding link gets the system outline`, () => {
+    expect(matchMedia('(forced-colors: active)').matches).toBe(true);
+    const main = decorate(() => Queue.render(Queue.args), { globals: { theme } });
+    document.body.append(main);
+    const queue = main.querySelector('.fc-queue');
+    const link = queue.querySelector('.finding-item-main a');
+    link.click();
+    expect(queue.querySelector('[aria-current="true"]')).toBe(link);
+    expect(getComputedStyle(link).outlineStyle).toBe('solid');
+    expect(getComputedStyle(link).outlineWidth).toBe('2px');
+    expect(getComputedStyle(link.closest('article')).outlineStyle).toBe('none');
+    main.querySelector('.fc-decision .fc-tools a').click();
+    expect(queue.querySelector('[aria-current]')).toBeNull();
+    expect(document.activeElement).toBe(link);
+  });
+
   test(`${theme}: guide shapes retain distinct outlines in system colors`, () => {
     expect(matchMedia('(forced-colors: active)').matches).toBe(true);
     const main = decorate(Overview.render, { globals: { theme } });
