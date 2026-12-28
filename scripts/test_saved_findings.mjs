@@ -419,7 +419,7 @@ for (const [scenario, target] of [
 }
 
 for (const action of ['open', 'refresh']) {
-  for (const scenario of ['remaining', 'empty', 'moved']) {
+  for (const scenario of ['remaining', 'empty', 'failed', 'moved']) {
     test('private ' + action + ' after another tab deletes the selection: ' + scenario, async () => {
       const first = { id: 'one', name: '初動確認', conditions: 'severity=high', revision: 1 };
       const other = { ...first, id: 'two', name: '担当確認', conditions: 'severity=low' };
@@ -442,14 +442,32 @@ for (const action of ['open', 'refresh']) {
       await settle();
       assert.equal(field('document').activeElement, field('access'));
       if (scenario === 'moved') field('back').focus();
-      items = scenario === 'empty' ? [] : [other];
-      reload.resolve({ ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'fresh' }) });
+      items = scenario === 'empty' || scenario === 'failed' ? [] : [other];
+      reload.resolve(scenario === 'failed' ? { ok: false, status: 503 } :
+        { ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'fresh' }) });
       await settle();
+      if (scenario === 'failed') {
+        assert.match(field('access').textContent, /確認できません。一覧を再取得/);
+        assert.equal(field('write').disabled, true);
+        assert.equal(field('document').activeElement, field('refresh'));
+        field('refresh').click();
+        await settle();
+      }
       const target = scenario === 'moved' ? 'back' : items.length ? 'catalog' : 'refresh';
       assert.equal(field('document').activeElement, field(target));
       assert.deepEqual(field('catalog').items.map(option => option.value), ['', ...items.map(item => item.id)]);
       assert.equal(field('open').ariaLabel, null);
       assert.equal(field('delete').disabled, true);
+      if (!items.length) {
+        assert.equal(field('catalog').disabled, true);
+        assert.equal(field('open').disabled, true);
+        assert.equal(field('refresh').disabled, false);
+        assert.equal(field('write').disabled, false);
+        assert.doesNotMatch(field('access').textContent, /選び直し/);
+        assert.match(field('access').textContent, action === 'open' && scenario === 'empty'
+          ? /保存内容が変わりました。本人用の検索は 0 件です。.*一覧を再取得/
+          : /本人用の検索は 0 件です。/);
+      }
       if (scenario === 'remaining') {
         if (action === 'open') assert.match(field('access').textContent, /選び直し/);
         field('catalog').value = other.id;

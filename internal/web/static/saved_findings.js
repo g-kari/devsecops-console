@@ -208,7 +208,9 @@
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
         personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
-          : '保存内容が変わりました。最新の一覧から選び直してください。',
+          : count => count
+            ? '保存内容が変わりました。最新の一覧から選び直してください。'
+            : '保存内容が変わりました。本人用の検索は 0 件です。「一覧を再取得」で確認できます。',
           action === 'private' ? element('open') : null);
         return;
       }
@@ -443,7 +445,7 @@
         refreshPicker();
         transfer = null;
         buttons();
-        access.textContent = message || catalogSummary();
+        access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
