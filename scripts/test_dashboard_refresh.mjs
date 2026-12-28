@@ -347,3 +347,34 @@ test('refresh follows the displayed page through shrinkage and regrowth', () => 
     }
   }
 });
+
+test('same-package groups without advisory IDs restore only the selected alert', () => {
+  const saved = new Map([['openDetails', JSON.stringify(['cve::shared'])]]);
+  const storage = {
+    getItem: key => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key),
+  };
+  function load(...ids) {
+    const groups = ids.map(id => ({
+      dataset: { key: 'cve::shared' }, open: false,
+      querySelector(selector) {
+        assert.equal(selector, 'a.repo-link');
+        return { getAttribute: name => name === 'href' ? `/alerts/${id}` : null };
+      },
+      addEventListener(type, fn) { this[type] = fn; },
+    }));
+    fixture('', '', undefined, '1', { storage, groups });
+    return groups;
+  }
+  const [first, second] = load(1, 2);
+  assert.equal(first.open || second.open, false, 'ignore ambiguous legacy key');
+  first.open = true;
+  first.toggle();
+  assert.equal(load(2)[0].open, false);
+  const reordered = load(2, 1);
+  assert.deepEqual(reordered.map(group => group.open), [false, true]);
+  reordered[1].open = false;
+  reordered[1].toggle();
+  assert.deepEqual(load(1, 2).map(group => group.open), [false, false]);
+});
