@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,17 +17,26 @@ import (
 
 func TestDashboardRefreshAvailableDuringPoll(t *testing.T) {
 	srv, db, _ := newTestServer(t)
-	defer db.Close()
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	// ジョブ投入中に描画された一覧には、新着がないと通知が届かない。
 	srv.isPolling = true
+	refresh := regexp.MustCompile(`<button\b[^>]*\sid="dashboard-refresh"[^>]*>`)
 	for _, view := range []string{"cve", "repo"} {
 		w := httptest.NewRecorder()
 		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, "/?view="+view+"&q=demo", nil))
 		body := w.Body.String()
-		if !strings.Contains(body, `<button type="button" id="dashboard-refresh"`) ||
-			!strings.Contains(body, "取得依頼を受け付けました") ||
+		buttons := refresh.FindAllString(body, -1)
+		if len(buttons) != 1 || !strings.Contains(buttons[0], `type="button"`) ||
+			strings.Contains(strings.ToLower(buttons[0]), "disabled") {
+			t.Errorf("view=%s: expected one enabled refresh button, got %q", view, buttons)
+		}
+		if !strings.Contains(body, "取得依頼を受け付けました") ||
 			strings.Contains(body, `action="/api/poll"`) {
-			t.Errorf("view=%s: expected poll receipt and list refresh without a second poll action", view)
+			t.Errorf("view=%s: expected poll receipt without a second poll action", view)
 		}
 	}
 }
