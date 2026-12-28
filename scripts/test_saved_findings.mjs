@@ -616,7 +616,7 @@ for (const scenario of ['recall', 'body', 'moved', 'edited', 'newer']) {
 
 // Two tabs share one synthetic session and its one-use token. No cookies,
 // network, browser storage or external identity service are involved.
-function mockSession() {
+function mockSession(conditions = 'severity=high&limit=50') {
   const server = {
     context: 'a'.repeat(64), token: 'once-1', revision: 1,
     reads: 0, writes: [], searches: [], requests: [], blocked: false,
@@ -628,7 +628,7 @@ function mockSession() {
       if (server.delayed) return server.delayed.promise;
       if (server.blocked) return { ok: false, status: 401 };
       const data = { csrf_token: server.token, items: [
-        { id: 'one', name: '初動確認', revision: server.revision, conditions: 'severity=high&limit=50' }
+        { id: 'one', name: '初動確認', revision: server.revision, conditions }
       ] };
       return { ok: true, headers: contextHeaders(server.context), json: async () => data };
     }
@@ -684,7 +684,7 @@ async function openSyntheticTab(server, width) {
 
 for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased']) {
   test('private conflict keeps a temporary draft separate from the new revision: ' + scenario, async () => {
-    const server = mockSession();
+    const server = mockSession('severity=high&environment=prod&limit=50');
     const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
     await saveLocal();
     selectPrivate();
@@ -745,6 +745,7 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
       assert.deepEqual(selection, [3, 6, 'backward']);
       assert.equal(field('document').activeElement, scenario === 'moved' ? field('back') : input);
       assert.equal(field('severity').value, 'high');
+      assert.equal(field('environment').value, 'prod');
       assert.equal(field('catalog').value, '');
       assert.equal(field('picker').value, '');
       assert.match(field('access').textContent, /選び直/);
@@ -753,6 +754,7 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
       assert.match(field('message').textContent, /同じ保存名/);
       selectPrivate();
       assert.equal(field('severity').value, 'low');
+      assert.equal(field('environment').value, '');
       assert.equal(input.value, '');
     }
   });
