@@ -352,7 +352,7 @@ async function writeGroupCSV(btn, details, csv) {
 </form>
 
 {{if gt .Pagination.TotalItems 0}}
-<div class="pagination-info" style="text-align:right;margin-bottom:4px;">
+<div id="dashboard-results" class="pagination-info" style="text-align:right;margin-bottom:4px;">
   全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
 </div>
 {{if eq .ViewMode "cve"}}
@@ -439,13 +439,13 @@ async function writeGroupCSV(btn, details, csv) {
 {{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="CVE別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
@@ -547,13 +547,13 @@ async function writeGroupCSV(btn, details, csv) {
 {{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="リポジトリ別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
