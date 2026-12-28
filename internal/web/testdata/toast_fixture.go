@@ -53,9 +53,15 @@ func TestToastFixture(t *testing.T) {
 		if !db.Save(&model.AlertRecord{Alert: alert, State: model.AlertStatePending}) {
 			t.Fatalf("save paged row %d", i)
 		}
+		if i == dashboardPageSize {
+			render("/?view=cve&q=paged")
+		}
 	}
+	render("/?view=cve&q=paged-01")
 	for _, view := range []string{"cve", "repo"} {
-		render("/?view=" + view + "&q=paged")
+		// Keep the 26-row switch results separate from the 25-row CVE snapshot above.
+		render("/?view=" + view + "&q=paged-")
+		render("/?view=" + view + "&page=2&q=paged-")
 		for page := 1; page <= 2; page++ {
 			render(fmt.Sprintf("/?view=%s&page=%d&q=paged", view, page))
 		}
