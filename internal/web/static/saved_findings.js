@@ -197,6 +197,12 @@
     }
     const request = { action, controller: new AbortController() };
     const origin = document.activeElement;
+    function reloadOrigin(statusCode) {
+      if (action !== 'private') return null;
+      // An empty temporary name has no draft to restore after a conflict.
+      if (statusCode === 409 && !nameInput.value && document.activeElement === nameInput) return nameInput;
+      return element('open');
+    }
     function requireRefresh(message) {
       // The session check may already have blurred the temporarily disabled rerun button.
       const refocus = (action === 'recall' && (origin === element('recall') || origin === document.body)
@@ -234,7 +240,7 @@
           : count => count
             ? '保存内容が変わりました。最新の一覧から選び直してください。'
             : '保存内容が変わりました。本人用の検索は 0 件です。「一覧を再取得」で確認できます。',
-          action === 'private' ? element('open') : null);
+          reloadOrigin(response.status));
         restoreDraft?.(ready);
         return;
       }

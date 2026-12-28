@@ -502,6 +502,43 @@ for (const action of ['open', 'refresh']) {
   }
 }
 
+for (const scenario of ['erased', 'blank', 'failed', 'moved before', 'moved during']) {
+  test('private conflict while the temporary name is empty: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 360);
+    selectPrivate();
+    server.delayedResult = Promise.withResolvers();
+    server.delayed = Promise.withResolvers();
+    field('open').focus();
+    field('open').click();
+    const input = field('name');
+    input.focus();
+    if (scenario !== 'blank') {
+      for (const value of ['draft', '']) {
+        input.value = value;
+        field('form').input({ target: input });
+      }
+    }
+    if (scenario === 'moved before') field('back').focus();
+    server.delayedResult.resolve({ ok: false, status: 409 });
+    await settle();
+    assert.equal(field('document').activeElement, field(scenario === 'moved before' ? 'back' : 'access'));
+    if (scenario === 'moved during') field('back').focus();
+    const other = { id: 'two', name: '担当確認', revision: 1, conditions: 'severity=low' };
+    server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 503 } :
+      { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [other], csrf_token: 'fresh' }) });
+    await settle();
+    const target = scenario.startsWith('moved') ? 'back' : scenario === 'failed' ? 'refresh' : 'catalog';
+    assert.equal(field('document').activeElement, field(target));
+    assert.equal(input.value, '');
+    assert.equal(field('severity').value, '');
+    assert.equal(field('catalog').value, '');
+    assert.equal(field('picker').value, '');
+    assert.deepEqual(server.writes, []);
+    assert.deepEqual(server.searches, ['/findings/saved/private/results']);
+  });
+}
+
 for (const scenario of ['remaining', 'empty', 'failed', 'moved before', 'moved during']) {
   test('private search loses its target after Tab to update: ' + scenario, async () => {
     const server = mockSession();
