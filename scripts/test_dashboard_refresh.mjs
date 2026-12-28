@@ -21,13 +21,16 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     focus() { document.activeElement = this; },
   };
   const status = {};
+  const warning = { textContent: '' };
   const document = {
     body: { matches: () => false },
     querySelectorAll(selector) {
       if (!selector.includes('.repo-link')) return [];
       return (options.links ?? []).map(link => ({ ...link, ownerDocument: this }));
     },
-    getElementById(id) { return { 'alert-search': input, 'alert-search-status': status }[id]; },
+    getElementById(id) {
+      return { 'alert-search': input, 'alert-search-status': status, 'poll-warning': warning }[id];
+    },
     addEventListener(type, fn, capture) {
       if (type === 'click') assert.equal(capture, true);
       this[type] = fn;
@@ -109,8 +112,27 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     timers.splice(0).forEach(fn => fn());
     return Boolean(event.stopped && !replaced);
   }
-  return { document, input, status, click, replacements, scrolls, window };
+  return { document, input, status, click, replacements, scrolls, window, warning };
 }
+
+test('global poll warns before leaving edited searches without blocking submission', () => {
+  assert.match(html, /<form method="POST" action="\/api\/poll"[^>]*>\s*<button[^>]*aria-describedby="poll-warning"/);
+  assert.match(html, /id="poll-warning" role="status"/);
+  for (const [original, edit] of [['', 'new'], ['demo', 'draft'], ['demo', '']]) {
+    const { document, input, warning, click } = fixture(original, original);
+    assert.equal(warning.textContent, '');
+    input.value = edit;
+    document.input({ target: input });
+    assert.match(warning.textContent, /今すぐ取得.*未送信.*検索.*リセット/);
+    assert.equal(click('button[type=submit]'), false);
+    assert.equal(input.value, edit);
+    assert.equal(document.activeElement, document.body);
+    assert.equal(fixture(edit, original).warning.textContent, warning.textContent, 'history restoration');
+    input.value = original;
+    document.input({ target: input });
+    assert.equal(warning.textContent, '');
+  }
+});
 
 for (const view of ['cve', 'repo']) {
   test(view + ' refresh restores the detail selected at pagehide after reordering', () => {
