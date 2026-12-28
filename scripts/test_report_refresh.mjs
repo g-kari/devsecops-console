@@ -162,3 +162,49 @@ test('report search submits integer days after correcting number input without c
     }, raw);
   }
 });
+
+test('pagination warns only for unsent edits, including cleared and history-restored filters', () => {
+  const script = html.match(/<script id="report-page-script">([\s\S]*?)<\/script>/);
+  assert.ok(script);
+  assert.match(html, /id="report-page-warning" hidden>[^<]*ページ[^<]*失われます[^<]*「検索」/);
+  assert.match(html, /<nav id="report-pages" aria-label="記事のページ送り"/);
+  const fields = ['30', 'example.invalid', 'CVE-2026-12345', 'org/demo'].map(defaultValue => ({ defaultValue, value: defaultValue }));
+  const links = [{}, {}].map(link => ({
+    setAttribute(name, value) { link[name] = value; },
+    removeAttribute(name) { delete link[name]; },
+    attributes: link,
+  }));
+  const form = {
+    querySelectorAll(selector) { assert.equal(selector, 'input'); return fields; },
+    addEventListener(type, handler) { this[type] = handler; },
+  };
+  const warning = { hidden: true, id: 'report-page-warning' };
+  const document = {
+    getElementById(id) { return { 'report-filters': form, 'report-page-warning': warning }[id]; },
+    querySelectorAll(selector) { assert.equal(selector, '#report-pages a'); return links; },
+  };
+  const window = {
+    addEventListener(type, handler) { this[type] = handler; },
+    setTimeout(handler) { this.pending = handler; },
+  };
+  runInNewContext(script[1], { document, window });
+  function check(dirty) {
+    assert.equal(warning.hidden, !dirty);
+    for (const link of links) assert.equal(link.attributes['aria-describedby'], dirty ? warning.id : undefined);
+  }
+  check(false);
+  for (const field of fields) {
+    for (const value of ['', '14', field.defaultValue]) {
+      field.value = value;
+      form.input();
+      check(value !== field.defaultValue);
+    }
+  }
+  window.pageshow();
+  fields[1].value = '';
+  window.pending();
+  check(true);
+  fields[1].value = fields[1].defaultValue;
+  form.input();
+  check(false);
+});
