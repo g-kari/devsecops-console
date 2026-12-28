@@ -181,7 +181,7 @@ window.__copyGroupCSV = function(btn) {
       // CVE IDがあればCVEキー、なければDependabotURL（マージしない）
       groupKey = row.dataset.cve || row.dataset.dependabotUrl || '';
     } else {
-      groupKey = row.dataset.repo || '';
+      groupKey = row.dataset.repoUrl;
     }
     if (!keyMap[groupKey]) {
       keyMap[groupKey] = {

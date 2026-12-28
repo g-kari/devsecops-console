@@ -92,6 +92,7 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   }
   runInNewContext(script, {
     document, window, history, location, URL, performance, sessionStorage,
+    event: { stopPropagation() {} }, navigator: { clipboard: options.clipboard },
     setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
   });
   document.DOMContentLoaded();
@@ -115,6 +116,24 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   }
   return { document, input, status, click, replacements, scrolls, window, warning };
 }
+
+test('CVE CSV merges Dependabot URLs only within the same owner and repository', () => {
+  let csv;
+  const clipboard = { async writeText(text) { csv = text; } };
+  const { window } = fixture('', '', undefined, '1', { clipboard });
+  const first = 'https://github.com/testorg/shared';
+  const second = 'https://github.com/org/shared';
+  function row(repoUrl, number) {
+    return { dataset: { repo: 'shared', repoUrl, dependabotUrl: repoUrl + '/security/dependabot/' + number } };
+  }
+  const rows = [row(first, 1), row(second, 1), row(first, 2)];
+  const details = { dataset: { key: 'cve:CVE-2026-1234:pkg' }, querySelectorAll: () => rows };
+  window.__copyGroupCSV({ closest: () => details });
+  assert.deepEqual(csv.split('\n').slice(1), [
+    `shared,,${first},,,${first}/security/dependabot/1 ${first}/security/dependabot/2,`,
+    `shared,,${second},,,${second}/security/dependabot/1,`,
+  ]);
+});
 
 test('each repository poll describes the reset locally, even during global polling', () => {
   assert.match(html, /id="repo-poll-warning-{{\$index}}" class="field-hint repo-poll-warning"><\/span>(?:(?!<\/div>)[\s\S])*?<form method="POST" action="\/api\/poll\/repo"/);
