@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http/httptest"
@@ -31,9 +32,37 @@ func TestToastFixture(t *testing.T) {
 			t.Fatalf("save row %d", i)
 		}
 	}
-	w := httptest.NewRecorder()
-	srv.handleDashboard(w, httptest.NewRequest("GET", "/?view=repo", nil))
-	if err := os.WriteFile(*toastOutput, w.Body.Bytes(), 0600); err != nil {
+	pages := make(map[string]string)
+	render := func(path string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 {
+			t.Fatalf("GET %s: %d", path, w.Code)
+		}
+		pages[path] = w.Body.String()
+	}
+	render("/?view=repo")
+	for i := 1; i <= dashboardPageSize+1; i++ {
+		alert := model.Alert{
+			Number: i, Owner: "testorg", Repo: fmt.Sprintf("paged-%02d", i),
+			PackageName: "paged", Severity: model.SeverityHigh, CreatedAt: time.Now(),
+			CVSSScore: 10 - float64(i)/10, CVSSKnown: true,
+		}
+		if !db.Save(&model.AlertRecord{Alert: alert, State: model.AlertStatePending}) {
+			t.Fatalf("save paged row %d", i)
+		}
+	}
+	for _, view := range []string{"cve", "repo"} {
+		for page := 1; page <= 2; page++ {
+			render(fmt.Sprintf("/?view=%s&page=%d&q=paged", view, page))
+		}
+	}
+	data, err := json.Marshal(pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(*toastOutput, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 }
