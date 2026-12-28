@@ -493,6 +493,7 @@
       max-width: min(28rem, calc(100vw - 2rem));
       right: 1rem;
     }
+    #toast-container.toast-top { top: 1.5rem; bottom: auto; }
     .toast {
       background: var(--md-sys-color-on-surface);
       color: var(--md-sys-color-surface);
@@ -1564,6 +1565,13 @@
   <script data-cfasync="false">
   (function() {
     var container = document.getElementById('toast-container');
+    // 最後の個別取得は通知の上までスクロールできないため、表示中は通知を上へ移す。
+    const polls = document.querySelectorAll('form[action="/api/poll/repo"] button');
+    if (polls.length && window.IntersectionObserver) {
+      new window.IntersectionObserver(([entry]) => {
+        container.classList.toggle('toast-top', entry.isIntersecting);
+      }).observe(polls[polls.length - 1]);
+    }
     document.querySelectorAll('.header-nav .nav-link').forEach(function(link) {
       var href = link.getAttribute('href');
       if ((href === '/' && location.pathname === '/') || (href !== '/' && location.pathname.startsWith(href))) {
