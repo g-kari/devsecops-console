@@ -203,7 +203,9 @@
   <ul class="settings-list" id="list-repos">
     {{range .Repositories}}
     <li class="settings-entry">
-      <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span></div>
+      <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span>
+        {{if .Configured}}<span id="observed-repos-{{$.Revision}}-{{urlquery .Owner}}/{{urlquery .Repo}}" role="status" tabindex="-1" hidden>{{.Owner}}/{{.Repo}} の設定は保存済みです（{{if .Excluded}}対象外{{else}}監視中{{end}}）</span>{{end}}
+      </div>
       <div class="settings-actions">
         {{if not .Configured}}<span>監視設定なし</span><a href="#monitor-targets">監視対象を追加</a>
         {{else if .Excluded}}<span>対象外</span>
@@ -741,7 +743,23 @@ function initSettings(root, view, signal) {
   syncDirectoryWidth();
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
-  fromLocation();
+  // Consume the saved revision once. Enter on the result must not undo the change.
+  const fragment = view?.location.hash.slice(1);
+  if (fragment?.startsWith('observed-repos-')) {
+    const result = document.getElementById(fragment);
+    // Keep the result fragment through native anchor navigation during load.
+    view.addEventListener('pageshow', () => {
+      if (view.location.hash.slice(1) !== fragment) return;
+      view.history.replaceState(view.history.state, '', '#observed-repos');
+      result?.closest('li').scrollIntoView({ block: 'center' });
+    }, { once: true });
+    if (result) {
+      select('observed-repos', false);
+      result.hidden = false;
+      result.setAttribute('aria-label', result.textContent);
+      result.focus({ preventScroll: true });
+    } else select('observed-repos', true).scrollIntoView();
+  } else fromLocation();
 
   for (const filter of content.querySelectorAll('.settings-list-filter')) {
     const input = filter.querySelector('input');

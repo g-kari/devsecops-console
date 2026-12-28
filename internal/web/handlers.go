@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -827,7 +828,11 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 	*s.cfg = next
 	s.settingsAppliedLocked(r.Context())
 	s.cfgMu.Unlock()
-	http.Redirect(w, r, "/settings#observed-repos", http.StatusSeeOther)
+	location := "/settings#observed-repos"
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		location += fmt.Sprintf("-%d-%s/%s", next.ConfigRevision, url.QueryEscape(owner), url.QueryEscape(repo))
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 func (s *Server) handleRepositoryExclude(w http.ResponseWriter, r *http.Request) {
