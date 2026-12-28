@@ -176,8 +176,8 @@ func TestVulnerabilityReportEmptyPageRecovery(t *testing.T) {
 	const repo = "&repo=org%2Factive"
 	body := get(base + "1000000" + repo)
 	first := base + "1" + repo
-	if !strings.Contains(body, `href="`+first+`">検索条件を保って先頭ページへ戻る</a>`) || strings.Contains(body, "前のページ") {
-		t.Error("expected direct recovery with all four filters")
+	if !strings.Contains(body, `href="`+first+`#report-results">検索条件を保って先頭ページへ戻る</a>`) || strings.Contains(body, "前のページ") {
+		t.Error("expected recovery at the results with all four filters")
 	}
 	if !strings.Contains(get(first), "matching-article") {
 		t.Error("first page did not restore article")
