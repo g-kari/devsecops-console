@@ -51,7 +51,7 @@
       sessionStorage.setItem(focusKey, JSON.stringify({
         page: location.href, from: window.navigation.currentEntry.id, key: window.navigation.currentEntry.key,
         link: active.matches('a.repo-link') ? active.getAttribute('href') : null,
-        x: window.scrollX, y: window.scrollY
+        x: document.body.scrollLeft || window.scrollX, y: document.body.scrollTop || window.scrollY
       }));
     } catch(e) {}
   });
@@ -68,7 +68,11 @@
     if (!target?.from || target.from !== activation.from?.id ||
         target.page !== activation.from.url || target.page !== location.href) return;
     if (document.activeElement !== document.body) return;
-    window.scrollTo(target.x, target.y);
+    if (document.body.scrollHeight > document.body.clientHeight && getComputedStyle(document.body).overflowY === 'auto') {
+      document.body.scrollTo(target.x, target.y);
+    } else {
+      window.scrollTo(target.x, target.y);
+    }
     if (!target.link) return;
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {

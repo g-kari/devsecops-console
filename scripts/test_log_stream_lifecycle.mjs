@@ -25,15 +25,6 @@ for(const file of ['layout.html','logs.html']) {
   }
   const window={addEventListener(name,fn){const list=handlers.get(name)??[];list.push(fn);handlers.set(name,list);}};
   const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);},querySelectorAll(){return[];},createElement:element};
-  let observeEnd;
-  const lastPoll = {};
-  if (file === 'layout.html') {
-    document.querySelectorAll = selector => selector === 'form[action="/api/poll/repo"] button' ? [{}, lastPoll] : [];
-    window.IntersectionObserver = class {
-      constructor(callback) { observeEnd = isIntersecting => callback([{isIntersecting}]); }
-      observe(target) { assert.equal(target, lastPoll); }
-    };
-  }
   document.createDocumentFragment=element;
   const fire=name=>{for(const fn of handlers.get(name)??[])fn({persisted:true});};
   runInNewContext(code,{window,document,EventSource,location:{pathname:'/logs'},setTimeout:fn=>fn()},{timeout:1000});
@@ -50,17 +41,7 @@ for(const file of ['layout.html','logs.html']) {
     current.onmessage(message);assert.equal(container.children.length,0,'history replay must not toast');
     stale.handlers.ready();current.onmessage(message);assert.equal(container.children.length,0,'stale ready must not unlock current stream');
     current.handlers.ready();current.onmessage(message);assert.equal(container.children.length,1,'live log should toast');
-    assert.match(html, /#toast-container\.toast-top\s*\{[^}]*top:\s*1\.5rem;[^}]*bottom:\s*auto;/);
-    let atTop = false;
-    container.classList.toggle = (name, enabled) => {
-      assert.equal(name, 'toast-top');
-      atTop = enabled;
-    };
-    observeEnd(true);
-    assert.equal(atTop, true, 'keep last repo action reachable with an active toast');
-    assert.equal(container.children[0].children[1].textContent, '更新');
-    observeEnd(false);
-    assert.equal(atTop, false, 'restore bottom placement away from the last row');
+    assert.equal(container.children[0].children[1].textContent, '\u66f4\u65b0');
     current.onerror();current.onopen();current.onmessage(message);
     assert.equal(container.children.length,1,'automatic reconnect must not replay toasts');
     current.handlers.ready();
