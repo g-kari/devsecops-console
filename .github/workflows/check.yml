@@ -51,6 +51,8 @@ jobs:
         run: node --test scripts/test_report_refresh.mjs
       - name: Dashboard refresh and unsent search edits
         run: node --test scripts/test_dashboard_refresh.mjs
+      - name: CSV copy feedback and response ordering
+        run: node --test scripts/test_csv_feedback.mjs
       - name: Repository poll receipt lifecycle
         run: node --test scripts/test_repo_poll.mjs
       - name: Verify Mac packaging helpers
