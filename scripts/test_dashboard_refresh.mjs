@@ -25,11 +25,12 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   const document = {
     body: { matches: () => false },
     querySelectorAll(selector) {
+      if (selector === '.repo-poll-warning') return options.repoWarnings ?? [];
       if (!selector.includes('.repo-link')) return [];
       return (options.links ?? []).map(link => ({ ...link, ownerDocument: this }));
     },
     getElementById(id) {
-      return { 'alert-search': input, 'alert-search-status': status, 'poll-warning': warning }[id];
+      return { 'alert-search': input, 'alert-search-status': status, 'poll-warning': options.polling ? null : warning }[id];
     },
     addEventListener(type, fn, capture) {
       if (type === 'click') assert.equal(capture, true);
@@ -114,6 +115,36 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   }
   return { document, input, status, click, replacements, scrolls, window, warning };
 }
+
+test('each repository poll describes the reset locally, even during global polling', () => {
+  assert.match(html, /id="repo-poll-warning-{{\$index}}" class="field-hint repo-poll-warning"><\/span>(?:(?!<\/div>)[\s\S])*?<form method="POST" action="\/api\/poll\/repo"/);
+  for (const polling of [false, true]) {
+    for (const edit of ['draft', '']) {
+      const repoWarnings = [0, 1].map(i => ({
+        id: 'repo-poll-warning-' + i, textContent: '',
+        button: { setAttribute(name, value) { this[name] = value; } },
+        parentElement: { querySelector: selector => {
+          assert.equal(selector, 'form[action="/api/poll/repo"] button');
+          return repoWarnings[i].button;
+        } },
+      }));
+      const { document, input } = fixture('demo', 'demo', undefined, '1', { repoWarnings, polling });
+      for (const hint of repoWarnings) assert.equal(hint.textContent, '');
+      input.value = edit;
+      document.input({ target: input });
+      for (const hint of repoWarnings) {
+        assert.equal(hint.button['aria-describedby'], hint.id);
+        assert.match(hint.textContent, /取得.*未送信.*検索.*リセット/);
+        assert.ok(!hint.textContent.includes('draft'));
+      }
+      input.value = 'demo';
+      document.input({ target: input });
+      for (const hint of repoWarnings) assert.equal(hint.textContent, '');
+      fixture(edit, 'demo', undefined, '1', { repoWarnings, polling });
+      for (const hint of repoWarnings) assert.match(hint.textContent, /リセット/);
+    }
+  }
+});
 
 test('global poll warns before leaving edited searches without blocking submission', () => {
   assert.match(html, /<form method="POST" action="\/api\/poll"[^>]*>\s*<button[^>]*aria-describedby="poll-warning"/);
