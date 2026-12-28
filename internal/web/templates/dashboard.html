@@ -137,11 +137,15 @@
     for (var local of document.querySelectorAll('.repo-poll-warning')) {
       if (local.textContent !== hint) local.textContent = hint;
     }
-    var pageWarning = document.getElementById('dashboard-page-warning');
-    if (!pageWarning) return;
-    pageWarning.hidden = !edited;
-    for (var link of document.querySelectorAll('nav.pagination a')) {
-      if (edited) link.setAttribute('aria-describedby', pageWarning.id);
+    updateLinkWarning('dashboard-view-warning', '.view-tabs a', edited);
+    updateLinkWarning('dashboard-page-warning', 'nav.pagination a', edited);
+  }
+  function updateLinkWarning(id, selector, edited) {
+    var warning = document.getElementById(id);
+    if (!warning) return;
+    warning.hidden = !edited;
+    for (var link of document.querySelectorAll(selector)) {
+      if (edited) link.setAttribute('aria-describedby', id);
       else link.removeAttribute('aria-describedby');
     }
   }
@@ -334,6 +338,7 @@ async function writeGroupCSV(btn, details, csv) {
   <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
+<p id="dashboard-view-warning" class="field-hint" hidden>表示を切り替えると未送信の検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
 <form method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
   <input type="hidden" name="view" value="{{.ViewMode}}">
   <label for="alert-search">アラートを検索</label>

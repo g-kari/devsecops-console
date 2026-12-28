@@ -251,6 +251,49 @@ def check_paging(page, view, width, notify):
     expect(page.locator(".cve-group[open] a.repo-link")).to_have_attribute("href", "/alerts/19")
 
 
+def check_switch(page, view, width):
+    page.set_viewport_size({"width": width, "height": 740})
+    other = "repo" if view == "cve" else "cve"
+    search = page.locator("#alert-search")
+    warning = page.locator("#dashboard-view-warning")
+    link = page.locator(".view-tab:not([aria-current])")
+    for applied, draft in (("", "private-draft"), ("paged", "private-draft"), ("paged", "")):
+        suffix = "&q=paged" if applied else ""
+        start = f"{ORIGIN}/?view={view}" + ("&page=2" if applied else "") + suffix
+        target = f"{ORIGIN}/?view={other}{suffix}"
+        page.goto(start)
+        expect(search).to_have_value(applied)
+        expect(warning).to_be_hidden()
+        expect(link).to_have_accessible_description("")
+        search.fill(draft)
+        expect(warning).to_be_visible()
+        expect(warning).to_contain_text("表示を切り替えると未送信の検索語の変更は失われます")
+        expect(link).to_have_accessible_description(warning.inner_text())
+        search.fill(applied)
+        expect(warning).to_be_hidden()
+        expect(link).to_have_accessible_description("")
+        search.fill(draft)
+        expect(link).to_have_attribute("href", target.removeprefix(ORIGIN))
+        if draft and applied:
+            link.click()
+        else:
+            link.focus()
+            expect(link).to_be_focused()
+            link.press("Enter")
+        page.wait_for_url(target)
+        expect(search).to_have_value(applied)
+        expect(warning).to_be_hidden()
+        assert "private-draft" not in page.evaluate("JSON.stringify([sessionStorage,localStorage,history.state])")
+        page.go_back()
+        expect(page).to_have_url(start)
+        expect(search).to_have_value(draft)
+        expect(warning).to_be_visible()
+        expect(link).to_have_accessible_description(warning.inner_text())
+        page.go_forward()
+        expect(search).to_have_value(applied)
+        expect(warning).to_be_hidden()
+
+
 def main():
     pages = dashboard()
     posts = []
@@ -296,6 +339,7 @@ def main():
                 check(page, w, h, mode, posts)
         for view in ("repo", "cve"):
             for width in (320, 1366):
+                check_switch(page, view, width)
                 for notify in (False, True):
                     check_paging(page, view, width, notify)
         assert not drafts
