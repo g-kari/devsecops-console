@@ -59,6 +59,9 @@ func TestToastFixture(t *testing.T) {
 	}
 	render("/?view=cve&q=paged-01")
 	for _, view := range []string{"cve", "repo"} {
+		render("/?view=" + view + "&q=absent")
+		render("/?q=absent&view=" + view)
+		render("/?q=paged-&view=" + view)
 		// Keep the 26-row switch results separate from the 25-row CVE snapshot above.
 		render("/?view=" + view + "&q=paged-")
 		for page := 1; page <= 2; page++ {
