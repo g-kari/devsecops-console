@@ -50,6 +50,7 @@
   var refreshSignal;
   var syncOpenGroups = [];
   var focusKey = 'dashboardRefreshLink';
+  var returnKey = 'dashboardReturnLink';
   function trackRefresh(event) {
     refreshSignal = event.navigationType === 'replace' ? event.signal : null;
   }
@@ -59,6 +60,14 @@
     var signal = refreshSignal;
     refreshSignal = null;
     var active = document.activeElement;
+    try {
+      sessionStorage.removeItem(returnKey);
+      if (!signal && active.matches('a.repo-link') && window.navigation?.currentEntry) {
+        sessionStorage.setItem(returnKey, JSON.stringify({
+          key: window.navigation.currentEntry.key, link: active.getAttribute('href')
+        }));
+      }
+    } catch(e) {}
     if (!signal || signal.aborted) return;
     try {
       sessionStorage.setItem(focusKey, JSON.stringify({
@@ -67,6 +76,21 @@
         x: window.scrollX, y: window.scrollY
       }));
     } catch(e) {}
+  });
+
+  // 詳細からの通常復帰だけを補い、BFCache と履歴のスクロール復元はブラウザーに任せる。
+  window.addEventListener('pageshow', function(event) {
+    try {
+      var saved = sessionStorage.getItem(returnKey);
+      sessionStorage.removeItem(returnKey);
+      var nav = window.navigation;
+      if (!saved || event?.persisted || nav?.activation?.navigationType !== 'traverse') return;
+      var target = JSON.parse(saved);
+      if (!target?.key || target.key !== nav.currentEntry.key ||
+          new URL(target.link, location.href).href !== nav.activation.from?.url) return;
+    } catch(e) { return; }
+    if (document.activeElement !== document.body) return;
+    focusDetail(target.link, true);
   });
 
   function restoreDetailFocus() {
@@ -82,13 +106,23 @@
         target.page !== activation.from.url || target.page !== location.href) return;
     if (document.activeElement !== document.body) return;
     window.scrollTo(target.x, target.y);
-    if (!target.link) return;
+    if (target.link) focusDetail(target.link, false);
+  }
+
+  function focusDetail(href, preserveScroll) {
     var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
     for (var link of links) {
-      if (link.getAttribute('href') === target.link) {
+      if (link.getAttribute('href') === href) {
         // ブラウザーが以前のスクロール位置を復元した後で表示する。
         requestAnimationFrame(function() {
           if (document.activeElement !== document.body) return;
+          if (preserveScroll) {
+            var rect = link.getBoundingClientRect();
+            if (document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === link) {
+              link.focus({preventScroll: true});
+            }
+            return;
+          }
           link.focus();
           if (document.activeElement === link) link.scrollIntoView({block: 'center', inline: 'nearest'});
         });

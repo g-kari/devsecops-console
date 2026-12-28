@@ -22,13 +22,22 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   };
   const status = {};
   const warning = { textContent: '' };
+  const links = (options.links ?? []).map((link, index) => ({
+    ...link,
+    get ownerDocument() { return document; },
+    getBoundingClientRect: () => ({ left: 10, top: index * 50, width: 80, height: 20 }),
+  }));
   const document = {
     body: { matches: () => false },
+    elementFromPoint: (x, y) => options.covered ? null : links.find(link => {
+      const { left, top, width, height } = link.getBoundingClientRect();
+      return x >= left && x < left + width && y >= top && y < top + height;
+    }),
     querySelectorAll(selector) {
       if (selector === '.repo-poll-warning') return options.repoWarnings ?? [];
       if (selector === 'details.cve-group[data-key]') return options.groups ?? [];
       if (!selector.includes('.repo-link')) return [];
-      return (options.links ?? []).map(link => ({ ...link, ownerDocument: this }));
+      return links;
     },
     getElementById(id) {
       return { 'alert-search': input, 'alert-search-status': status, 'poll-warning': options.polling ? null : warning }[id];
@@ -96,7 +105,7 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
   });
   document.DOMContentLoaded();
-  pageshow.forEach(fn => fn());
+  pageshow.forEach(fn => fn({ persisted: options.persisted ?? false }));
   if (options.lateFocus) document.activeElement = options.lateFocus;
   frames.forEach(fn => fn());
   function click(selector, nextSignal = {}) {
@@ -223,6 +232,40 @@ test('dashboard toggles preserve other pages and views within the 25-group limit
 });
 
 for (const view of ['cve', 'repo']) {
+  test(view + ' back from detail resumes on the visible alert without changing history scroll', () => {
+    const url = 'https://example.test/?view=' + view;
+    const data = new Map();
+    const storage = {
+      setItem: (k, v) => data.set(k, v),
+      getItem: k => data.get(k),
+      removeItem: k => data.delete(k),
+    };
+    const focused = [];
+    const link = id => ({
+      matches: selector => selector === 'a.repo-link',
+      getAttribute: () => '/alerts/' + id,
+      focus(options) { focused.push([id, options?.preventScroll]); },
+    });
+    const back = { storage, type: 'traverse', fromURL: 'https://example.test/alerts/7', links: [link(8), link(7)] };
+    function visit(options) {
+      focused.length = 0;
+      fixture('draft', '', url, '1', { storage, focus: link(7) }).window.pagehide();
+      assert.ok(!JSON.stringify([...data]).includes('draft'));
+      const restored = fixture('', '', url, '1', { ...back, ...options });
+      assert.deepEqual(restored.scrolls, []);
+    }
+    visit();
+    assert.deepEqual(focused, [[7, true]]);
+    fixture('', '', url, '1', back);
+    assert.equal(focused.length, 1, 'consume once');
+    for (const options of [{ links: [link(8)] }, { focus: {} }, { lateFocus: {} },
+      { covered: true }, { persisted: true }, { key: 'other' }, { type: 'reload' },
+      { fromURL: 'https://example.test/alerts/8' }]) {
+      visit(options);
+      assert.deepEqual(focused, []);
+    }
+  });
+
   test(view + ' refresh restores the detail selected at pagehide after reordering', () => {
     const url = 'https://example.test/?view=' + view;
     const focused = [];
