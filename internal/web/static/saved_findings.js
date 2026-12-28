@@ -489,7 +489,7 @@
         command.set('version', version);
         command.set('name', title.value);
       }
-      load(null, command, '', remove ? element('delete') : null);
+      load(null, command, '', remove ? element('delete') : item ? element('write') : null);
     }
 
     catalog.addEventListener('change', () => {
