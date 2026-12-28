@@ -179,8 +179,9 @@ test('dashboard toggles preserve other pages and views within the 25-group limit
       dataset: { key }, open: false,
       addEventListener(type, fn) { this[type] = fn; },
     };
-    fixture('', '', 'https://example.test/?view=' + view + '&page=' + page, String(page),
+    const { window } = fixture('', '', 'https://example.test/?view=' + view + '&page=' + page, String(page),
       { storage, groups: [group] });
+    group.leave = () => window.pagehide();
     if (group.open) group.toggle(); // Native details queues toggle on restoration.
     return group;
   }
@@ -198,6 +199,16 @@ test('dashboard toggles preserve other pages and views within the 25-group limit
     change(load(view, 2), false);
     assert.equal(load(view, 2).open, false);
     assert.equal(load(view, 1).open, true, view + ' after closing another page');
+    // History navigation can hide the document before the queued toggle is delivered.
+    const pending = load(view, 2);
+    pending.open = true;
+    pending.leave();
+    const restored = load(view, 2);
+    assert.equal(restored.open, true, view + ' pending open on departure');
+    restored.open = false;
+    restored.leave();
+    assert.equal(load(view, 2).open, false, view + ' pending close on departure');
+    assert.equal(load(view, 1).open, true, view + ' other page survives departure');
   }
   assert.equal(load('cve', 1).open, true, 'switching back from repository view');
   saved.clear();
