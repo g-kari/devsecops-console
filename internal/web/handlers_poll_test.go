@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,23 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/queue"
 )
+
+func TestDashboardRefreshAvailableDuringPoll(t *testing.T) {
+	srv, db, _ := newTestServer(t)
+	defer db.Close()
+	// ジョブ投入中に描画された一覧には、新着がないと通知が届かない。
+	srv.isPolling = true
+	for _, view := range []string{"cve", "repo"} {
+		w := httptest.NewRecorder()
+		srv.handleDashboard(w, httptest.NewRequest(http.MethodGet, "/?view="+view+"&q=demo", nil))
+		body := w.Body.String()
+		if !strings.Contains(body, `<button type="button" id="dashboard-refresh"`) ||
+			!strings.Contains(body, "取得依頼を受け付けました") ||
+			strings.Contains(body, `action="/api/poll"`) {
+			t.Errorf("view=%s: expected poll receipt and list refresh without a second poll action", view)
+		}
+	}
+}
 
 // TestPoll_Redirects はポーリングが起動してダッシュボードへリダイレクトされることを確認
 func TestPoll_Redirects(t *testing.T) {

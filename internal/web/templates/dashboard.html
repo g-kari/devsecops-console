@@ -202,14 +202,13 @@ window.__copyGroupCSV = function(btn) {
   <h1>Dependabot アラート一覧</h1>
   <div class="dashboard-actions">
     {{if .IsPolling}}
-    <span class="badge badge-pending polling-badge">取得中…</span>
-    <span class="btn btn-ghost btn-disabled">更新</span>
+    <span class="badge badge-pending polling-badge">取得依頼を受け付けました</span>
     {{else}}
     <form method="POST" action="/api/poll" class="inline-form">
       <button type="submit" class="btn btn-primary">今すぐ取得</button>
     </form>
-    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
     {{end}}
+    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
   </div>
 </div>
 
