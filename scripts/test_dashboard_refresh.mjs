@@ -25,13 +25,20 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   const links = (options.links ?? []).map((link, index) => ({
     ...link,
     get ownerDocument() { return document; },
-    getBoundingClientRect: () => ({ left: 10, top: index * 50, width: 80, height: 20 }),
+    getBoundingClientRect: () => (options.wrapped && index === 1
+      ? { left: 10, top: 50, width: 80, height: 30 } : { left: 10, top: index * 50, width: 80, height: 20 }),
+    getClientRects: () => options.rects && index === 1 ? options.rects : options.wrapped && index === 1
+      ? [{left:10,right:80,top:50,bottom:60},{left:10,right:60,top:70,bottom:80}]
+      : [{ left:10, right:90, top:index*50, bottom:index*50+20 }],
+    isConnected: !options.removed,
+    closest: selector => options.closed ? null : { open:true },
+    contains(hit) { return hit === this; },
   }));
   const document = {
     body: { matches: () => false },
     elementFromPoint: (x, y) => options.covered ? null : links.find(link => {
-      const { left, top, width, height } = link.getBoundingClientRect();
-      return x >= left && x < left + width && y >= top && y < top + height;
+      return link.getClientRects().some(({left,right,top,bottom}) =>
+        x >= left && x < right && y >= top && y < bottom);
     }),
     querySelectorAll(selector) {
       if (selector === '.repo-poll-warning') return options.repoWarnings ?? [];
@@ -70,7 +77,7 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   const scrolls = [];
   const pageshow = [];
   const window = {
-    navigation, scrollX: 0, scrollY: 250,
+    navigation, scrollX: 0, scrollY: 250, innerWidth: 390, innerHeight: 740,
     scrollTo(x, y) { scrolls.push([x, y]); },
     addEventListener(type, fn) {
       if (type === 'pageshow') pageshow.push(fn);
@@ -258,6 +265,15 @@ for (const view of ['cve', 'repo']) {
     assert.deepEqual(focused, [[7, true]]);
     fixture('', '', url, '1', back);
     assert.equal(focused.length, 1, 'consume once');
+    visit({wrapped:true});
+    assert.deepEqual(focused, [[7,true]], 'line fragment centers, not the gap');
+    visit({rects:[{left:-12,right:10,top:50,bottom:60}]});
+    assert.deepEqual(focused, [[7,true]], 'visible portion of clipped line');
+    for (const options of [{closed:true}, {removed:true}, {rects:[{left:-20,right:-10,top:50,bottom:60}]},
+      {rects:[{left:10,right:10,top:50,bottom:60}]}]) {
+      visit(options);
+      assert.deepEqual(focused, []);
+    }
     for (const options of [{ links: [link(8)] }, { focus: {} }, { lateFocus: {} },
       { covered: true }, { persisted: true }, { key: 'other' }, { type: 'reload' },
       { fromURL: 'https://example.test/alerts/8' }]) {
