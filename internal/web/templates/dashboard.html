@@ -241,7 +241,8 @@ async function writeGroupCSV(btn, details, csv) {
   }
   if (btn.csvCopy !== attempt) return;
   btn.textContent = result;
-  status.textContent = details.dataset.key + ' CSV' + result;
+  const target = details.querySelector('.csv-alert-target')?.textContent || details.dataset.key;
+  status.textContent = target + ' CSV' + result;
   attempt.timer = setTimeout(function() {
     btn.textContent = attempt.original;
     status.textContent = '';
@@ -340,8 +341,12 @@ async function writeGroupCSV(btn, details, csv) {
       <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
-        <span{{if not (or .CVEID .GHSAID)}} id="cve-csv-target-{{$index}}"{{end}} class="cve-pkg">{{.PackageName}}</span>
-        {{with or .CVEID .GHSAID}}<span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>{{end}}
+        <span class="cve-pkg">{{.PackageName}}</span>
+        {{with or .CVEID .GHSAID}}
+        <span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>
+        {{else}}
+        <span id="cve-csv-target-{{$index}}" class="csv-alert-target" hidden>{{template "dashboardAlertTarget" (index .Records 0).Alert}}</span>
+        {{end}}
         {{if .Summary}}<span class="cve-desc">{{.Summary}}</span>{{end}}
       </div>
       <div class="cve-summary-meta">
