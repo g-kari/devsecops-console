@@ -51,6 +51,8 @@ jobs:
         run: node --test scripts/test_report_refresh.mjs
       - name: Dashboard refresh and unsent search edits
         run: node --test scripts/test_dashboard_refresh.mjs
+      - name: CSV copy feedback and response ordering
+        run: node --test scripts/test_csv_feedback.mjs
       - name: Repository poll receipt lifecycle
         run: node --test scripts/test_repo_poll.mjs
       - name: Verify Mac packaging helpers
@@ -70,6 +72,18 @@ jobs:
         run: |
           bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
           PATH="$RUNNER_TEMP/qa-chrome/light:$PATH" go test ./internal/web -run '^(TestNativeConsoleBrowserQA|TestBrowserQAOwnedSignalRejectsChangedIdentity|TestBrowserQAOwnedProcessRecoversOrphanAndNodeTimeout)$' -count=1 -timeout=4m
+      - name: Repository notification clicks and history restoration
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/toast-qa"
+          python="$RUNNER_TEMP/toast-qa/bin/python"
+          "$python" -m pip install --only-binary=:all: playwright==1.65.2
+          # Run the synthetic fixture and Chrome as the runner with no network
+          # interfaces. Playwright fulfills every allowed request in memory.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env HOME="$HOME" PATH="$PATH" GOPROXY=off TOAST_CHROMIUM="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+            "$python" scripts/check_repo_toasts.py
       - name: Retain synthetic browser evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

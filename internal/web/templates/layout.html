@@ -514,6 +514,40 @@
       box-shadow: 0 4px 16px rgba(0,0,0,0.18);
       animation: toast-in 0.25s var(--ease);
     }
+    /* Reserve a separate scrollable notification strip before any log arrives.
+       In particular, a late reload button must never take a pending row click. */
+    @media screen {
+      /* Keep native history/reload restoration on the document scrollport. */
+      html:has(.repo-poll-warning) {
+        --log-strip: 48px;
+        scroll-padding-bottom: var(--log-strip);
+      }
+      /* Restoring a draft expands the warnings. Keep the native history offset
+         instead of anchoring it to a different repository during that reflow. */
+      .cve-list:has(.repo-poll-warning) { overflow-anchor: none; }
+      body:has(.repo-poll-warning) { padding-bottom: var(--log-strip); }
+      body:has(.repo-poll-warning) .finding-sidebar { bottom: var(--log-strip); }
+      body:has(.repo-poll-warning) #toast-container {
+        inset: auto 0 0;
+        background: var(--color-bg);
+        height: var(--log-strip);
+        max-width: none;
+        overflow: auto;
+        pointer-events: auto;
+        gap: 0;
+        flex-direction: row;
+        scroll-snap-type: x mandatory;
+      }
+      body:has(.repo-poll-warning) .toast {
+        flex: 1 0 min(100%, 24rem);
+        min-width: 0;
+        height: 100%;
+        flex-wrap: nowrap;
+        padding: 2px 8px;
+        scroll-snap-align: start;
+      }
+      body:has(.repo-poll-warning) .toast-msg { max-height: 100%; }
+    }
     .toast-msg { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; max-height: 26vh; overflow: auto; }
     .toast .toast-btn { color: inherit; min-height: 40px; background: transparent; }
     .toast { flex-wrap: wrap; font-size: .9375rem; line-height: 1.6; }
@@ -1602,6 +1636,7 @@
       }
       while (container.childElementCount >= 2) container.removeChild(container.firstElementChild);
       container.appendChild(t);
+      if (container.scrollWidth > container.clientWidth) container.scrollLeft = container.scrollWidth;
       var dur = opts.err ? 10000 : (opts.reload ? 12000 : 5000);
       setTimeout(function() { dismiss(t); }, dur);
     }
