@@ -788,6 +788,13 @@ function initSettings(root, view, signal) {
   if (!view || !repos) return;
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');
+  const retry = repos.ownerDocument.createElement('button');
+  retry.type = 'button';
+  retry.className = 'btn btn-ghost btn-sm';
+  retry.textContent = '監視状態を再取得';
+  retry.addEventListener('click', () => {
+    if (!retry.hasAttribute('aria-disabled')) refreshRepos();
+  });
   let refresh, query;
   view.addEventListener('pagehide', () => {
     refresh?.abort();
@@ -796,8 +803,11 @@ function initSettings(root, view, signal) {
     progress.textContent = '';
     repos.replaceChildren(progress);
   });
-  view.addEventListener('pageshow', async event => {
-    if (!event.persisted) return;
+  view.addEventListener('pageshow', event => {
+    if (event.persisted) refreshRepos();
+  });
+  async function refreshRepos() {
+    retry.setAttribute('aria-disabled', 'true');
     refresh?.abort();
     refresh = new AbortController();
     const { signal } = refresh;
@@ -809,21 +819,27 @@ function initSettings(root, view, signal) {
       if (signal.aborted) return;
       if (!page.querySelector('.settings-general')) throw new Error();
       const latest = page.querySelector('#observed-repos');
+      const returnFocus = repos.ownerDocument.activeElement === retry;
       if (!latest) {
         repos.textContent = '取得済みリポジトリはありません。';
-        return;
+      } else {
+        repos.replaceChildren(...latest.childNodes);
+        repos.querySelectorAll('.settings-list-filter').forEach(initListFilter);
+        const input = repos.querySelector('#filter-repos');
+        if (query && input && !input.closest('.settings-list-filter').hidden) {
+          input.value = query;
+          input.dispatchEvent(new Event('input'));
+        }
       }
-      repos.replaceChildren(...latest.childNodes);
-      repos.querySelectorAll('.settings-list-filter').forEach(initListFilter);
-      const input = repos.querySelector('#filter-repos');
-      if (query && input && !input.closest('.settings-list-filter').hidden) {
-        input.value = query;
-        input.dispatchEvent(new Event('input'));
-      }
+      if (returnFocus) repos.focus();
     } catch {
-      if (!signal.aborted) repos.textContent = '監視状態を取得できませんでした。未保存の入力を確認してから再読み込みしてください。';
+      if (signal.aborted) return;
+      progress.textContent = '監視状態を取得できませんでした。';
+      if (!retry.isConnected) repos.append(retry);
+    } finally {
+      if (!signal.aborted) retry.removeAttribute('aria-disabled');
     }
-  });
+  }
 }
 initSettings(document, window);
 </script>
