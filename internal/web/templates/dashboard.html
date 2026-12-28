@@ -401,13 +401,13 @@ window.__copyGroupCSV = function(btn) {
     <summary class="cve-summary">
       <div class="cve-summary-main">
         <span class="badge badge-{{.MaxSeverity}}">{{.MaxSeverity}}</span>
-        <span class="cve-pkg">{{.Owner}}/{{.Repo}}</span>
+        <span id="repo-csv-target-{{$index}}" class="cve-pkg">{{.Owner}}/{{.Repo}}</span>
         {{if .DefaultBranch}}<code class="branch-badge">{{.DefaultBranch}}</code>{{end}}
       </div>
       <div class="cve-summary-meta">
         <span id="repo-poll-warning-{{$index}}" class="field-hint repo-poll-warning"></span>
         <span class="badge badge-info">{{len .Records}} アラート</span>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー">CSVコピー</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー" id="repo-csv-{{$index}}" aria-labelledby="repo-csv-{{$index}} repo-csv-target-{{$index}}">CSVコピー</button>
         <form method="POST" action="/api/poll/repo" class="inline-form" onclick="event.stopPropagation()">
           <input type="hidden" name="owner" value="{{.Owner}}">
           <input type="hidden" name="repo" value="{{.Repo}}">
