@@ -12,6 +12,31 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
 
+func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
+	srv, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	srv.cfg.RSS.Feeds = []config.RSSFeed{
+		{Name: "A & B", URL: "https://example.org/private/one"},
+		{Name: "Other", URL: "https://example.org/other"},
+		{Name: "A & B", URL: "https://example.org/private/two"},
+	}
+	page := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	if page.Code != http.StatusOK {
+		t.Fatalf("settings status = %d", page.Code)
+	}
+	for action, label := range map[string]string{
+		"/settings/rss/0/edit": "編集を保存（配信元1「A &amp; B」）",
+		"/settings/rss/2/edit": "編集を保存（配信元3「A &amp; B」）",
+	} {
+		_, rest, found := strings.Cut(page.Body.String(), `action="`+action+`"`)
+		form, _, closed := strings.Cut(rest, "</form>")
+		if !found || !closed || !strings.Contains(form, `aria-label="`+label+`">編集を保存</button>`) {
+			t.Errorf("%s: want save button labelled %q", action, label)
+		}
+	}
+}
+
 func TestRSSSettings_AddToggleDeletePersists(t *testing.T) {
 	srv, _, _ := newTestServer(t)
 	srv.cfg.RSS = config.RSSConfig{RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90}
