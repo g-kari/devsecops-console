@@ -21,6 +21,7 @@ function settings(action) {
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const page = await browser.newPage();
+  const session = await page.context().newCDPSession(page);
   page.setDefaultTimeout(4000);
   let action = 'include', gets = 0;
   let pending;
@@ -50,7 +51,14 @@ try {
     });
     const section = page.locator('#observed-repos');
     try {
-      assert.equal(await section.getByRole('status').innerText(), '監視状態を更新しています…');
+      const message = '監視状態を更新しています…';
+      assert.equal(await section.getByRole('status').innerText(), message);
+      // A DOM role can still match when inert removes the message from Chromium's AX tree.
+      const { nodes } = await session.send('Accessibility.getFullAXTree');
+      const text = nodes.find(node => !node.ignored && node.role.value === 'StaticText' && node.name.value === message);
+      assert.ok(text, 'Missing refresh message in the accessibility tree');
+      assert.ok(nodes.some(node => !node.ignored && node.nodeId === text.parentId && node.role.value === 'status'),
+        'Refresh message must belong to a status live region');
       assert.equal(await section.locator('form').count(), 0);
       assert.equal(await page.locator('[role=status][tabindex]:visible').count(), 0);
       assert.notEqual(await focused(), result);
