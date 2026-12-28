@@ -82,6 +82,54 @@ func TestVulnerabilityReportArticleLinks(t *testing.T) {
 	}
 }
 
+func TestVulnerabilityReportAlertLinkNames(t *testing.T) {
+	srv, s, _ := newTestServer(t)
+	t.Cleanup(func() { _ = s.Close() })
+	now := time.Now().UTC()
+	items, err := feed.Parse([]byte(`<rss><channel><item><title>Update CVE-2026-12345</title><link>https://vendor.invalid/news</link></item></channel></rss>`), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveFeedItems(t.Context(), "https://vendor.invalid/rss", items, now); err != nil {
+		t.Fatal(err)
+	}
+	alerts := []model.Alert{
+		{Owner: "testorg", Repo: "shared", Number: 77},
+		{Owner: "org", Repo: "shared", Number: 77},
+		{Owner: "org", Repo: "shared", Number: 78},
+	}
+	var links []string
+	for _, alert := range alerts {
+		alert.CVEID = "CVE-2026-12345"
+		rec := &model.AlertRecord{Alert: alert, NotifiedAt: now}
+		if !s.Save(rec) {
+			t.Fatalf("save %s/%s #%d", alert.Owner, alert.Repo, alert.Number)
+		}
+		links = append(links, fmt.Sprintf(`href="/alerts/%d" aria-label="アラートを開く、%s/%s #%d">アラートを開く</a>`, rec.Alert.ID, alert.Owner, alert.Repo, alert.Number))
+	}
+	for _, phase := range []string{"before", "excluded", "resumed"} {
+		srv.cfg.Targets[0].Excludes = nil
+		if phase == "excluded" {
+			srv.cfg.Targets[0].Excludes = []string{"shared"}
+		}
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/reports/vulnerabilities?cve=CVE-2026-12345", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", phase, w.Code)
+		}
+
+		for i, link := range links {
+			want := 1
+			if phase == "excluded" && alerts[i].Owner == "testorg" {
+				want = 0
+			}
+			if got := strings.Count(w.Body.String(), link); got != want {
+				t.Errorf("%s: %s count = %d, want %d", phase, link, got, want)
+			}
+		}
+	}
+}
+
 func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 	srv, s, _ := newTestServer(t)
 	t.Cleanup(func() { _ = s.Close() })

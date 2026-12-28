@@ -185,7 +185,8 @@ def check_draft_history(page):
     page.evaluate("sessionStorage.clear()")
 
 
-def check_paging(page, view, width, notify):
+def check_paging(page, view, width, notify, posts):
+    posts.clear()
     page.set_viewport_size({"width": width, "height": 740})
     urls = [f"{ORIGIN}/?view={view}&page={n}&q=paged" for n in (1, 2)]
     page.goto(urls[0])
@@ -231,7 +232,19 @@ def check_paging(page, view, width, notify):
             page.keyboard.press("Tab")
             expect(link).to_be_focused()
             page.keyboard.press("Enter")
-        page.wait_for_url(urls[1-i])
+        page.wait_for_url(urls[1-i] + "#dashboard-results")
+        page.keyboard.press("Tab")
+        summary = row.locator("summary")
+        expect(summary).to_be_focused()
+        expect(summary).to_be_in_viewport(ratio=1)
+        assert summary.evaluate("s => s.matches(':focus-visible') && getComputedStyle(s).outlineStyle !== 'none'")
+        # Page 2 starts closed. Page 1 must retain its expanded first row.
+        assert row.evaluate("d => d.open") == bool(i)
+        page.keyboard.press("Enter")
+        assert row.evaluate("d => d.open") != bool(i)
+        expect(detail).to_have_attribute("href", ("/alerts/44", "/alerts/19")[i])
+        page.keyboard.press("Enter")
+        assert not posts and not page.evaluate("copies")
         expect(search).to_have_value("paged")
         expect(warning).to_be_hidden()
         assert "private-draft" not in page.evaluate("JSON.stringify([sessionStorage,localStorage,history.state])")
@@ -266,7 +279,7 @@ def check_switch_results(page, view, number):
     link = nav.get_by_role("link")
     expect(link).to_have_accessible_name("次へ、2ページ目" if first else "前へ、1ページ目")
     destination = 2 if first else 1
-    expect(link).to_have_attribute("href", f"/?view={view}&page={destination}&q=paged-")
+    expect(link).to_have_attribute("href", f"/?view={view}&page={destination}&q=paged-#dashboard-results")
     return link
 
 
@@ -317,7 +330,7 @@ def check_switch(page, view, width):
         if applied and draft:
             for current, number in ((1, 2), (2, 1)):
                 check_switch_results(page, other, current).click()
-                expect(page).to_have_url(f"{ORIGIN}/?view={other}&page={number}{suffix}")
+                expect(page).to_have_url(f"{ORIGIN}/?view={other}&page={number}{suffix}#dashboard-results")
                 expect(search).to_have_value(applied)
             check_switch_results(page, other, 1)
 
@@ -444,7 +457,7 @@ def main():
             for width in (320, 1366):
                 check_switch(page, view, width)
                 for notify in (False, True):
-                    check_paging(page, view, width, notify)
+                    check_paging(page, view, width, notify, posts)
         assert not drafts
         browser.close()
 
