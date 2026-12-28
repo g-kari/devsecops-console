@@ -334,12 +334,13 @@ async function writeGroupCSV(btn, details, csv) {
 })();
 </script>
 <div class="view-tabs">
-  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
-  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
+  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}{{if ne .ViewMode "cve"}}#dashboard-view{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
+  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}{{if ne .ViewMode "repo"}}#dashboard-view{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
 <p id="dashboard-view-warning" class="field-hint" hidden>表示を切り替えると未送信の検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
-<form method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
+{{/* 切替後の次の Tab は先頭行へ。0件なら検索条件を修正できるようにする。 */}}
+<form{{if not .Pagination.TotalItems}} id="dashboard-view"{{end}} method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
   <input type="hidden" name="view" value="{{.ViewMode}}">
   <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
@@ -353,7 +354,7 @@ async function writeGroupCSV(btn, details, csv) {
 
 {{if gt .Pagination.TotalItems 0}}
 <div id="dashboard-results" class="pagination-info" style="text-align:right;margin-bottom:4px;">
-  全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
+  <span id="dashboard-view">全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ</span>
 </div>
 {{if eq .ViewMode "cve"}}
 <div class="cve-list">

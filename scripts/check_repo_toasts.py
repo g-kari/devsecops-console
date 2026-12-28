@@ -283,6 +283,43 @@ def check_switch_results(page, view, number):
     return link
 
 
+def check_switch_focus(page, view, width, posts):
+    posts.clear()
+    page.set_viewport_size({"width": width, "height": 740})
+    link = page.locator(".view-tab:not([aria-current])")
+    search = page.locator("#alert-search")
+    for query in ("paged-", "absent"):
+        page.evaluate("sessionStorage.clear()")
+        page.goto(f"{ORIGIN}/?view={view}&q={query}")
+        with page.expect_navigation():
+            link.press("Enter")
+        page.keyboard.press("Tab")
+        expect(search).to_have_value(query)
+        expect(link).to_be_in_viewport(ratio=1)
+        if query == "absent":
+            expect(page.locator(".empty-msg")).to_be_in_viewport(ratio=1)
+            expect(search).to_be_focused()
+        else:
+            row = page.locator(".cve-group").first
+            summary = row.locator("summary")
+            expect(summary).to_be_focused()
+            expect(summary).to_be_in_viewport(ratio=1)
+            assert summary.evaluate("s => s.matches(':focus-visible') && getComputedStyle(s).outlineStyle !== 'none'")
+            page.keyboard.press("Enter")
+            detail = row.locator("a.repo-link")
+            expect(detail).to_be_visible()
+            expect(detail).to_have_attribute("href", "/alerts/19")
+            assert not posts and not page.evaluate("copies")
+        # Back through the search controls (and possibly the current view) to switch again.
+        for _ in range((4 if query == "paged-" else 1) + int(view == "cve")):
+            page.keyboard.press("Shift+Tab")
+        expect(link).to_be_focused()
+        with page.expect_navigation():
+            page.keyboard.press("Enter")
+        expect(page.locator(".view-tab[aria-current]")).to_have_text("CVE別" if view == "cve" else "リポジトリ別")
+        expect(search).to_have_value(query)
+
+
 def check_switch(page, view, width):
     page.set_viewport_size({"width": width, "height": 740})
     other = "repo" if view == "cve" else "cve"
@@ -292,7 +329,7 @@ def check_switch(page, view, width):
     for applied, draft in (("", "private-draft"), ("paged-", "private-draft"), ("paged-", "")):
         suffix = f"&q={applied}" if applied else ""
         start = f"{ORIGIN}/?view={view}" + ("&page=2" if applied else "") + suffix
-        target = f"{ORIGIN}/?view={other}{suffix}"
+        target = f"{ORIGIN}/?view={other}{suffix}#dashboard-view"
         page.goto(start)
         expect(search).to_have_value(applied)
         expect(warning).to_be_hidden()
@@ -313,6 +350,8 @@ def check_switch(page, view, width):
             expect(link).to_be_focused()
             link.press("Enter")
         page.wait_for_url(target)
+        page.keyboard.press("Tab")
+        expect(page.locator(".cve-group summary").first).to_be_focused()
         expect(search).to_have_value(applied)
         expect(warning).to_be_hidden()
         if applied:
@@ -455,6 +494,7 @@ def main():
                 check(page, w, h, mode, posts)
         for view in ("repo", "cve"):
             for width in (320, 1366):
+                check_switch_focus(page, view, width, posts)
                 check_switch(page, view, width)
                 for notify in (False, True):
                     check_paging(page, view, width, notify, posts)
