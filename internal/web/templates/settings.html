@@ -869,10 +869,24 @@ initSettings(document, window);
     if (actions) actions.querySelectorAll('button').forEach(el => el.disabled = dirty || sending);
     if (result) result.textContent = dirty ? '先に変更を保存するか、取り消してください。' : '';
   }
-  general.addEventListener('input', () => { mark(true); preview(); });
-  general.addEventListener('change', () => mark(true));
+  function syncGeneral() {
+    const changed = Array.from(general.querySelectorAll('input, select')).some(field => {
+      if (field.type === 'checkbox') return field.checked !== field.defaultChecked;
+      if (field.type === 'select-one') {
+        const initial = Array.from(field.options).findIndex(option => option.defaultSelected);
+        return field.selectedIndex !== Math.max(0, initial);
+      }
+      return field.value !== field.defaultValue;
+    });
+    mark(changed);
+    preview();
+  }
+  // History traversal can restore controls after pageshow without firing input.
+  window.addEventListener('pageshow', () => setTimeout(syncGeneral, 0));
+  general.addEventListener('input', syncGeneral);
+  general.addEventListener('change', syncGeneral);
   general.addEventListener('click', e => {
-    if (e.target.closest('[data-remove-member]')) mark(true);
+    if (e.target.closest('[data-remove-member]')) syncGeneral();
   });
   general.addEventListener('reset', () => { mark(false); setTimeout(preview, 0); });
   general.addEventListener('submit', e => {
@@ -963,6 +977,7 @@ function initMembers(root) {
   const allowAll = group.querySelector('[name="slack_allow_all"]');
   const count = group.querySelector('[data-member-count]');
   const blank = list.lastElementChild.cloneNode(true);
+  blank.querySelector('input').defaultValue = '';
   blank.querySelector('input').value = '';
   const refresh = () => {
     const ids = new Set();
