@@ -251,6 +251,25 @@ def check_paging(page, view, width, notify):
     expect(page.locator(".cve-group[open] a.repo-link")).to_have_attribute("href", "/alerts/19")
 
 
+def check_switch_results(page, view, number):
+    first = number == 1
+    unit = "リポジトリ" if view == "repo" else "グループ"
+    expect(page.locator("div.pagination-info")).to_have_text(f"全 26 {unit} / 2 ページ")
+    groups = page.locator(".cve-group")
+    expect(groups).to_have_count(25 if first else 1)
+    detail = groups.first.locator("a.repo-link")
+    expect(detail).to_have_attribute("href", "/alerts/19" if first else "/alerts/44")
+    repo = "paged-01" if first else "paged-26"
+    assert f"testorg/{repo}" in detail.get_attribute("aria-label")
+    nav = page.locator("nav.pagination")
+    expect(nav.locator(".pagination-info")).to_have_text(f"{number} / 2 ページ")
+    link = nav.get_by_role("link")
+    expect(link).to_have_accessible_name("次へ、2ページ目" if first else "前へ、1ページ目")
+    destination = 2 if first else 1
+    expect(link).to_have_attribute("href", f"/?view={view}&page={destination}&q=paged-")
+    return link
+
+
 def check_switch(page, view, width):
     page.set_viewport_size({"width": width, "height": 740})
     other = "repo" if view == "cve" else "cve"
@@ -283,6 +302,8 @@ def check_switch(page, view, width):
         page.wait_for_url(target)
         expect(search).to_have_value(applied)
         expect(warning).to_be_hidden()
+        if applied:
+            check_switch_results(page, other, 1)
         assert "private-draft" not in page.evaluate("JSON.stringify([sessionStorage,localStorage,history.state])")
         page.go_back()
         expect(page).to_have_url(start)
@@ -292,6 +313,13 @@ def check_switch(page, view, width):
         page.go_forward()
         expect(search).to_have_value(applied)
         expect(warning).to_be_hidden()
+        # Exercise the full round trip once per view and viewport after history restoration.
+        if applied and draft:
+            for current, number in ((1, 2), (2, 1)):
+                check_switch_results(page, other, current).click()
+                expect(page).to_have_url(f"{ORIGIN}/?view={other}&page={number}{suffix}")
+                expect(search).to_have_value(applied)
+            check_switch_results(page, other, 1)
 
 
 def check_cve_end(page, width, height, count, notify, keyboard):

@@ -61,9 +61,9 @@ func TestToastFixture(t *testing.T) {
 	for _, view := range []string{"cve", "repo"} {
 		// Keep the 26-row switch results separate from the 25-row CVE snapshot above.
 		render("/?view=" + view + "&q=paged-")
-		render("/?view=" + view + "&page=2&q=paged-")
 		for page := 1; page <= 2; page++ {
 			render(fmt.Sprintf("/?view=%s&page=%d&q=paged", view, page))
+			render(fmt.Sprintf("/?view=%s&page=%d&q=paged-", view, page))
 		}
 	}
 	data, err := json.Marshal(pages)
