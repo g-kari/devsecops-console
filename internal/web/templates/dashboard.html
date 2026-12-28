@@ -94,6 +94,11 @@
       history.replaceState(history.state, '', url);
     }
 
+    for (var local of document.querySelectorAll('.repo-poll-warning')) {
+      var button = local.parentElement.querySelector('form[action="/api/poll/repo"] button');
+      button.setAttribute('aria-describedby', local.id);
+    }
+
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
       if (openKeys.indexOf(d.dataset.key) !== -1) d.open = true;
@@ -110,11 +115,15 @@
 
   function updatePollWarning() {
     var warning = document.getElementById('poll-warning');
-    if (!warning) return;
     var search = document.getElementById('alert-search');
-    var message = search.value === search.defaultValue ? '' :
+    var edited = search.value !== search.defaultValue;
+    var message = !edited ? '' :
       '「今すぐ取得」を押すと、未送信の変更は引き継がれず、検索条件がリセットされます。';
-    if (warning.textContent !== message) warning.textContent = message;
+    if (warning && warning.textContent !== message) warning.textContent = message;
+    var hint = edited ? '取得すると未送信の変更は破棄され、検索条件がリセットされます。' : '';
+    for (var local of document.querySelectorAll('.repo-poll-warning')) {
+      if (local.textContent !== hint) local.textContent = hint;
+    }
   }
   document.addEventListener('input', function(event) {
     if (event.target === document.getElementById('alert-search')) updatePollWarning();
@@ -387,7 +396,7 @@ window.__copyGroupCSV = function(btn) {
 {{else}}
 
 <div class="cve-list">
-  {{range .RepoGroups}}
+  {{range $index, $group := .RepoGroups}}
   <details class="cve-group" data-key="repo:{{.Owner}}/{{.Repo}}">
     <summary class="cve-summary">
       <div class="cve-summary-main">
@@ -396,6 +405,7 @@ window.__copyGroupCSV = function(btn) {
         {{if .DefaultBranch}}<code class="branch-badge">{{.DefaultBranch}}</code>{{end}}
       </div>
       <div class="cve-summary-meta">
+        <span id="repo-poll-warning-{{$index}}" class="field-hint repo-poll-warning"></span>
         <span class="badge badge-info">{{len .Records}} アラート</span>
         <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー">CSVコピー</button>
         <form method="POST" action="/api/poll/repo" class="inline-form" onclick="event.stopPropagation()">
