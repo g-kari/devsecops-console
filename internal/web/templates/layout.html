@@ -522,6 +522,9 @@
         --log-strip: 48px;
         scroll-padding-bottom: var(--log-strip);
       }
+      /* Restoring a draft expands the warnings. Keep the native history offset
+         instead of anchoring it to a different repository during that reflow. */
+      .cve-list:has(.repo-poll-warning) { overflow-anchor: none; }
       body:has(.repo-poll-warning) { padding-bottom: var(--log-strip); }
       body:has(.repo-poll-warning) .finding-sidebar { bottom: var(--log-strip); }
       body:has(.repo-poll-warning) #toast-container {

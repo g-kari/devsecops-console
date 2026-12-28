@@ -150,6 +150,40 @@ def check_history(page):
     page.evaluate("sessionStorage.clear()")
 
 
+def check_draft_history(page):
+    # Rebuilding all row warnings can anchor the viewport to the next summary.
+    page.set_viewport_size({"width": 320, "height": 200})
+    page.goto(URL)
+    search = page.locator("#alert-search")
+    search.fill("draft")
+    row = page.locator(".cve-group").nth(8)
+    row.locator("summary").click()
+    link = row.locator("a.repo-link").first
+    link.evaluate("a => a.scrollIntoView({block:'center', behavior:'instant'})")
+    notify = """() => {
+      stream.ready();
+      stream.onmessage({data:JSON.stringify({message:'Synthetic log '.repeat(110)})});
+    }"""
+    page.evaluate(notify)
+    x, y, hit = link.evaluate("a => (" + CENTERS + ")([a])[0]")
+    assert hit
+    before = page.evaluate("scrollY")
+    page.mouse.click(x, y)
+    page.wait_for_url("**/alerts/*")
+    detail = page.url
+    page.go_back()
+    page.wait_for_function("window.persisted === false")
+    page.evaluate(notify)
+    expect(search).to_have_value("draft")
+    expect(page.locator(".toast-btn")).to_be_visible()
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    back = page.evaluate("scrollY")
+    page.mouse.click(x, y)
+    assert before == back, (before, back)
+    page.wait_for_url(detail)
+    page.evaluate("sessionStorage.clear()")
+
+
 def main():
     html = dashboard()
     posts = []
@@ -184,6 +218,7 @@ def main():
           close() {}
         }""")
         check_history(page)
+        check_draft_history(page)
         for w, h in [(360, 740), (1366, 768), (320, 320), (320, 240), (320, 200)]:
             if w > 320:
                 check(page, w, h, "middle", posts)
