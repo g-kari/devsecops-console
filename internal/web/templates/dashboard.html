@@ -48,11 +48,14 @@
 
   // 通常の再読込と区別できるよう、明示更新は履歴を増やさず同じページへ遷移する。
   var refreshSignal;
+  var syncOpenGroups = [];
   var focusKey = 'dashboardRefreshLink';
   function trackRefresh(event) {
     refreshSignal = event.navigationType === 'replace' ? event.signal : null;
   }
   window.addEventListener('pagehide', function() {
+    // 履歴移動が非同期の toggle より先に来ても、最後の開閉を保存する。
+    syncOpenGroups.forEach(function(sync) { sync(); });
     var signal = refreshSignal;
     refreshSignal = null;
     var active = document.activeElement;
@@ -113,7 +116,10 @@
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
       var key = openKey(d);
       if (openKeys.includes(key)) d.open = true;
-      d.addEventListener('toggle', function() {
+      var lastOpen = d.open;
+      function syncOpen() {
+        if (lastOpen === d.open) return;
+        lastOpen = d.open;
         // 復元時にも toggle が発生する。別ページの行を残し、操作した行だけ更新する。
         var keys = new Set(getOpenKeys());
         if (keys.has(key) === d.open) return;
@@ -121,7 +127,9 @@
         else keys.delete(key);
         // 従来の1ページ分（dashboardPageSize）を上限に、古いものから外す。
         saveOpenKeys(Array.from(keys).slice(-25));
-      });
+      }
+      d.addEventListener('toggle', syncOpen);
+      syncOpenGroups.push(syncOpen);
     });
   });
   window.addEventListener('pageshow', restoreDetailFocus, {once: true});

@@ -202,6 +202,7 @@ def check_paging(page, view, width, notify, posts):
         detail = row.locator("a.repo-link").first
         expect(detail).to_have_attribute("href", ("/alerts/19", "/alerts/44")[i])
         assert ("testorg/paged-01", "testorg/paged-26")[i] in detail.get_attribute("aria-label")
+        assert not row.evaluate("d => d.open"), "row already open before summary click"
         row.locator("summary").click(position={"x": 8, "y": 12})
         expect(row).to_have_attribute("open", "")
         expect(nav).to_have_accessible_name(("CVE別" if view == "cve" else "リポジトリ別") + "のページ移動")
@@ -244,6 +245,7 @@ def check_paging(page, view, width, notify, posts):
         assert row.evaluate("d => d.open") != bool(i)
         expect(detail).to_have_attribute("href", ("/alerts/44", "/alerts/19")[i])
         page.keyboard.press("Enter")
+        assert row.evaluate("d => d.open") == bool(i), "second Enter must restore the starting state"
         assert not posts and not page.evaluate("copies")
         expect(search).to_have_value("paged")
         expect(warning).to_be_hidden()
