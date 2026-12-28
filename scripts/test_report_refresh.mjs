@@ -163,7 +163,7 @@ test('report search submits integer days after correcting number input without c
   }
 });
 
-test('pagination warns only for unsent edits, including cleared and history-restored filters', () => {
+function checkFilterWarnings({ pagination, enabled }) {
   const script = html.match(/<script id="report-page-script">([\s\S]*?)<\/script>/);
   assert.ok(script);
   assert.match(html, /id="report-page-warning" hidden>[^<]*ページ[^<]*失われます[^<]*「検索」/);
@@ -178,10 +178,19 @@ test('pagination warns only for unsent edits, including cleared and history-rest
     querySelectorAll(selector) { assert.equal(selector, 'input'); return fields; },
     addEventListener(type, handler) { this[type] = handler; },
   };
-  const warning = { hidden: true, id: 'report-page-warning' };
+  const warning = pagination ? { hidden: true, id: 'report-page-warning' } : null;
+  const manual = { hidden: true, id: 'report-manual-warning' };
+  const button = {
+    disabled: !enabled,
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+  };
   const document = {
-    getElementById(id) { return { 'report-filters': form, 'report-page-warning': warning }[id]; },
-    querySelectorAll(selector) { assert.equal(selector, '#report-pages a'); return links; },
+    getElementById(id) {
+      return { 'report-filters': form, 'report-page-warning': warning,
+        'report-manual-warning': manual, 'report-manual-refresh': button }[id];
+    },
+    querySelectorAll(selector) { assert.equal(selector, '#report-pages a'); return pagination ? links : []; },
   };
   const window = {
     addEventListener(type, handler) { this[type] = handler; },
@@ -189,6 +198,9 @@ test('pagination warns only for unsent edits, including cleared and history-rest
   };
   runInNewContext(script[1], { document, window });
   function check(dirty) {
+    assert.equal(manual.hidden, !(dirty && enabled));
+    assert.equal(button['aria-describedby'], dirty && enabled ? manual.id : undefined);
+    if (!pagination) return;
     assert.equal(warning.hidden, !dirty);
     for (const link of links) assert.equal(link.attributes['aria-describedby'], dirty ? warning.id : undefined);
   }
@@ -207,4 +219,15 @@ test('pagination warns only for unsent edits, including cleared and history-rest
   fields[1].value = fields[1].defaultValue;
   form.input();
   check(false);
+}
+
+test('pagination warns only for unsent edits, including cleared and history-restored filters', () => {
+  checkFilterWarnings({ pagination: true, enabled: true });
+  checkFilterWarnings({ pagination: true, enabled: false });
+});
+
+test('manual feed refresh warns about unsent filters even without pagination', () => {
+  checkFilterWarnings({ pagination: false, enabled: true });
+  assert.match(html, /<button id="report-manual-refresh" type="submit"/);
+  assert.match(html, /id="report-manual-warning" hidden>[^<]*フィード[^<]*先頭[^<]*失われます[^<]*「検索」/);
 });
