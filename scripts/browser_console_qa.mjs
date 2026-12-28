@@ -2010,6 +2010,72 @@ async function main() {
     assert.deepEqual(savedResponses,[catalog,[results,200],catalog,[results,503],catalog]);
     checks.flows.push({check:'temporary saved search keyboard rerun and catalog recovery',viewport:'360x844',...state,failedWidth,restoredWidth,responses:savedResponses});
   }
+  async function savedUpdateKeyboard(session) {
+    // Reuse the recovered private page. Keep the fixture's GET/HEAD-only
+    // boundary intact: record commands in this document before any transport.
+    const observations=[];
+    for(const width of [360,1440]) {
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width,height:844,screenWidth:width,screenHeight:844,mobile:false,deviceScaleFactor:1
+      }, session);
+      await ev(session,`(()=>{
+        const names=document.querySelector('#saved-title').options;
+        const items=['A','B'].map((id,i)=>({id,name:names[i].value,revision:1,
+          conditions:'limit=50&severity='+(i?'medium':'low')}));
+        const headers={'X-Finding-Context':'a'.repeat(64)};
+        const nativeFetch=window.fetch;
+        window.savedQA={items,writes:[],nativeFetch};
+        window.fetch=async (path,options={})=>{
+          if(options.method==='POST' && path==='/settings/finding-searches') {
+            const body=options.body, id=body.get('id'), action=body.get('action');
+            savedQA.writes.push([action,id,body.get('revision')]);
+            const item=items.find(entry=>entry.id===id);
+            if(action!=='update'||!item)return new Response(null,{status:403});
+            item.revision++;
+            item.conditions=body.get('conditions');
+            return Response.json(item);
+          }
+          if(!options.method && path==='/findings/saved/private')
+            return Response.json({items,csrf_token:'synthetic'},{headers});
+          if(!options.method && path==='/findings/saved/private/results')
+            return new Response('<section id="saved-result"><h2 id="saved-heading">0 件</h2></section>',{headers});
+          return nativeFetch(path,options);
+        };
+        document.querySelector('#saved-refresh').click();
+      })()`);
+      await until(session,"document.querySelector('#saved-catalog:enabled')?.options.length===3",'two private searches');
+      await ev(session,`(()=>{
+        const catalog=document.querySelector('#saved-catalog');
+        catalog.value='A';
+        catalog.dispatchEvent(new Event('change'));
+        document.querySelector('#saved-severity').value='high';
+        document.querySelector('#saved-write').focus();
+      })()`);
+      await key(session,'Enter','Enter',13);
+      await until(session,"document.querySelector('#saved-result') && document.querySelector('#saved-access').textContent==='本人用に保存しました。'",'private update result');
+      const focus=()=>ev(session,`(()=>{
+        const el=document.activeElement, r=el.getBoundingClientRect();
+        return [el.id||el.tagName,el.matches(':enabled:focus-visible') &&
+          el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight];
+      })()`);
+      const updated=await focus();
+      await key(session,'Tab','Tab',9);
+      const tab=await focus();
+      await key(session,'Enter','Enter',13);
+      const state=await ev(session,`(()=>{
+        const {nativeFetch,writes,items}=savedQA;
+        window.fetch=nativeFetch;
+        delete window.savedQA;
+        return {width:innerWidth,writes,selected:document.querySelector('#saved-catalog').value,
+          items:items.map(item=>[item.id,item.revision,new URLSearchParams(item.conditions).get('severity')])};
+      })()`);
+      observations.push({updated,tab,...state});
+    }
+    assert.deepEqual(observations,[360,1440].map(width=>({width,updated:['saved-catalog',true],
+      tab:['saved-title',true],selected:'A',writes:[['update','A','1']],items:[['A',2,'high'],['B',1,'medium']]})));
+    checks.flows.push({check:'private update then Tab and Enter',observations});
+  }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
     await navigate(session, base+'/assets');
@@ -2450,6 +2516,7 @@ async function main() {
       } else {
         await savedAssetScroll(session);
         await savedKeyboardRecovery(session);
+        await savedUpdateKeyboard(session);
         streamFailure.checkpoint();
       }
       await fetchDecisions.drain();

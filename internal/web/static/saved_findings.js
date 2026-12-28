@@ -109,6 +109,28 @@
     if (recall) search('recall');
   }
 
+  function holdConflictDraft() {
+    const entries = saved;
+    const draft = nameInput.value;
+    const filters = Object.fromEntries(keys.map(key => [key, element(key).value]));
+    const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
+    const focused = document.activeElement === nameInput;
+    if (focused) element('access').focus();
+    return ready => {
+      if (ready === undefined) return; // A newer load took over.
+      const refocus = focused && document.activeElement === element('access');
+      // Only the same session and permissions reattach this map. Keep the
+      // original filters as a new draft, detached from the updated revision.
+      if (!ready || saved !== entries) {
+        if (refocus) element('refresh').focus();
+        return;
+      }
+      applyTemporary('', filters, draft);
+      if (refocus) nameInput.focus();
+      nameInput.setSelectionRange(...selection);
+    };
+  }
+
   async function recoverRename(key) {
     // load hides the form and only reattaches saved entries for the same session and rights.
     const draft = nameInput.value;
@@ -175,10 +197,16 @@
     }
     const request = { action, controller: new AbortController() };
     const origin = document.activeElement;
+    function reloadOrigin(statusCode) {
+      if (action !== 'private') return null;
+      // An empty temporary name has no draft to restore after a conflict.
+      if (statusCode === 409 && !nameInput.value && document.activeElement === nameInput) return nameInput;
+      return element('open');
+    }
     function requireRefresh(message) {
       // The session check may already have blurred the temporarily disabled rerun button.
-      const refocus = action === 'recall' && (origin === element('recall') || origin === document.body)
-        && document.activeElement === origin;
+      const refocus = (action === 'recall' && (origin === element('recall') || origin === document.body)
+        && document.activeElement === origin) || (action === 'private' && document.activeElement === element('q'));
       discard();
       status.textContent = message;
       if (refocus) element('refresh').focus();
@@ -206,10 +234,14 @@
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
-        personal.load(null, null, response.status === 400
+        const restoreDraft = response.status === 409 && nameInput.value ? holdConflictDraft() : null;
+        const ready = await personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
-          : '保存内容が変わりました。最新の一覧から選び直してください。',
-          action === 'private' ? element('open') : null);
+          : count => count
+            ? '保存内容が変わりました。最新の一覧から選び直してください。'
+            : '保存内容が変わりました。本人用の検索は 0 件です。「一覧を再取得」で確認できます。',
+          reloadOrigin(response.status));
+        restoreDraft?.(ready);
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
@@ -372,15 +404,18 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '', origin = null) {
-      // The initiating button becomes disabled while the catalog is reloaded.
-      const refocus = origin && document.activeElement === origin;
+      // Tab may reach Update or the query before the result arrives.
+      // Move focus before suspend() disables controls and makes the form inert.
+      const active = document.activeElement;
+      const refocus = origin && (active === origin ||
+        (origin === element('open') && (active === element('write') || active === element('q'))));
+      if (refocus) access.focus();
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
-      if (refocus) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -441,7 +476,7 @@
         refreshPicker();
         transfer = null;
         buttons();
-        access.textContent = message || catalogSummary();
+        access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
@@ -485,7 +520,7 @@
         command.set('version', version);
         command.set('name', title.value);
       }
-      load(null, command, '', remove ? element('delete') : null);
+      load(null, command, '', remove ? element('delete') : item ? element('write') : null);
     }
 
     catalog.addEventListener('change', () => {

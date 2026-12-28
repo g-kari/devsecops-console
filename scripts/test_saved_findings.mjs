@@ -393,6 +393,29 @@ test('private history reloads the current owner and revision without serializing
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+for (const [scenario, target] of [['saved', 'catalog'], ['failed', 'refresh'], ['moved', 'back']]) {
+  test('private update respects keyboard focus: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 390);
+    selectPrivate();
+    field('severity').value = 'low';
+    server.delayed = Promise.withResolvers();
+    field('write').focus();
+    field('write').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(scenario === 'moved' ? 'back' : 'access'), true);
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=low', revision: 2 };
+    server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 500 } : {
+      ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [item], csrf_token: server.token }),
+    });
+    await settle();
+    assert.equal(server.writes[0].action, 'update');
+    assert.equal(field('document').activeElement === field(target), true);
+  });
+}
+
 for (const [scenario, target] of [
   ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
 ]) {
@@ -419,7 +442,7 @@ for (const [scenario, target] of [
 }
 
 for (const action of ['open', 'refresh']) {
-  for (const scenario of ['remaining', 'empty', 'moved']) {
+  for (const scenario of ['remaining', 'empty', 'failed', 'moved']) {
     test('private ' + action + ' after another tab deletes the selection: ' + scenario, async () => {
       const first = { id: 'one', name: '初動確認', conditions: 'severity=high', revision: 1 };
       const other = { ...first, id: 'two', name: '担当確認', conditions: 'severity=low' };
@@ -442,14 +465,32 @@ for (const action of ['open', 'refresh']) {
       await settle();
       assert.equal(field('document').activeElement, field('access'));
       if (scenario === 'moved') field('back').focus();
-      items = scenario === 'empty' ? [] : [other];
-      reload.resolve({ ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'fresh' }) });
+      items = scenario === 'empty' || scenario === 'failed' ? [] : [other];
+      reload.resolve(scenario === 'failed' ? { ok: false, status: 503 } :
+        { ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'fresh' }) });
       await settle();
+      if (scenario === 'failed') {
+        assert.match(field('access').textContent, /確認できません。一覧を再取得/);
+        assert.equal(field('write').disabled, true);
+        assert.equal(field('document').activeElement, field('refresh'));
+        field('refresh').click();
+        await settle();
+      }
       const target = scenario === 'moved' ? 'back' : items.length ? 'catalog' : 'refresh';
       assert.equal(field('document').activeElement, field(target));
       assert.deepEqual(field('catalog').items.map(option => option.value), ['', ...items.map(item => item.id)]);
       assert.equal(field('open').ariaLabel, null);
       assert.equal(field('delete').disabled, true);
+      if (!items.length) {
+        assert.equal(field('catalog').disabled, true);
+        assert.equal(field('open').disabled, true);
+        assert.equal(field('refresh').disabled, false);
+        assert.equal(field('write').disabled, false);
+        assert.doesNotMatch(field('access').textContent, /選び直し/);
+        assert.match(field('access').textContent, action === 'open' && scenario === 'empty'
+          ? /保存内容が変わりました。本人用の検索は 0 件です。.*一覧を再取得/
+          : /本人用の検索は 0 件です。/);
+      }
       if (scenario === 'remaining') {
         if (action === 'open') assert.match(field('access').textContent, /選び直し/);
         field('catalog').value = other.id;
@@ -459,6 +500,77 @@ for (const action of ['open', 'refresh']) {
       }
     });
   }
+}
+
+for (const scenario of ['erased', 'blank', 'failed', 'moved before', 'moved during']) {
+  test('private conflict while the temporary name is empty: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 360);
+    selectPrivate();
+    server.delayedResult = Promise.withResolvers();
+    server.delayed = Promise.withResolvers();
+    field('open').focus();
+    field('open').click();
+    const input = field('name');
+    input.focus();
+    if (scenario !== 'blank') {
+      for (const value of ['draft', '']) {
+        input.value = value;
+        field('form').input({ target: input });
+      }
+    }
+    if (scenario === 'moved before') field('back').focus();
+    server.delayedResult.resolve({ ok: false, status: 409 });
+    await settle();
+    assert.equal(field('document').activeElement, field(scenario === 'moved before' ? 'back' : 'access'));
+    if (scenario === 'moved during') field('back').focus();
+    const other = { id: 'two', name: '担当確認', revision: 1, conditions: 'severity=low' };
+    server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 503 } :
+      { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [other], csrf_token: 'fresh' }) });
+    await settle();
+    const target = scenario.startsWith('moved') ? 'back' : scenario === 'failed' ? 'refresh' : 'catalog';
+    assert.equal(field('document').activeElement, field(target));
+    assert.equal(input.value, '');
+    assert.equal(field('severity').value, '');
+    assert.equal(field('catalog').value, '');
+    assert.equal(field('picker').value, '');
+    assert.deepEqual(server.writes, []);
+    assert.deepEqual(server.searches, ['/findings/saved/private/results']);
+  });
+}
+
+for (const scenario of ['remaining', 'empty', 'failed', 'moved before', 'moved during']) {
+  test('private search loses its target after Tab to update: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 360);
+    selectPrivate();
+    server.delayedResult = Promise.withResolvers();
+    server.delayed = Promise.withResolvers();
+    field('open').focus();
+    field('open').click();
+    assert.equal(field('write').disabled, false);
+    field('write').focus();
+    if (scenario === 'moved before') field('back').focus();
+    assert.equal(server.reads, 1);
+    server.delayedResult.resolve({ ok: false, status: 404 });
+    await settle();
+    assert.equal(server.reads, 2);
+    assert.equal(field('write').disabled, true);
+    assert.equal(field('document').activeElement, field(scenario === 'moved before' ? 'back' : 'access'));
+    if (scenario === 'moved during') field('back').focus();
+
+    const other = { id: 'two', name: '担当確認', revision: 1, conditions: 'severity=low' };
+    const items = scenario === 'empty' ? [] : [other];
+    server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 503 } :
+      { ok: true, headers: contextHeaders(server.context), json: async () => ({ items, csrf_token: 'fresh' }) });
+    await settle();
+    const target = scenario.startsWith('moved') ? 'back' : scenario === 'remaining' ? 'catalog' : 'refresh';
+    assert.equal(field('document').activeElement, field(target));
+    assert.equal(field('catalog').value, '');
+    assert.equal(field('write').ariaLabel, null);
+    assert.deepEqual(server.writes, []);
+    assert.deepEqual(server.searches, ['/findings/saved/private/results']);
+  });
 }
 
 for (const scenario of ['recall', 'body', 'moved', 'edited', 'newer']) {
@@ -568,6 +680,82 @@ async function openSyntheticTab(server, width) {
     assert.doesNotMatch(JSON.stringify(server.requests), /local-only-name|a{64}/);
   }
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
+}
+
+for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased']) {
+  test('private conflict keeps a temporary draft separate from the new revision: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    selectPrivate();
+    const result = server.delayedResult = Promise.withResolvers();
+    field('open').click();
+    const input = field('name');
+    let selection;
+    Object.assign(input, {
+      value: ' draft ', selectionStart: 3, selectionEnd: 6, selectionDirection: 'backward',
+      setSelectionRange(...args) { selection = args; },
+    });
+    input.focus();
+    field('form').input({ target: input });
+    if (scenario === 'reset') field('reset').click();
+    if (scenario === 'erased') {
+      input.value = '';
+      field('form').input({ target: input });
+    }
+    const check = server.delayed = Promise.withResolvers();
+    result.resolve({ ok: false, status: 409 });
+    await settle();
+    assert.equal(input.value, '');
+    assert.equal(field('severity').value, '');
+    if (scenario === 'reset') {
+      assert.equal(server.reads, 1);
+      return;
+    }
+    assert.equal(field('form').inert, true);
+    if (scenario === 'moved') field('back').focus();
+    if (scenario === 'late') {
+      server.delayed = null;
+      page.popstate({ state: null });
+      await settle();
+      input.value = 'new';
+    }
+    check.resolve({
+      ok: scenario !== 'failed',
+      headers: contextHeaders(scenario === 'changed' ? 'b'.repeat(64) : server.context),
+      json: async () => ({
+        csrf_token: scenario === 'readonly' ? undefined : server.token,
+        items: [{ id: 'one', name: '初動確認', revision: 2, conditions: 'severity=low&limit=50' }],
+      }),
+    });
+    await settle();
+    assert.equal(server.writes.length, 0);
+    assert.equal(server.searches.length, 2);
+    if (scenario === 'late') {
+      assert.equal(input.value, 'new');
+    } else if (scenario === 'erased') {
+      assert.equal(input.value, '');
+      assert.equal(field('severity').value, '');
+    } else if (['changed', 'readonly', 'failed'].includes(scenario)) {
+      noPreviousData();
+      assert.equal(field('severity').value, '');
+      assert.equal(field('document').activeElement, field('refresh'));
+    } else {
+      assert.equal(input.value, ' draft ');
+      assert.deepEqual(selection, [3, 6, 'backward']);
+      assert.equal(field('document').activeElement, scenario === 'moved' ? field('back') : input);
+      assert.equal(field('severity').value, 'high');
+      assert.equal(field('catalog').value, '');
+      assert.equal(field('picker').value, '');
+      assert.match(field('access').textContent, /選び直/);
+      input.value = 'local-only-name';
+      field('save').click();
+      assert.match(field('message').textContent, /同じ保存名/);
+      selectPrivate();
+      assert.equal(field('severity').value, 'low');
+      assert.equal(input.value, '');
+    }
+  });
 }
 
 for (const [scenario, target] of [
@@ -899,5 +1087,47 @@ for (const scenario of ['same', 'changed', 'denied', 'readonly', 'moved', 'late'
       assert.deepEqual(selection, scenario === 'moved' ? undefined : [1, 3, 'backward']);
     }
     assert.equal(server.writes.length, 0);
+  });
+}
+
+for (const scenario of ['reload', 'failed', 'rejected', 'edited', 'moved before', 'moved during']) {
+  test('private search response after moving to the query: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 360);
+    selectPrivate();
+    server.delayedResult = Promise.withResolvers();
+    server.delayed = Promise.withResolvers();
+    field('open').focus();
+    field('open').click();
+    const query = field('q');
+    query.focus();
+    if (scenario === 'edited') {
+      query.value = 'draft';
+      field('form').input({ target: query });
+    }
+    if (scenario === 'moved before') field('back').focus();
+    server.delayedResult.resolve({ ok: false, status: scenario === 'rejected' ? 503 : 409 });
+    await settle();
+    if (scenario === 'edited' || scenario === 'rejected') {
+      assert.equal(server.reads, 1);
+      assert.equal(field('form').inert, scenario === 'rejected');
+      assert.equal(query.value, scenario === 'edited' ? 'draft' : '');
+      assert.equal(field('document').activeElement, scenario === 'edited' ? query : field('refresh'));
+    } else {
+      assert.equal(field('form').inert, true);
+      assert.equal(field('document').activeElement, field(scenario === 'moved before' ? 'back' : 'access'));
+      if (scenario === 'moved during') field('back').focus();
+      server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 503 } : {
+        ok: true, headers: contextHeaders(server.context),
+        json: async () => ({ items: [{ id: 'two', name: 'other', revision: 1 }], csrf_token: 'fresh' }),
+      });
+      await settle();
+      const target = scenario.startsWith('moved') ? 'back' : scenario === 'failed' ? 'refresh' : 'catalog';
+      assert.equal(field('document').activeElement, field(target));
+      assert.equal(field('form').inert, scenario === 'failed');
+      assert.equal(field('catalog').value, '');
+    }
+    assert.deepEqual(server.searches, ['/findings/saved/private/results']);
+    assert.deepEqual(server.writes, []);
   });
 }
