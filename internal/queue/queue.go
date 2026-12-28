@@ -121,38 +121,41 @@ func (q *Queue) Enqueue(job Job) {
 
 // TryEnqueue admits a job without blocking a repository guard or queue worker.
 func (q *Queue) TryEnqueue(job Job) bool {
+	return q.TryEnqueueOnce("", job)
+}
+
+// TryEnqueueOnce treats a queued or running job with the same nonempty key
+// as accepted only while the queue is accepting work.
+func (q *Queue) TryEnqueueOnce(key string, job Job) bool {
+	if key != "" {
+		q.pendingMu.Lock()
+		defer q.pendingMu.Unlock()
+	}
 	q.admissionMu.RLock()
 	defer q.admissionMu.RUnlock()
 	if q.stopped || (q.ctx != nil && q.ctx.Err() != nil) {
 		return false
 	}
+	select {
+	case <-q.stopCh:
+		return false
+	default:
+	}
+	if key != "" && q.pending[key] {
+		return true
+	}
+	job.pendingKey = key
 	q.jobWG.Add(1)
 	select {
 	case q.ch <- job:
+		if key != "" {
+			q.pending[key] = true
+		}
 		return true
 	default:
 		q.jobWG.Done()
 		return false
 	}
-}
-
-// TryEnqueueOnce treats a queued or running job with the same nonempty key
-// as accepted. A rejected admission or completed handler allows another try.
-func (q *Queue) TryEnqueueOnce(key string, job Job) bool {
-	if key == "" {
-		return q.TryEnqueue(job)
-	}
-	q.pendingMu.Lock()
-	defer q.pendingMu.Unlock()
-	if q.pending[key] {
-		return true
-	}
-	job.pendingKey = key
-	if !q.TryEnqueue(job) {
-		return false
-	}
-	q.pending[key] = true
-	return true
 }
 
 func (q *Queue) finish(job Job) {
