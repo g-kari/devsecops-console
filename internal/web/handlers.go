@@ -331,11 +331,15 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		RepoGroups      []RepoGroup
 		ViewMode        string
 		SearchQuery     string
+		SearchViewLast  bool
 		IsPolling       bool
 		HasEvaluating   bool
 		Pagination      PaginationInfo
 		DisableApproval bool
 	}{
+		// 同じクエリにフラグメントを付けるとページ内移動になるため、
+		// 同条件の再検索でも GET するよう view と q の送信順を入れ替える。
+		SearchViewLast:  strings.HasPrefix(r.URL.RawQuery, "view="+viewMode+"&q="),
 		CVEGroups:       pagedCVE,
 		RepoGroups:      pagedRepo,
 		ViewMode:        viewMode,

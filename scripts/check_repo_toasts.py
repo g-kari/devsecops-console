@@ -285,6 +285,29 @@ def check_switch_results(page, view, number):
     return link
 
 
+def check_search_focus(page, view, width):
+    page.set_viewport_size({"width": width, "height": 740})
+    search = page.locator("#alert-search")
+    for query in ("paged-", "absent"):
+        page.goto(f"{ORIGIN}/?view={view}&page=2&q=paged")
+        search.fill(query)
+        # Repeating the search must fetch a document even with the same fragment.
+        for key in ("Enter", "click", "Enter"):
+            with page.expect_navigation() as navigation:
+                if key == "Enter":
+                    search.press("Enter")
+                else:
+                    page.locator(".search-form button").click()
+            assert navigation.value and navigation.value.request.method == "GET"
+            expect(page.locator(".search-form")).to_have_attribute("data-page", "1")
+            expect(search).to_have_value(query)
+            expect(page.locator(".view-tab[aria-current]")).to_have_text("CVE別" if view == "cve" else "リポジトリ別")
+            page.keyboard.press("Tab")
+            target = search if query == "absent" else page.locator(".cve-group summary").first
+            expect(target).to_be_focused()
+            expect(target).to_be_in_viewport(ratio=1)
+
+
 def check_switch_focus(page, view, width, posts):
     posts.clear()
     page.set_viewport_size({"width": width, "height": 740})
@@ -496,6 +519,7 @@ def main():
                 check(page, w, h, mode, posts)
         for view in ("repo", "cve"):
             for width in (320, 1366):
+                check_search_focus(page, view, width)
                 check_switch_focus(page, view, width, posts)
                 check_switch(page, view, width)
                 for notify in (False, True):
