@@ -30,7 +30,10 @@
 // details 展開状態を sessionStorage で保持する
 (function() {
   function getOpenKeys() {
-    try { return JSON.parse(sessionStorage.getItem('openDetails') || '[]'); } catch(e) { return []; }
+    try {
+      var keys = JSON.parse(sessionStorage.getItem('openDetails') || '[]');
+      return Array.isArray(keys) ? keys : [];
+    } catch(e) { return []; }
   }
   function saveOpenKeys(keys) {
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
@@ -108,13 +111,16 @@
 
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
-      if (openKeys.indexOf(openKey(d)) !== -1) d.open = true;
+      var key = openKey(d);
+      if (openKeys.includes(key)) d.open = true;
       d.addEventListener('toggle', function() {
-        var keys = [];
-        document.querySelectorAll('details.cve-group[data-key]').forEach(function(el) {
-          if (el.open) keys.push(openKey(el));
-        });
-        saveOpenKeys(keys);
+        // 復元時にも toggle が発生する。別ページの行を残し、操作した行だけ更新する。
+        var keys = new Set(getOpenKeys());
+        if (keys.has(key) === d.open) return;
+        if (d.open) keys.add(key);
+        else keys.delete(key);
+        // 従来の1ページ分（dashboardPageSize）を上限に、古いものから外す。
+        saveOpenKeys(Array.from(keys).slice(-25));
       });
     });
   });
@@ -241,7 +247,8 @@ async function writeGroupCSV(btn, details, csv) {
   }
   if (btn.csvCopy !== attempt) return;
   btn.textContent = result;
-  status.textContent = details.dataset.key + ' CSV' + result;
+  const target = details.querySelector('.csv-alert-target')?.textContent || details.dataset.key;
+  status.textContent = target + ' CSV' + result;
   attempt.timer = setTimeout(function() {
     btn.textContent = attempt.original;
     status.textContent = '';
@@ -340,8 +347,12 @@ async function writeGroupCSV(btn, details, csv) {
       <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
-        <span{{if not (or .CVEID .GHSAID)}} id="cve-csv-target-{{$index}}"{{end}} class="cve-pkg">{{.PackageName}}</span>
-        {{with or .CVEID .GHSAID}}<span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>{{end}}
+        <span class="cve-pkg">{{.PackageName}}</span>
+        {{with or .CVEID .GHSAID}}
+        <span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>
+        {{else}}
+        <span id="cve-csv-target-{{$index}}" class="csv-alert-target" hidden>{{template "dashboardAlertTarget" (index .Records 0).Alert}}</span>
+        {{end}}
         {{if .Summary}}<span class="cve-desc">{{.Summary}}</span>{{end}}
       </div>
       <div class="cve-summary-meta">

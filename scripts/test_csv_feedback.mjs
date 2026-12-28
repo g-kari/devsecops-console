@@ -19,12 +19,16 @@ function fixture() {
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
   });
-  function button(repo) {
+  function button(repo, alertTarget) {
     const status = { textContent: '' };
     const details = {
-      dataset: { key: 'repo:' + repo },
+      dataset: { key: alertTarget ? 'cve::shared' : 'repo:' + repo },
       querySelectorAll: () => [{ dataset: { repo, branch: 'main' } }],
-      querySelector: selector => selector === '.csv-status' ? status : null,
+      querySelector: selector => {
+        if (selector === '.csv-status') return status;
+        if (selector === '.csv-alert-target' && alertTarget) return { textContent: alertTarget };
+        return null;
+      },
     };
     return { textContent: 'CSVコピー', status, closest: () => details };
   }
@@ -34,8 +38,23 @@ function fixture() {
       if (due <= now) { timers.delete(fn); fn(); }
     }
   }
-  return { copy: window.__copyGroupCSV, navigator, calls, tick, a: button('one/shared'), b: button('two/shared') };
+  return { copy: window.__copyGroupCSV, navigator, calls, tick, button, a: button('one/shared'), b: button('two/shared') };
 }
+
+test('feedback distinguishes alerts for the same package without advisory IDs', async () => {
+  const { copy, calls, tick, button } = fixture();
+  const a = button('org/app', 'org/app、shared、アラート #7');
+  const b = button('org/app', 'org/app、shared、アラート #8');
+  const pending = [copy(a), copy(b)];
+  calls[0].resolve();
+  calls[1].reject(new DOMException('denied', 'NotAllowedError'));
+  await Promise.all(pending);
+  assert.equal(a.status.textContent, 'org/app、shared、アラート #7 CSVコピー済み');
+  assert.equal(b.status.textContent, 'org/app、shared、アラート #8 CSVコピー失敗');
+  tick(1500);
+  assert.equal(a.status.textContent, '');
+  assert.equal(b.status.textContent, '');
+});
 
 test('both summaries provide an atomic status for CSV feedback', () => {
   const summaries = html.match(/<summary class="cve-summary">[\s\S]*?<\/summary>/g);
