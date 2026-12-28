@@ -935,3 +935,45 @@ for (const scenario of ['same', 'changed', 'denied', 'readonly', 'moved', 'late'
     assert.equal(server.writes.length, 0);
   });
 }
+
+for (const scenario of ['reload', 'failed', 'rejected', 'edited', 'moved before', 'moved during']) {
+  test('private search response after moving to the query: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 360);
+    selectPrivate();
+    server.delayedResult = Promise.withResolvers();
+    server.delayed = Promise.withResolvers();
+    field('open').focus();
+    field('open').click();
+    const query = field('q');
+    query.focus();
+    if (scenario === 'edited') {
+      query.value = 'draft';
+      field('form').input({ target: query });
+    }
+    if (scenario === 'moved before') field('back').focus();
+    server.delayedResult.resolve({ ok: false, status: scenario === 'rejected' ? 503 : 409 });
+    await settle();
+    if (scenario === 'edited' || scenario === 'rejected') {
+      assert.equal(server.reads, 1);
+      assert.equal(field('form').inert, scenario === 'rejected');
+      assert.equal(query.value, scenario === 'edited' ? 'draft' : '');
+      assert.equal(field('document').activeElement, scenario === 'edited' ? query : field('refresh'));
+    } else {
+      assert.equal(field('form').inert, true);
+      assert.equal(field('document').activeElement, field(scenario === 'moved before' ? 'back' : 'access'));
+      if (scenario === 'moved during') field('back').focus();
+      server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 503 } : {
+        ok: true, headers: contextHeaders(server.context),
+        json: async () => ({ items: [{ id: 'two', name: 'other', revision: 1 }], csrf_token: 'fresh' }),
+      });
+      await settle();
+      const target = scenario.startsWith('moved') ? 'back' : scenario === 'failed' ? 'refresh' : 'catalog';
+      assert.equal(field('document').activeElement, field(target));
+      assert.equal(field('form').inert, scenario === 'failed');
+      assert.equal(field('catalog').value, '');
+    }
+    assert.deepEqual(server.searches, ['/findings/saved/private/results']);
+    assert.deepEqual(server.writes, []);
+  });
+}

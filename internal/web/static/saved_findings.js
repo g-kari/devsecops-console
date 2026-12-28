@@ -177,8 +177,8 @@
     const origin = document.activeElement;
     function requireRefresh(message) {
       // The session check may already have blurred the temporarily disabled rerun button.
-      const refocus = action === 'recall' && (origin === element('recall') || origin === document.body)
-        && document.activeElement === origin;
+      const refocus = (action === 'recall' && (origin === element('recall') || origin === document.body)
+        && document.activeElement === origin) || (action === 'private' && document.activeElement === element('q'));
       discard();
       status.textContent = message;
       if (refocus) element('refresh').focus();
@@ -372,10 +372,11 @@
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
     async function load(state = null, command = null, message = '', origin = null) {
-      // Tab may have moved from Run to Update while the result was pending.
-      // Move focus before suspend() disables the button.
+      // Tab may reach Update or the query before the result arrives.
+      // Move focus before suspend() disables controls and makes the form inert.
       const active = document.activeElement;
-      const refocus = origin && (active === origin || (origin === element('open') && active === element('write')));
+      const refocus = origin && (active === origin ||
+        (origin === element('open') && (active === element('write') || active === element('q'))));
       if (refocus) access.focus();
       suspend();
       const request = new AbortController();
