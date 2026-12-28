@@ -1,0 +1,9 @@
+{{define "content"}}
+<section class="card">
+  <div role="alert" id="repository-conflict">
+    <h1>{{.Title}}</h1>
+    <p>設定が更新されています。{{.Owner}}/{{.Repo}} の{{if .Exclude}}監視除外{{else}}監視再開{{end}}について、最新の監視状態を確認し、必要な場合だけもう一度操作してください。</p>
+  </div>
+  <a class="btn btn-primary" href="/settings#observed-repos" autofocus aria-describedby="repository-conflict">最新の取得済みリポジトリを開く</a>
+</section>
+{{end}}
