@@ -517,16 +517,16 @@
     /* Reserve a separate scrollable notification strip before any log arrives.
        In particular, a late reload button must never take a pending row click. */
     @media screen {
-      html:has(.repo-poll-warning) { overflow: hidden; --log-strip: 48px; }
-      body:has(.repo-poll-warning) {
-        min-height: 0;
-        height: calc(100vh - var(--log-strip));
-        height: calc(100dvh - var(--log-strip));
-        overflow: auto;
+      /* Keep native history/reload restoration on the document scrollport. */
+      html:has(.repo-poll-warning) {
+        --log-strip: 48px;
+        scroll-padding-bottom: var(--log-strip);
       }
+      body:has(.repo-poll-warning) { padding-bottom: var(--log-strip); }
       body:has(.repo-poll-warning) .finding-sidebar { bottom: var(--log-strip); }
       body:has(.repo-poll-warning) #toast-container {
         inset: auto 0 0;
+        background: var(--color-bg);
         height: var(--log-strip);
         max-width: none;
         overflow: auto;

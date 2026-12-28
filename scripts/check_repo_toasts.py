@@ -104,6 +104,52 @@ def check(page, width, height, mode, posts):
     assert posts == [expected], posts
 
 
+def check_history(page):
+    page.set_viewport_size({"width": 360, "height": 740})
+    page.goto(URL)
+    row = page.locator(".cve-group").nth(8)
+    row.locator("summary").click()
+    link = row.locator("a.repo-link").first
+    expect(link).to_be_visible()
+    position = "window.scrollY + document.body.scrollTop"
+    link.evaluate("a => a.scrollIntoView({block:'center', behavior:'instant'})")
+    before = page.evaluate(position)
+    assert before > 0
+    link.click()
+    page.wait_for_url("**/alerts/*")
+    detail_url = page.url
+    page.go_back()
+    page.wait_for_function("window.persisted === false")
+    expect(link).to_be_visible()
+    back = page.evaluate(position)
+
+    row.evaluate("r => r.scrollIntoView({block:'center', behavior:'instant'})")
+    moved = page.evaluate(position)
+    assert moved > 0 and moved != before
+    page.reload()
+    page.wait_for_function("window.persisted === false")
+    reloaded = page.evaluate(position)
+    print("history", before, back, "reload", moved, reloaded, flush=True)
+    assert back == before and reloaded == moved
+    assert page.evaluate("window.scrollY") == moved
+    page.mouse.wheel(0, -250)
+    page.wait_for_function("y => scrollY < y", arg=moved)
+    manual = page.evaluate("scrollY")
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert page.evaluate("scrollY") == manual
+
+    # A fresh entry at the same URL must not inherit the earlier offset.
+    page.goto(detail_url)
+    page.goto(URL)
+    assert page.evaluate(position) == 0
+    page.locator(".finding-skip").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url(URL + "#main-content")
+    expect(page.locator("#main-content")).to_be_in_viewport()
+    assert page.evaluate("Math.abs(document.querySelector('#main-content').getBoundingClientRect().top) < 1")
+    page.evaluate("sessionStorage.clear()")
+
+
 def main():
     html = dashboard()
     posts = []
@@ -112,6 +158,8 @@ def main():
         req = r.request
         if req.url == URL and req.method == "GET":
             r.fulfill(content_type="text/html;charset=utf-8", body=html)
+        elif req.url.startswith(URL.split("?")[0] + "alerts/") and req.method == "GET":
+            r.fulfill(content_type="text/html", body="<main>synthetic detail</main>")
         elif req.url == URL.split("?")[0] + "api/poll/repo" and req.method == "POST":
             posts.append(parse_qs(req.post_data))
             r.fulfill(status=204)
@@ -119,18 +167,23 @@ def main():
             r.abort()
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv("TOAST_CHROMIUM"), args=["--disable-background-networking", "--disable-quic",
-                                           "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"])
+        browser = pw.chromium.launch(
+            executable_path=os.getenv("TOAST_CHROMIUM"),
+            args=["--disable-background-networking", "--disable-quic", "--no-proxy-server",
+                  "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-back-forward-cache"],
+        )
         page = browser.new_page(service_workers="block", reduced_motion="reduce")
         page.set_default_timeout(4000)
         page.route("**/*", route)
         page.add_init_script("""
+        window.addEventListener('pageshow', e => window.persisted = e.persisted);
         Object.defineProperty(navigator, 'clipboard', {value:{writeText:async () => {}}});
         window.EventSource = class {
           constructor() {window.stream=this}
           addEventListener(name, fn) {this[name]=fn}
           close() {}
         }""")
+        check_history(page)
         for w, h in [(360, 740), (1366, 768), (320, 320), (320, 240), (320, 200)]:
             if w > 320:
                 check(page, w, h, "middle", posts)
