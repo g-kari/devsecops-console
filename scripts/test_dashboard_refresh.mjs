@@ -166,6 +166,51 @@ test('global poll warns before leaving edited searches without blocking submissi
   }
 });
 
+test('dashboard toggles preserve other pages and views within the 25-group limit', () => {
+  const saved = new Map();
+  const storage = {
+    getItem: key => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key),
+  };
+  function load(view, page) {
+    const key = view === 'repo' ? 'repo:org/r' + page : 'cve:CVE-2026-100' + page + ':pkg';
+    const group = {
+      dataset: { key }, open: false,
+      addEventListener(type, fn) { this[type] = fn; },
+    };
+    fixture('', '', 'https://example.test/?view=' + view + '&page=' + page, String(page),
+      { storage, groups: [group] });
+    if (group.open) group.toggle(); // Native details queues toggle on restoration.
+    return group;
+  }
+  function change(group, open) {
+    group.open = open;
+    group.toggle();
+  }
+  for (const view of ['cve', 'repo']) {
+    change(load(view, 1), true);
+    assert.equal(load(view, 2).open, false);
+    assert.equal(load(view, 1).open, true);
+    change(load(view, 2), true);
+    assert.equal(load(view, 1).open, true, view + ' after opening another page');
+    assert.equal(load(view, 2).open, true, view + ' after automatic restoration');
+    change(load(view, 2), false);
+    assert.equal(load(view, 2).open, false);
+    assert.equal(load(view, 1).open, true, view + ' after closing another page');
+  }
+  assert.equal(load('cve', 1).open, true, 'switching back from repository view');
+  saved.clear();
+  for (let i = 1; i <= 25; i++) change(load('repo', i), true);
+  const beforeRestore = saved.get('openDetails');
+  assert.equal(load('repo', 1).open, true);
+  assert.equal(saved.get('openDetails'), beforeRestore, 'restoration preserves opening order');
+  change(load('repo', 26), true);
+  assert.equal(JSON.parse(saved.get('openDetails')).length, 25);
+  assert.equal(load('repo', 1).open, false);
+  assert.equal(load('repo', 26).open, true);
+});
+
 for (const view of ['cve', 'repo']) {
   test(view + ' refresh restores the detail selected at pagehide after reordering', () => {
     const url = 'https://example.test/?view=' + view;

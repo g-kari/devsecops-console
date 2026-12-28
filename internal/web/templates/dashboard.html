@@ -30,7 +30,10 @@
 // details 展開状態を sessionStorage で保持する
 (function() {
   function getOpenKeys() {
-    try { return JSON.parse(sessionStorage.getItem('openDetails') || '[]'); } catch(e) { return []; }
+    try {
+      var keys = JSON.parse(sessionStorage.getItem('openDetails') || '[]');
+      return Array.isArray(keys) ? keys : [];
+    } catch(e) { return []; }
   }
   function saveOpenKeys(keys) {
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
@@ -108,13 +111,16 @@
 
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
-      if (openKeys.indexOf(openKey(d)) !== -1) d.open = true;
+      var key = openKey(d);
+      if (openKeys.includes(key)) d.open = true;
       d.addEventListener('toggle', function() {
-        var keys = [];
-        document.querySelectorAll('details.cve-group[data-key]').forEach(function(el) {
-          if (el.open) keys.push(openKey(el));
-        });
-        saveOpenKeys(keys);
+        // 復元時にも toggle が発生する。別ページの行を残し、操作した行だけ更新する。
+        var keys = new Set(getOpenKeys());
+        if (keys.has(key) === d.open) return;
+        if (d.open) keys.add(key);
+        else keys.delete(key);
+        // 従来の1ページ分（dashboardPageSize）を上限に、古いものから外す。
+        saveOpenKeys(Array.from(keys).slice(-25));
       });
     });
   });
