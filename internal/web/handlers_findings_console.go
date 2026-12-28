@@ -30,6 +30,7 @@ type nativeFindingRow struct {
 	AssetPageAnchor  string
 	SavedAlertNumber string
 	QueueAlertNumber string
+	QueueReturnURL   string
 
 	Provenance  *findingProvenance
 	Context     deploymentView
@@ -233,11 +234,15 @@ func (s *Server) findingQueue(r *http.Request, state findingListState, selected 
 		Title: "対応一覧 | Findings", Query: state, Page: page, Rows: nativeFindingRows(page),
 		SwitchFields: nativeFindingQueryValues(state.FindingQuery),
 	}
-	attachFindingList(data.Rows, state.values().Encode())
+	list := state.values().Encode()
+	attachFindingList(data.Rows, list)
 	for i := range data.Rows {
 		row := &data.Rows[i]
 		row.InQueue = true
 		row.Selected = row.ID == selected
+		if row.Selected && (state.View == "list" || state.View == "cve") {
+			row.QueueReturnURL = "/findings?" + list
+		}
 		if (state.View == "list" || state.View == "cve") && row.Source == "dependabot" && row.AssetNativeID != "" {
 			number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
 			if n, err := strconv.Atoi(number); ok && err == nil && n > 0 && strconv.Itoa(n) == number {
@@ -245,7 +250,7 @@ func (s *Server) findingQueue(r *http.Request, state findingListState, selected 
 			}
 		}
 	}
-	if err := s.applyDeploymentRows(r, data.Rows, state.values().Encode()); err != nil {
+	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
 		return nil, err
 	}
 	data.Groups = groupFindingRows(data.Rows, state.View)
