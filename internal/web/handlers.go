@@ -388,7 +388,7 @@ func (s *Server) handlePollRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.repositoryPolicy.WithAllowed(r.Context(), owner, repo, func(config.Snapshot) error {
 		if s.jobQueue != nil {
-			if !s.jobQueue.TryEnqueue(queue.Job{
+			if !s.jobQueue.TryEnqueueOnce(policy.NormalizeRepo(owner, repo), queue.Job{
 				Type:    queue.JobFetchAlerts,
 				Payload: config.Target{Owner: owner, Repo: repo},
 			}) {

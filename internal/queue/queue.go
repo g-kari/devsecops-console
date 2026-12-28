@@ -18,8 +18,9 @@ const (
 
 // Job はキューに積むジョブ
 type Job struct {
-	Type    JobType
-	Payload any
+	Type       JobType
+	Payload    any
+	pendingKey string
 }
 
 // EvaluationRequest distinguishes explicit re-evaluation from automatic reuse.
@@ -44,6 +45,8 @@ type Queue struct {
 	stopped     bool
 	stopCh      chan struct{}
 	stopOnce    sync.Once
+	pendingMu   sync.Mutex
+	pending     map[string]bool
 }
 
 // New はバッファサイズとワーカー数を指定してQueueを生成する
@@ -53,6 +56,7 @@ func New(bufferSize, workers int) *Queue {
 		handlers: make(map[JobType]Handler),
 		workers:  workers,
 		stopCh:   make(chan struct{}),
+		pending:  make(map[string]bool),
 	}
 }
 
@@ -81,8 +85,8 @@ func (q *Queue) Stop() {
 	}
 	for {
 		select {
-		case <-q.ch:
-			q.jobWG.Done()
+		case job := <-q.ch:
+			q.finish(job)
 		default:
 			q.wg.Wait()
 			q.jobWG.Wait()
@@ -132,6 +136,34 @@ func (q *Queue) TryEnqueue(job Job) bool {
 	}
 }
 
+// TryEnqueueOnce treats a queued or running job with the same nonempty key
+// as accepted. A rejected admission or completed handler allows another try.
+func (q *Queue) TryEnqueueOnce(key string, job Job) bool {
+	if key == "" {
+		return q.TryEnqueue(job)
+	}
+	q.pendingMu.Lock()
+	defer q.pendingMu.Unlock()
+	if q.pending[key] {
+		return true
+	}
+	job.pendingKey = key
+	if !q.TryEnqueue(job) {
+		return false
+	}
+	q.pending[key] = true
+	return true
+}
+
+func (q *Queue) finish(job Job) {
+	if job.pendingKey != "" {
+		q.pendingMu.Lock()
+		delete(q.pending, job.pendingKey)
+		q.pendingMu.Unlock()
+	}
+	q.jobWG.Done()
+}
+
 // Len はキューに積まれているジョブ数を返す
 func (q *Queue) Len() int {
 	return len(q.ch)
@@ -150,13 +182,13 @@ func (q *Queue) worker(id int) {
 			h, found := q.handlers[job.Type]
 			if !found {
 				slog.Warn("未知のジョブタイプ", "type", job.Type)
-				q.jobWG.Done()
+				q.finish(job)
 				continue
 			}
 			if err := h(q.ctx, job); err != nil {
 				slog.Error("ジョブ処理失敗", "type", job.Type, "worker", id, "error", err)
 			}
-			q.jobWG.Done()
+			q.finish(job)
 		}
 	}
 }
