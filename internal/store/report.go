@@ -139,7 +139,7 @@ func (s *Store) ListReportAlerts(ctx context.Context, cves []string) ([]*model.A
 		for i, key := range keys[start:end] {
 			args[i] = key
 		}
-		query := "SELECT id,owner,repo,COALESCE(json_extract(alert_json,'$.CVEID'),'')," +
+		query := "SELECT id,owner,repo,number,COALESCE(json_extract(alert_json,'$.CVEID'),'')," +
 			"COALESCE(json_extract(alert_json,'$.PackageName'),''),COALESCE(json_extract(alert_json,'$.CVSSScore'),0)," +
 			"COALESCE(json_extract(alert_json,'$.CVSSKnown'),0),COALESCE(json_extract(alert_json,'$.CVSSVersion'),'')," +
 			"COALESCE(json_extract(alert_json,'$.CVSSVector'),''),state " +
@@ -151,7 +151,7 @@ func (s *Store) ListReportAlerts(ctx context.Context, cves []string) ([]*model.A
 		for rows.Next() {
 			record := &model.AlertRecord{}
 			a := &record.Alert
-			if err := rows.Scan(&a.ID, &a.Owner, &a.Repo, &a.CVEID, &a.PackageName, &a.CVSSScore, &a.CVSSKnown, &a.CVSSVersion, &a.CVSSVector, &record.State); err != nil {
+			if err := rows.Scan(&a.ID, &a.Owner, &a.Repo, &a.Number, &a.CVEID, &a.PackageName, &a.CVSSScore, &a.CVSSKnown, &a.CVSSVersion, &a.CVSSVector, &record.State); err != nil {
 				_ = rows.Close()
 				return nil, fmt.Errorf("レポート関連アラート読込失敗: %w", err)
 			}
