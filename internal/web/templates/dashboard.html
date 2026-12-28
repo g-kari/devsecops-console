@@ -35,6 +35,13 @@
   function saveOpenKeys(keys) {
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
   }
+  function openKey(details) {
+    // 識別子なしのグループは1件ずつ。CSV通知用の旧キーでは同名パッケージを区別できない。
+    if (details.dataset.key.startsWith('cve::')) {
+      return 'alert:' + details.querySelector('a.repo-link').getAttribute('href');
+    }
+    return details.dataset.key;
+  }
 
   // 通常の再読込と区別できるよう、明示更新は履歴を増やさず同じページへ遷移する。
   var refreshSignal;
@@ -101,11 +108,11 @@
 
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
-      if (openKeys.indexOf(d.dataset.key) !== -1) d.open = true;
+      if (openKeys.indexOf(openKey(d)) !== -1) d.open = true;
       d.addEventListener('toggle', function() {
         var keys = [];
         document.querySelectorAll('details.cve-group[data-key]').forEach(function(el) {
-          if (el.open) keys.push(el.dataset.key);
+          if (el.open) keys.push(openKey(el));
         });
         saveOpenKeys(keys);
       });
