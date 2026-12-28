@@ -786,18 +786,22 @@ function initSettings(root, view, signal) {
   // Refresh only this section so unrelated drafts keep their original revision.
   const repos = content.querySelector('#observed-repos');
   if (!view || !repos) return;
-  let refresh;
+  const progress = repos.ownerDocument.createElement('div');
+  progress.setAttribute('role', 'status');
+  let refresh, query;
   view.addEventListener('pagehide', () => {
     refresh?.abort();
-    repos.querySelectorAll('[role="status"][tabindex="-1"]').forEach(result => result.remove());
-    repos.inert = true;
+    const filter = repos.querySelector('#filter-repos');
+    if (filter) query = filter.value;
+    progress.textContent = '';
+    repos.replaceChildren(progress);
   });
   view.addEventListener('pageshow', async event => {
     if (!event.persisted) return;
     refresh?.abort();
     refresh = new AbortController();
     const { signal } = refresh;
-    const query = repos.querySelector('#filter-repos')?.value;
+    progress.textContent = '監視状態を更新しています…';
     try {
       const response = await view.fetch('/settings', { cache: 'no-store', signal });
       if (!response.ok || response.redirected) throw new Error();
@@ -818,8 +822,6 @@ function initSettings(root, view, signal) {
       }
     } catch {
       if (!signal.aborted) repos.textContent = '監視状態を取得できませんでした。未保存の入力を確認してから再読み込みしてください。';
-    } finally {
-      if (!signal.aborted) repos.inert = false;
     }
   });
 }

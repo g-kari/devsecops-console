@@ -11,7 +11,9 @@ function settings(action) {
       <div id="settings-links"><a href="#observed-repos">Repos</a></div></nav>
     <div class="settings-content"><form class="settings-general"><input id="draft"><button id="settings-save"></button></form>
       ${action ? `<section class="card" id="observed-repos" tabindex="-1">
-        <ul id="list-repos"><li><span id="${result}" tabindex="-1" role="status" hidden>bravo/shared saved</span>
+        <div class="settings-list-filter" hidden><input id="filter-repos" aria-controls="list-repos"><span role="status"></span></div>
+        <ul id="list-repos"><li class="settings-entry"><strong>alpha/shared</strong></li>
+        <li class="settings-entry"><strong>bravo/shared</strong><span id="${result}" tabindex="-1" role="status" hidden>bravo/shared saved</span>
         <form action="/settings/repositories/${action}"><button>${action}</button></form></li></ul></section>` : ''}
     </div></div><script>${script}</script>`;
 }
@@ -21,11 +23,14 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(4000);
   let action = 'include', gets = 0;
-  await page.route('**/*', route => {
+  let pending;
+  await page.route('**/*', async route => {
     assert.equal(route.request().method(), 'GET');
     if (new URL(route.request().url()).pathname !== '/settings') return route.abort();
     gets++;
-    return route.fulfill({ contentType: 'text/html', body: settings(action) });
+    await pending;
+    if (action === 'error') return route.fulfill({ status: 500 });
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: settings(action) });
   });
   await page.goto('http://localhost/settings#' + result);
   const focused = () => page.evaluate(() => document.activeElement.id);
@@ -33,24 +38,44 @@ try {
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'include');
+  await page.locator('#filter-repos').fill('bravo');
   await page.locator('[role=status][tabindex]').focus();
   await page.evaluate(() => { document.querySelector('#draft').value = 'unsaved'; });
-  for (action of ['include', 'exclude', '']) {
+  for (action of ['include', 'exclude', '', 'error']) {
+    let release;
+    pending = new Promise(resolve => { release = resolve; });
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
-    assert.equal(await page.locator('[role=status]:visible').count(), 0);
-    assert.notEqual(await focused(), result);
+    const section = page.locator('#observed-repos');
+    try {
+      assert.equal(await section.getByRole('status').innerText(), '監視状態を更新しています…');
+      assert.equal(await section.locator('form').count(), 0);
+      assert.equal(await page.locator('[role=status][tabindex]:visible').count(), 0);
+      assert.notEqual(await focused(), result);
+      await page.locator('#settings-search').focus();
+    } finally {
+      release();
+    }
     await page.waitForFunction(expected => {
       const section = document.querySelector('#observed-repos');
-      return !section.inert && (section.querySelector('button')?.textContent ?? '') === expected;
-    }, action);
+      return !section.inert && !section.textContent.includes('更新しています') &&
+        (section.querySelector('button')?.textContent ?? '') === expected;
+    }, action === 'error' ? '' : action);
+    assert.equal(await focused(), 'settings-search');
+    if (!action) assert.match(await section.innerText(), /ありません/);
+    if (action === 'error') assert.match(await section.innerText(), /取得できませんでした/);
     assert.equal(await page.locator('#draft').inputValue(), 'unsaved');
-    assert.equal(await page.locator('#observed-repos form').count(), action ? 1 : 0);
-    if (action) assert.equal(await page.locator('#observed-repos form').getAttribute('action'), '/settings/repositories/' + action);
+    const hasAction = action === 'include' || action === 'exclude';
+    assert.equal(await section.locator('form').count(), hasAction ? 1 : 0);
+    if (hasAction) {
+      assert.equal(await section.locator('form').getAttribute('action'), '/settings/repositories/' + action);
+      assert.equal(await section.locator('#filter-repos').inputValue(), 'bravo');
+      assert.deepEqual(await section.locator('li:visible strong').allTextContents(), ['bravo/shared']);
+    }
   }
-  assert.equal(gets, 4);
+  assert.equal(gets, 5);
 } finally {
   await browser.close();
 }
