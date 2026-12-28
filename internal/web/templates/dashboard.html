@@ -213,12 +213,34 @@ window.__copyGroupCSV = function(btn) {
   });
 
   var csv = [headers.join(',')].concat(csvRows).join('\n');
-  navigator.clipboard.writeText(csv).then(function() {
-    var orig = btn.textContent;
-    btn.textContent = 'コピー済み';
-    setTimeout(function() { btn.textContent = orig; }, 1500);
-  });
+  return writeGroupCSV(btn, details, csv);
 };
+
+async function writeGroupCSV(btn, details, csv) {
+  // 同じボタンで再試行したら、以前の復帰タイマーと遅れて届く結果を無効にする。
+  const previous = btn.csvCopy;
+  if (previous) clearTimeout(previous.timer);
+  const attempt = { original: previous ? previous.original : btn.textContent };
+  btn.csvCopy = attempt;
+  const status = details.querySelector('.csv-status');
+  status.textContent = '';
+  btn.textContent = 'コピー中';
+  let result;
+  try {
+    await navigator.clipboard.writeText(csv);
+    result = 'コピー済み';
+  } catch {
+    result = 'コピー失敗';
+  }
+  if (btn.csvCopy !== attempt) return;
+  btn.textContent = result;
+  status.textContent = details.dataset.key + ' CSV' + result;
+  attempt.timer = setTimeout(function() {
+    btn.textContent = attempt.original;
+    status.textContent = '';
+    delete btn.csvCopy;
+  }, 1500);
+}
 </script>
 <div class="dashboard-header">
   <h1>Dependabot アラート一覧</h1>
@@ -308,6 +330,7 @@ window.__copyGroupCSV = function(btn) {
   {{range .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
     <summary class="cve-summary">
+      <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
         <span class="cve-pkg">{{.PackageName}}</span>
@@ -399,6 +422,7 @@ window.__copyGroupCSV = function(btn) {
   {{range $index, $group := .RepoGroups}}
   <details class="cve-group" data-key="repo:{{.Owner}}/{{.Repo}}">
     <summary class="cve-summary">
+      <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.MaxSeverity}}">{{.MaxSeverity}}</span>
         <span class="cve-pkg">{{.Owner}}/{{.Repo}}</span>
