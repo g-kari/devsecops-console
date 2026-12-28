@@ -393,6 +393,29 @@ test('private history reloads the current owner and revision without serializing
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+for (const [scenario, target] of [['saved', 'catalog'], ['failed', 'refresh'], ['moved', 'back']]) {
+  test('private update respects keyboard focus: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, selectPrivate } = await openSyntheticTab(server, 390);
+    selectPrivate();
+    field('severity').value = 'low';
+    server.delayed = Promise.withResolvers();
+    field('write').focus();
+    field('write').click();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(scenario === 'moved' ? 'back' : 'access'), true);
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=low', revision: 2 };
+    server.delayed.resolve(scenario === 'failed' ? { ok: false, status: 500 } : {
+      ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [item], csrf_token: server.token }),
+    });
+    await settle();
+    assert.equal(server.writes[0].action, 'update');
+    assert.equal(field('document').activeElement === field(target), true);
+  });
+}
+
 for (const [scenario, target] of [
   ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
 ]) {
