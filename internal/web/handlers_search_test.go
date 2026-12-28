@@ -147,7 +147,11 @@ func TestDashboardViewSwitchPreservesSearch(t *testing.T) {
 				if term != "" {
 					want.Set("q", term)
 				}
-				got, err := url.ParseQuery("view=" + target + html.UnescapeString(href))
+				query, fragment, anchored := strings.Cut(html.UnescapeString(href), "#")
+				if anchored != (target != view) || (anchored && fragment != "dashboard-view") {
+					t.Errorf("view %s to %s: unexpected fragment in %q", view, target, href)
+				}
+				got, err := url.ParseQuery("view=" + target + query)
 				if !found || err != nil || got.Encode() != want.Encode() {
 					t.Errorf("view %s to %s: got %v, want %v", view, target, got, want)
 				}
