@@ -71,8 +71,8 @@ func TestDashboardEmptySearchAndEmptyStore(t *testing.T) {
 			if !strings.Contains(body, noMatch) || strings.Contains(body, "アラートなし") {
 				t.Errorf("q=missing: expected %q instead of アラートなし", noMatch)
 			}
-			if !strings.Contains(body, `href="`+path+`" class="btn btn-ghost btn-sm">クリア`) {
-				t.Errorf("clear link should return to %s", path)
+			if !strings.Contains(body, `href="`+path+`#dashboard-view" class="btn btn-ghost btn-sm">クリア`) {
+				t.Errorf("clear link should return to %s#dashboard-view", path)
 			}
 		})
 	}

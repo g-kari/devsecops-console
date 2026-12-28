@@ -44,6 +44,9 @@ func TestToastFixture(t *testing.T) {
 	}
 	render("/?view=repo")
 	render("/?view=cve")
+	for _, view := range []string{"cve", "repo"} {
+		render("/?view=" + view + "&q=sample-01")
+	}
 	for i := 1; i <= dashboardPageSize+1; i++ {
 		alert := model.Alert{
 			Number: i, Owner: "testorg", Repo: fmt.Sprintf("paged-%02d", i),
