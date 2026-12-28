@@ -645,6 +645,82 @@ async function openSyntheticTab(server, width) {
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
 }
 
+for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased']) {
+  test('private conflict keeps a temporary draft separate from the new revision: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    selectPrivate();
+    const result = server.delayedResult = Promise.withResolvers();
+    field('open').click();
+    const input = field('name');
+    let selection;
+    Object.assign(input, {
+      value: ' draft ', selectionStart: 3, selectionEnd: 6, selectionDirection: 'backward',
+      setSelectionRange(...args) { selection = args; },
+    });
+    input.focus();
+    field('form').input({ target: input });
+    if (scenario === 'reset') field('reset').click();
+    if (scenario === 'erased') {
+      input.value = '';
+      field('form').input({ target: input });
+    }
+    const check = server.delayed = Promise.withResolvers();
+    result.resolve({ ok: false, status: 409 });
+    await settle();
+    assert.equal(input.value, '');
+    assert.equal(field('severity').value, '');
+    if (scenario === 'reset') {
+      assert.equal(server.reads, 1);
+      return;
+    }
+    assert.equal(field('form').inert, true);
+    if (scenario === 'moved') field('back').focus();
+    if (scenario === 'late') {
+      server.delayed = null;
+      page.popstate({ state: null });
+      await settle();
+      input.value = 'new';
+    }
+    check.resolve({
+      ok: scenario !== 'failed',
+      headers: contextHeaders(scenario === 'changed' ? 'b'.repeat(64) : server.context),
+      json: async () => ({
+        csrf_token: scenario === 'readonly' ? undefined : server.token,
+        items: [{ id: 'one', name: '初動確認', revision: 2, conditions: 'severity=low&limit=50' }],
+      }),
+    });
+    await settle();
+    assert.equal(server.writes.length, 0);
+    assert.equal(server.searches.length, 2);
+    if (scenario === 'late') {
+      assert.equal(input.value, 'new');
+    } else if (scenario === 'erased') {
+      assert.equal(input.value, '');
+      assert.equal(field('severity').value, '');
+    } else if (['changed', 'readonly', 'failed'].includes(scenario)) {
+      noPreviousData();
+      assert.equal(field('severity').value, '');
+      assert.equal(field('document').activeElement, field('refresh'));
+    } else {
+      assert.equal(input.value, ' draft ');
+      assert.deepEqual(selection, [3, 6, 'backward']);
+      assert.equal(field('document').activeElement, scenario === 'moved' ? field('back') : input);
+      assert.equal(field('severity').value, 'high');
+      assert.equal(field('catalog').value, '');
+      assert.equal(field('picker').value, '');
+      assert.match(field('access').textContent, /選び直/);
+      input.value = 'local-only-name';
+      field('save').click();
+      assert.match(field('message').textContent, /同じ保存名/);
+      selectPrivate();
+      assert.equal(field('severity').value, 'low');
+      assert.equal(input.value, '');
+    }
+  });
+}
+
 for (const [scenario, target] of [
   ['same', 'recall'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
 ]) {
