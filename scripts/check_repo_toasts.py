@@ -251,6 +251,75 @@ def check_paging(page, view, width, notify):
     expect(page.locator(".cve-group[open] a.repo-link")).to_have_attribute("href", "/alerts/19")
 
 
+def check_cve_end(page, width, height, count, notify, keyboard):
+    page.set_viewport_size({"width": width, "height": height})
+    query = {1: "q=paged-01", 25: "q=paged", 26: "page=2&q=paged"}[count]
+    url = ORIGIN + "/?view=cve&" + query
+    print("CVE", width, height, count, notify, keyboard, flush=True)
+    page.evaluate("sessionStorage.clear()")
+    page.goto(url)
+    groups = page.locator(".cve-group")
+    expect(groups).to_have_count(1 if count == 26 else count)
+    expect(page.locator("nav.pagination")).to_have_count(int(count == 26))
+    row = groups.last
+    csv = row.locator("summary button")
+    detail = row.locator("a.repo-link")
+    repo = f"paged-{count:02d}"
+    expected = f"{repo},,https://github.com/testorg/{repo},,,,"
+
+    def activate(target):
+        target.scroll_into_view_if_needed()
+        page.evaluate("scrollTo(0,document.body.scrollHeight)")
+        if keyboard:
+            target.focus()
+            page.keyboard.press("Shift+Tab")
+            page.keyboard.press("Tab")
+            expect(target).to_be_focused()
+        # The detail link can wrap. Aim at the first line of text.
+        point = """el => {
+          const r = el.getClientRects()[0];
+          const x = r.x + r.width/2, y = r.y + r.height/2;
+          return [x, y, el.contains(document.elementFromPoint(x,y))];
+        }"""
+        x, y, hit = target.evaluate(point)
+        assert hit, (x, y)
+        if notify:
+            page.evaluate("""stream.ready();
+              for (let i=0; i<2; i++) stream.onmessage({data:JSON.stringify({
+                message:'Synthetic log '.repeat(110)
+              })})""")
+            expect(page.locator(".toast")).to_have_count(2)
+            page.evaluate("Promise.all(document.querySelector('#toast-container').getAnimations({subtree:true}).map(a => a.finished))")
+        after = target.evaluate(point)
+        if keyboard:
+            expect(target).to_be_focused()
+            page.keyboard.press("Enter")
+        else:
+            page.mouse.click(x, y)
+        assert after == [x, y, True], (x, y, after)
+
+    activate(csv)
+    assert [s.splitlines()[1:] for s in page.evaluate("window.copies")] == [[expected]]
+    expect(row).not_to_have_attribute("open", "")
+    if notify and keyboard:
+        search = page.locator("#alert-search")
+        original = search.input_value()
+        search.fill("private-draft")
+        update = page.locator(".toast-btn").last
+        update.click()
+        expect(search).to_be_focused()
+        expect(search).to_have_value("private-draft")
+        search.fill(original)
+        with page.expect_navigation():
+            update.click()
+        expect(page).to_have_url(url)
+        expect(search).to_have_value(original)
+    row.locator("summary").press("Enter")
+    expect(detail).to_be_visible()
+    activate(detail)
+    page.wait_for_url(ORIGIN + f"/alerts/{18 + count}")
+
+
 def main():
     pages = dashboard()
     posts = []
@@ -281,7 +350,8 @@ def main():
         page.route("**/*", route)
         page.add_init_script("""
         window.addEventListener('pageshow', e => window.persisted = e.persisted);
-        Object.defineProperty(navigator, 'clipboard', {value:{writeText:async () => {}}});
+        window.copies = [];
+        Object.defineProperty(navigator, 'clipboard', {value:{writeText:async text => {window.copies.push(text)}}});
         window.EventSource = class {
           constructor() {window.stream=this}
           addEventListener(name, fn) {this[name]=fn}
@@ -289,6 +359,11 @@ def main():
         }""")
         check_history(page)
         check_draft_history(page)
+        for w, h in [(320, 200), (360, 740), (1366, 768)]:
+            for count in (1, 25, 26):
+                for notify in (False, True):
+                    for keyboard in (False, True):
+                        check_cve_end(page, w, h, count, notify, keyboard)
         for w, h in [(360, 740), (1366, 768), (320, 320), (320, 240), (320, 200)]:
             if w > 320:
                 check(page, w, h, "middle", posts)
