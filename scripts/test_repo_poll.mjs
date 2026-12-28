@@ -15,7 +15,7 @@ function dashboard(storage, id, from, type = 'push', redirects = 1) {
     currentEntry: { id }, activation: { from: { id: from }, navigationType: type },
   });
   runInNewContext(script, {
-    window, document: { getElementById: () => status },
+    window, document: { getElementById: id => id === 'repo-poll-status' ? status : null },
     location: { origin, href: origin + '/?view=repo' },
     performance: { getEntriesByType: () => [{ redirectCount: redirects }] },
     sessionStorage: {
@@ -32,7 +32,7 @@ function dashboard(storage, id, from, type = 'push', redirects = 1) {
       const controller = new AbortController();
       window.navigation.dispatchEvent(Object.assign(new Event('navigate'), {
         destination: { url: origin + path }, signal: controller.signal,
-        formData: new Map([['owner', owner], ['repo', 'shared']]),
+        formData: owner ? new Map([['owner', owner], ['repo', 'shared']]) : null,
       }));
       return controller;
     },
@@ -58,7 +58,19 @@ test('only the redirected dashboard announces the submitted repository', () => {
   assert.equal(storage.size, 0);
 });
 
-test('no receipt on abort, other tab, reload, history, direct GET or global poll', () => {
+test('a subsequent navigation supersedes the pending repository before pagehide', () => {
+  for (const [owner, path] of [[null, '/settings'], ['org', '/api/poll']]) {
+    const storage = new Map();
+    const page = dashboard(storage, 'a');
+    page.submit('testorg');
+    page.submit(owner, path);
+    page.hide();
+    assert.equal(storage.size, 0, path);
+    assert.equal(dashboard(storage, 'b', 'a').status.textContent, '', path);
+  }
+});
+
+test('no receipt on abort, other tab, reload, history, unexpected redirect count or global poll', () => {
   const storage = new Map();
   const page = dashboard(storage, 'a');
   page.submit('org').abort();
@@ -66,8 +78,8 @@ test('no receipt on abort, other tab, reload, history, direct GET or global poll
   assert.equal(storage.size, 0);
   page.submit('org');
   page.hide();
-  for (const args of [['other'], ['a', 'reload'], ['a', 'traverse'], ['a', 'push', 0]]) {
-    assert.equal(dashboard(new Map(storage), 'b', ...args).status.textContent, '');
+  for (const args of [['other'], ['a', 'reload'], ['a', 'traverse'], ['a', 'push', 0], ['a', 'push', 2]]) {
+    assert.equal(dashboard(new Map(storage), 'b', ...args).status.textContent, '', args.join('/'));
   }
   const next = dashboard(storage, 'b', 'a');
   next.submit('org', '/api/poll');

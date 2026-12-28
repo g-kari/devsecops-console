@@ -49,6 +49,8 @@ jobs:
         run: node --test scripts/test_update_poll.mjs
       - name: Report filter editing during RSS refresh
         run: node --test scripts/test_report_refresh.mjs
+      - name: Repository poll receipt lifecycle
+        run: node --test scripts/test_repo_poll.mjs
       - name: Verify Mac packaging helpers
         run: python3 scripts/test_macos_tools.py
       - name: Verify CJK font preparation contract
