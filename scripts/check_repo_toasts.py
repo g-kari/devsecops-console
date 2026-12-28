@@ -9,7 +9,8 @@ from urllib.parse import parse_qs
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "http://127.0.0.1:38971/?view=repo"
+ORIGIN = "http://127.0.0.1:38971"
+URL = ORIGIN + "/?view=repo"
 POLL = 'form[action="/api/poll/repo"] button'
 
 
@@ -17,7 +18,7 @@ def dashboard():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         overlay = folder / "overlay.json"
-        result = folder / "dashboard.html"
+        result = folder / "pages.json"
         overlay.write_text(json.dumps({"Replace": {
             str(ROOT / "internal/web/toast_fixture_test.go"):
                 str(ROOT / "internal/web/testdata/toast_fixture.go")
@@ -25,7 +26,7 @@ def dashboard():
         subprocess.run(["go", "test", "-overlay", str(overlay), "./internal/web",
                         "-run", "^TestToastFixture$", "-args", "-toast-output", str(result)],
                        cwd=ROOT, check=True)
-        return result.read_text(encoding="utf-8")
+        return {ORIGIN + path: html for path, html in json.loads(result.read_text(encoding="utf-8")).items()}
 
 
 CENTERS = """els => els.flatMap(el => {
@@ -184,14 +185,83 @@ def check_draft_history(page):
     page.evaluate("sessionStorage.clear()")
 
 
+def check_paging(page, view, width, notify):
+    page.set_viewport_size({"width": width, "height": 740})
+    urls = [f"{ORIGIN}/?view={view}&page={n}&q=paged" for n in (1, 2)]
+    page.goto(urls[0])
+    page.evaluate("sessionStorage.clear()")
+    page.reload()
+    search = page.locator("#alert-search")
+    warning = page.locator("#dashboard-page-warning")
+    nav = page.locator("nav.pagination")
+    link = nav.get_by_role("link")
+    row = page.locator(".cve-group").first
+    for i, draft in enumerate(("private-draft", "")):
+        print(view, width, notify, i, flush=True)
+        detail = row.locator("a.repo-link").first
+        expect(detail).to_have_attribute("href", ("/alerts/19", "/alerts/44")[i])
+        assert ("testorg/paged-01", "testorg/paged-26")[i] in detail.get_attribute("aria-label")
+        row.locator("summary").click(position={"x": 8, "y": 12})
+        expect(row).to_have_attribute("open", "")
+        expect(nav).to_have_accessible_name(("CVE別" if view == "cve" else "リポジトリ別") + "のページ移動")
+        expect(link).to_have_accessible_name(("次へ、2ページ目", "前へ、1ページ目")[i])
+        search.fill(draft)
+        search.fill("paged")
+        expect(warning).to_be_hidden()
+        expect(link).to_have_accessible_description("")
+        search.fill(draft)
+        page.evaluate("scrollTo(0,document.body.scrollHeight)")
+        before = link.evaluate("b => (" + CENTERS + ")([b])[0]")
+        if notify:
+            page.evaluate("stream.ready(); stream.onmessage({data:JSON.stringify({message:'Synthetic log'})})")
+            page.locator(".toast-btn").wait_for()
+            page.evaluate("Promise.all(document.querySelector('#toast-container').getAnimations({subtree:true}).map(a => a.finished))")
+        expect(warning).to_be_in_viewport(ratio=1)
+        expect(warning).to_contain_text("ページを移動すると検索語の変更は失われます")
+        expect(link).to_have_accessible_description(warning.inner_text())
+        box = warning.bounding_box()
+        assert box["y"] + box["height"] <= link.bounding_box()["y"]
+        x, y, hit = link.evaluate("b => (" + CENTERS + ")([b])[0]")
+        assert hit and before == [x, y, hit]
+        if i == 0 and notify or i == 1 and not notify:
+            page.mouse.click(x, y)
+        else:
+            link.focus()
+            page.keyboard.press("Shift+Tab")
+            page.keyboard.press("Tab")
+            expect(link).to_be_focused()
+            page.keyboard.press("Enter")
+        page.wait_for_url(urls[1-i])
+        expect(search).to_have_value("paged")
+        expect(warning).to_be_hidden()
+        assert "private-draft" not in page.evaluate("JSON.stringify([sessionStorage,localStorage,history.state])")
+        page.go_back()
+        expect(search).to_have_value(draft)
+        expect(warning).to_be_visible()
+        expect(link).to_have_accessible_description(warning.inner_text())
+        expect(row).to_have_attribute("open", "")
+        if notify:
+            page.evaluate("stream.ready(); stream.onmessage({data:JSON.stringify({message:'Synthetic log'})})")
+            page.locator(".toast-btn").click()
+        else:
+            page.locator("#dashboard-refresh").click()
+        expect(search).to_be_focused()
+        expect(search).to_have_value(draft)
+        page.go_forward()
+    expect(page.locator(".cve-group[open] a.repo-link")).to_have_attribute("href", "/alerts/19")
+
+
 def main():
-    html = dashboard()
+    pages = dashboard()
     posts = []
+    drafts = []
 
     def route(r):
         req = r.request
-        if req.url == URL and req.method == "GET":
-            r.fulfill(content_type="text/html;charset=utf-8", body=html)
+        if "private-draft" in req.url or "private-draft" in (req.post_data or ""):
+            drafts.append(req.url)
+        if req.url in pages and req.method == "GET":
+            r.fulfill(content_type="text/html;charset=utf-8", body=pages[req.url])
         elif req.url.startswith(URL.split("?")[0] + "alerts/") and req.method == "GET":
             r.fulfill(content_type="text/html", body="<main>synthetic detail</main>")
         elif req.url == URL.split("?")[0] + "api/poll/repo" and req.method == "POST":
@@ -224,6 +294,11 @@ def main():
                 check(page, w, h, "middle", posts)
             for mode in ("mouse", "csv", "key", "guard", "reload"):
                 check(page, w, h, mode, posts)
+        for view in ("repo", "cve"):
+            for width in (320, 1366):
+                for notify in (False, True):
+                    check_paging(page, view, width, notify)
+        assert not drafts
         browser.close()
 
 
