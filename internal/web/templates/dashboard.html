@@ -117,9 +117,17 @@
         requestAnimationFrame(function() {
           if (document.activeElement !== document.body) return;
           if (preserveScroll) {
-            var rect = link.getBoundingClientRect();
-            if (document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === link) {
-              link.focus({preventScroll: true});
+            if (!link.isConnected || link.getAttribute('href') !== href ||
+                !link.closest('details.cve-group[open]')) return;
+            for (var rect of link.getClientRects()) {
+              var left = Math.max(0, rect.left), right = Math.min(window.innerWidth, rect.right);
+              var top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
+              if (right <= left || bottom <= top) continue;
+              var hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              if (hit && link.contains(hit)) {
+                link.focus({preventScroll: true});
+                return;
+              }
             }
             return;
           }

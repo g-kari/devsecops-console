@@ -26,9 +26,16 @@ func TestSelectedFindingOffersImmediateReturnToSameQueueRow(t *testing.T) {
 		_, selected, found := strings.Cut(body, `href="#decision" id="row-`+id+`" aria-current="true" autofocus`)
 		_, next, closed := strings.Cut(selected, "</h3>")
 		href := `href="/findings?` + html.EscapeString(query) + "#row-" + id + `"`
-		if !found || !closed || !strings.HasPrefix(strings.TrimSpace(next), `<a class="finding-skip" `+href+`>対応一覧へ戻る</a>`) ||
-			strings.Count(body, href) != 2 {
+		const hint = "適用済みの条件で戻ります。未適用の変更は失われます。"
+		described := href + ` aria-describedby="queue-return-hint"`
+		if !found || !closed || !strings.HasPrefix(strings.TrimSpace(next), `<a class="finding-skip" `+described+`>対応一覧へ戻る<span aria-hidden="true">`+hint+`</span></a>`) ||
+			strings.Count(body, href) != 2 || strings.Count(body, described) != 2 {
 			t.Errorf("%s: expected a shortcut immediately after the selected link matching the decision pane return URL", query)
+		}
+		if strings.Count(body, `id="queue-return-hint"`) != 1 ||
+			!strings.Contains(body, `<a `+described+`>対応一覧へ戻る</a>`) ||
+			!strings.Contains(body, `id="queue-return-hint">`+hint+`</p>`) {
+			t.Errorf("%s: both return links should describe which conditions survive navigation", query)
 		}
 		for _, path := range []string{"/findings?" + query, "/findings/" + id + "?list=" + url.QueryEscape("limit=1&offset=0"+view)} {
 			page := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)

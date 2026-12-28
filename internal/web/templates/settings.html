@@ -253,7 +253,7 @@
           <input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" name="name" value="{{$feed.Name}}" required></div>
           <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" name="url" value="{{$feed.URL}}" required></div>
-          <button type="submit" class="btn btn-primary">編集を保存</button>
+          <button type="submit" class="btn btn-primary" aria-label="編集を保存（配信元{{oneBased $i}}「{{$feed.Name}}」）">編集を保存</button>
           <button type="reset" class="btn btn-ghost">取り消す</button>
         </form>
       </details>
@@ -891,10 +891,13 @@ initSettings(document, window);
   general.addEventListener('reset', () => { mark(false); setTimeout(preview, 0); });
   const owner = document.getElementById('target-owner');
   const repo = document.getElementById('target-repo');
+  const feedEditors = Array.from(document.querySelectorAll('#list-feeds .settings-editor form'));
   // Exempt only the submitted form for one navigation. Cancellation or a
-  // history return must leave both drafts protected.
+  // history return must leave all drafts protected.
   let submission;
-  owner.form.addEventListener('submit', e => { submission = e; });
+  for (const form of [owner.form, ...feedEditors]) {
+    form.addEventListener('submit', e => { submission = e; });
+  }
   general.addEventListener('submit', e => {
     if (failed || pending || saving || sending) {
       e.preventDefault();
@@ -905,7 +908,9 @@ initSettings(document, window);
     const submitted = submission?.defaultPrevented ? null : submission?.target;
     submission = null;
     const targetChanged = owner.value !== owner.defaultValue || repo.value !== repo.defaultValue;
-    if ((dirty && submitted !== general) || (targetChanged && submitted !== owner.form) ||
+    const feedChanged = feedEditors.some(form => form !== submitted &&
+      [form.elements.name, form.elements.url].some(field => field.value !== field.defaultValue));
+    if (feedChanged || (dirty && submitted !== general) || (targetChanged && submitted !== owner.form) ||
         pending || saving || failed) {
       e.preventDefault();
       e.returnValue = true;
