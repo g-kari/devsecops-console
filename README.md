@@ -736,7 +736,9 @@ PowerShell から次を実行する。Go が未導入の場合、セットアッ
 **PR 作成前の lint** は `check.ps1` に含まれない。`go vet` だけではテスト中の `defer db.Close()` などの戻り値の見落としを検出できない。Go と [CI の lint ジョブ](.github/workflows/check.yml)と同じ版の golangci-lint を PATH に用意し、リポジトリのルートで次を実行する。
 
 ```powershell
-if ((golangci-lint version --short) -ne '2.16.0') { throw 'CI と同じ版の golangci-lint が必要です' }
+$lintVersion = golangci-lint version --short
+if ($LASTEXITCODE -ne 0) { throw 'golangci-lint の版照会に失敗しました' }
+if ($lintVersion -ne '2.16.0') { throw 'CI と同じ版の golangci-lint が必要です' }
 golangci-lint run ./...
 if ($LASTEXITCODE -ne 0) { throw 'lint に失敗しました' }
 ```
