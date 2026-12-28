@@ -201,7 +201,11 @@ test('dashboard toggles preserve other pages and views within the 25-group limit
   }
   assert.equal(load('cve', 1).open, true, 'switching back from repository view');
   saved.clear();
-  for (let i = 1; i <= 26; i++) change(load('repo', i), true);
+  for (let i = 1; i <= 25; i++) change(load('repo', i), true);
+  const beforeRestore = saved.get('openDetails');
+  assert.equal(load('repo', 1).open, true);
+  assert.equal(saved.get('openDetails'), beforeRestore, 'restoration preserves opening order');
+  change(load('repo', 26), true);
   assert.equal(JSON.parse(saved.get('openDetails')).length, 25);
   assert.equal(load('repo', 1).open, false);
   assert.equal(load('repo', 26).open, true);
