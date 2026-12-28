@@ -43,6 +43,7 @@ func TestToastFixture(t *testing.T) {
 		pages[path] = w.Body.String()
 	}
 	render("/?view=repo")
+	render("/?view=cve")
 	for i := 1; i <= dashboardPageSize+1; i++ {
 		alert := model.Alert{
 			Number: i, Owner: "testorg", Repo: fmt.Sprintf("paged-%02d", i),
@@ -58,8 +59,11 @@ func TestToastFixture(t *testing.T) {
 	}
 	render("/?view=cve&q=paged-01")
 	for _, view := range []string{"cve", "repo"} {
+		// Keep the 26-row switch results separate from the 25-row CVE snapshot above.
+		render("/?view=" + view + "&q=paged-")
 		for page := 1; page <= 2; page++ {
 			render(fmt.Sprintf("/?view=%s&page=%d&q=paged", view, page))
+			render(fmt.Sprintf("/?view=%s&page=%d&q=paged-", view, page))
 		}
 	}
 	data, err := json.Marshal(pages)

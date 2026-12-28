@@ -697,6 +697,17 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) repositoryConflict(w http.ResponseWriter, r *http.Request, owner, repo string, exclude bool) {
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		http.Error(w, "設定が更新されています", http.StatusConflict)
+		return
+	}
+	s.renderNativeFindings(w, r, http.StatusConflict, "repository_conflict.html", struct {
+		Title, Owner, Repo string
+		Exclude            bool
+	}{"監視設定の変更は保存されませんでした", owner, repo, exclude})
+}
+
 func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request, exclude bool) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "フォームパース失敗", http.StatusBadRequest)
@@ -722,7 +733,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 			http.Error(w, "revisionが不正です", http.StatusBadRequest)
 			return
 		} else if revision != currentRevision {
-			http.Error(w, "設定が更新されています", http.StatusConflict)
+			s.repositoryConflict(w, r, owner, repo, exclude)
 			return
 		}
 	}
@@ -751,7 +762,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 	s.cfgMu.Lock()
 	if s.cfg.ConfigRevision != currentRevision {
 		s.cfgMu.Unlock()
-		http.Error(w, "設定が更新されています", http.StatusConflict)
+		s.repositoryConflict(w, r, owner, repo, exclude)
 		return
 	}
 	next := *s.cfg
