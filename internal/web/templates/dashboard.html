@@ -327,19 +327,19 @@ async function writeGroupCSV(btn, details, csv) {
 </div>
 {{if eq .ViewMode "cve"}}
 <div class="cve-list">
-  {{range .CVEGroups}}
+  {{range $index, $group := .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
     <summary class="cve-summary">
       <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
-        <span class="cve-pkg">{{.PackageName}}</span>
-        {{if .CVEID}}<span class="cve-id">{{.CVEID}}</span>{{else if .GHSAID}}<span class="cve-id">{{.GHSAID}}</span>{{end}}
+        <span{{if not (or .CVEID .GHSAID)}} id="cve-csv-target-{{$index}}"{{end}} class="cve-pkg">{{.PackageName}}</span>
+        {{with or .CVEID .GHSAID}}<span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>{{end}}
         {{if .Summary}}<span class="cve-desc">{{.Summary}}</span>{{end}}
       </div>
       <div class="cve-summary-meta">
         <span class="badge badge-info">{{len .Records}} リポジトリ</span>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー">CSVコピー</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー" id="cve-csv-{{$index}}" aria-labelledby="cve-csv-{{$index}} cve-csv-target-{{$index}}">CSVコピー</button>
       </div>
     </summary>
     <div class="cve-repos-wrap">
