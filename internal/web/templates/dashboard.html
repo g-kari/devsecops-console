@@ -108,6 +108,19 @@
   });
   window.addEventListener('pageshow', restoreDetailFocus, {once: true});
 
+  function updatePollWarning() {
+    var warning = document.getElementById('poll-warning');
+    if (!warning) return;
+    var search = document.getElementById('alert-search');
+    var message = search.value === search.defaultValue ? '' :
+      '「今すぐ取得」を押すと、未送信の変更は引き継がれず、検索条件がリセットされます。';
+    if (warning.textContent !== message) warning.textContent = message;
+  }
+  document.addEventListener('input', function(event) {
+    if (event.target === document.getElementById('alert-search')) updatePollWarning();
+  });
+  window.addEventListener('pageshow', updatePollWarning);
+
   // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
   document.addEventListener('click', function(event) {
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
@@ -205,13 +218,14 @@ window.__copyGroupCSV = function(btn) {
     <span class="badge badge-pending polling-badge">取得依頼を受け付けました</span>
     {{else}}
     <form method="POST" action="/api/poll" class="inline-form">
-      <button type="submit" class="btn btn-primary">今すぐ取得</button>
+      <button type="submit" class="btn btn-primary" aria-describedby="poll-warning">今すぐ取得</button>
     </form>
     {{end}}
     <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
   </div>
 </div>
 
+{{if not .IsPolling}}<div id="poll-warning" role="status" class="field-hint"></div>{{end}}
 <div id="repo-poll-status" role="status" aria-atomic="true"></div>
 <script id="repo-poll-script">
 (() => {
