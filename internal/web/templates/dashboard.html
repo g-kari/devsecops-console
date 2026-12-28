@@ -355,7 +355,7 @@ async function writeGroupCSV(btn, details, csv) {
     <input type="text" id="alert-search" name="q" value="{{.SearchQuery}}" aria-describedby="alert-search-hint" class="search-input">
     {{if .SearchViewLast}}<input type="hidden" name="view" value="{{.ViewMode}}">{{end}}
     <button type="submit" class="btn btn-primary btn-sm">検索</button>
-    {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
+    {{if .SearchQuery}}<a href="/?view={{.ViewMode}}#dashboard-view" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
   <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
   <div id="alert-search-status" role="status"></div>
