@@ -348,11 +348,12 @@ async function writeGroupCSV(btn, details, csv) {
 
 <p id="dashboard-view-warning" class="field-hint" hidden>表示を切り替えると未送信の検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
 {{/* 切替後の次の Tab は先頭行へ。0件なら検索条件を修正できるようにする。 */}}
-<form{{if not .Pagination.TotalItems}} id="dashboard-view"{{end}} method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
-  <input type="hidden" name="view" value="{{.ViewMode}}">
+<form{{if not .Pagination.TotalItems}} id="dashboard-view"{{end}} method="GET" action="/#dashboard-view" class="search-form field" data-page="{{.Pagination.Page}}">
+  {{if not .SearchViewLast}}<input type="hidden" name="view" value="{{.ViewMode}}">{{end}}
   <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
     <input type="text" id="alert-search" name="q" value="{{.SearchQuery}}" aria-describedby="alert-search-hint" class="search-input">
+    {{if .SearchViewLast}}<input type="hidden" name="view" value="{{.ViewMode}}">{{end}}
     <button type="submit" class="btn btn-primary btn-sm">検索</button>
     {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
