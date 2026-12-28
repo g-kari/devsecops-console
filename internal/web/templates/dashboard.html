@@ -126,7 +126,7 @@
   });
   window.addEventListener('pageshow', restoreDetailFocus, {once: true});
 
-  function updatePollWarning() {
+  function updateSearchWarnings() {
     var warning = document.getElementById('poll-warning');
     var search = document.getElementById('alert-search');
     var edited = search.value !== search.defaultValue;
@@ -137,11 +137,22 @@
     for (var local of document.querySelectorAll('.repo-poll-warning')) {
       if (local.textContent !== hint) local.textContent = hint;
     }
+    var pageWarning = document.getElementById('dashboard-page-warning');
+    if (!pageWarning) return;
+    pageWarning.hidden = !edited;
+    for (var link of document.querySelectorAll('nav.pagination a')) {
+      if (edited) link.setAttribute('aria-describedby', pageWarning.id);
+      else link.removeAttribute('aria-describedby');
+    }
   }
   document.addEventListener('input', function(event) {
-    if (event.target === document.getElementById('alert-search')) updatePollWarning();
+    if (event.target === document.getElementById('alert-search')) updateSearchWarnings();
   });
-  window.addEventListener('pageshow', updatePollWarning);
+  window.addEventListener('pageshow', function() {
+    updateSearchWarnings();
+    // 履歴移動では pageshow の後に入力値が復元されることがある。
+    setTimeout(updateSearchWarnings, 0);
+  });
 
   // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
   document.addEventListener('click', function(event) {
@@ -420,6 +431,7 @@ async function writeGroupCSV(btn, details, csv) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
+{{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="CVE別のページ移動">
   {{if .Pagination.HasPrev}}
   <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
@@ -527,6 +539,7 @@ async function writeGroupCSV(btn, details, csv) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
+{{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="リポジトリ別のページ移動">
   {{if .Pagination.HasPrev}}
   <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
@@ -547,6 +560,10 @@ async function writeGroupCSV(btn, details, csv) {
   <p class="empty-msg">{{if .SearchQuery}}検索条件に一致するアラートはありません{{else}}アラートなし{{end}}</p>
 </div>
 {{end}}
+{{end}}
+
+{{define "dashboardPageWarning"}}
+<p id="dashboard-page-warning" class="dashboard-page-warning" hidden>ページを移動すると検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
 {{end}}
 
 {{define "dashboardAlertSuffix"}}{{with or .CVEID .GHSAID}}、{{.}}{{end}}、アラート #{{.Number}}{{end}}
