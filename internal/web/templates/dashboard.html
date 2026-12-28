@@ -212,6 +212,53 @@ window.__copyGroupCSV = function(btn) {
   </div>
 </div>
 
+<div id="repo-poll-status" role="status" aria-atomic="true"></div>
+<script id="repo-poll-script">
+(() => {
+  const nav = window.navigation;
+  if (!nav?.activation) return;
+  const status = document.getElementById('repo-poll-status');
+  const key = 'dashboardRepoPoll';
+  let pending;
+  function clear() {
+    status.textContent = '';
+    status.className = '';
+  }
+  nav.addEventListener('navigate', event => {
+    pending = null;
+    if (!event.formData) return;
+    clear();
+    if (event.destination.url !== location.origin + '/api/poll/repo') return;
+    const owner = event.formData.get('owner');
+    const repo = event.formData.get('repo');
+    if (!owner || !repo) return;
+    pending = { signal: event.signal, receipt: { from: nav.currentEntry.id, owner, repo } };
+  });
+  // 離脱時だけタブ内で引き継ぎ、履歴復元時には以前の受付を残さない。
+  window.addEventListener('pagehide', () => {
+    clear();
+    try {
+      sessionStorage.removeItem(key);
+      if (pending && !pending.signal.aborted) sessionStorage.setItem(key, JSON.stringify(pending.receipt));
+    } catch {}
+    pending = null;
+  });
+  window.addEventListener('pageshow', () => {
+    let receipt;
+    try {
+      const saved = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      receipt = JSON.parse(saved);
+    } catch { return; }
+    // 個別 POST の成功時だけ 303 でこの URL に戻る。送信だけでは受付とみなさない。
+    if (!receipt?.owner || !receipt.repo || receipt.from !== nav.activation.from?.id ||
+        nav.activation.navigationType !== 'push' || location.href !== location.origin + '/?view=repo' ||
+        performance.getEntriesByType('navigation')[0]?.redirectCount !== 1) return;
+    status.className = 'msg msg-success';
+    status.textContent = receipt.owner + '/' + receipt.repo + ' の取得依頼を受け付けました';
+  }, { once: true });
+})();
+</script>
 <div class="view-tabs">
   <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
   <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
