@@ -109,6 +109,28 @@
     if (recall) search('recall');
   }
 
+  function holdConflictDraft() {
+    const entries = saved;
+    const draft = nameInput.value;
+    const filters = Object.fromEntries(keys.map(key => [key, element(key).value]));
+    const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
+    const focused = document.activeElement === nameInput;
+    if (focused) element('access').focus();
+    return ready => {
+      if (ready === undefined) return; // A newer load took over.
+      const refocus = focused && document.activeElement === element('access');
+      // Only the same session and permissions reattach this map. Keep the
+      // original filters as a new draft, detached from the updated revision.
+      if (!ready || saved !== entries) {
+        if (refocus) element('refresh').focus();
+        return;
+      }
+      applyTemporary('', filters, draft);
+      if (refocus) nameInput.focus();
+      nameInput.setSelectionRange(...selection);
+    };
+  }
+
   async function recoverRename(key) {
     // load hides the form and only reattaches saved entries for the same session and rights.
     const draft = nameInput.value;
@@ -206,10 +228,12 @@
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
       if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
-        personal.load(null, null, response.status === 400
+        const restoreDraft = response.status === 409 && nameInput.value ? holdConflictDraft() : null;
+        const ready = await personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
           : '保存内容が変わりました。最新の一覧から選び直してください。',
           action === 'private' ? element('open') : null);
+        restoreDraft?.(ready);
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
