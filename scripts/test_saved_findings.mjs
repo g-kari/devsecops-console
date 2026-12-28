@@ -682,9 +682,14 @@ async function openSyntheticTab(server, width) {
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
 }
 
-for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased']) {
-  test('private conflict keeps a temporary draft separate from the new revision: ' + scenario, async () => {
+const draftScenarios = ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased'];
+for (const [status, scenario] of [
+  ...draftScenarios.map(s => [409, s]),
+  ...[...draftScenarios, 'empty', 'promoted', 'moved before'].map(s => [404, s]),
+]) {
+  test('private ' + status + ' keeps a temporary draft detached: ' + scenario, async () => {
     const server = mockSession('severity=high&environment=prod&limit=50');
+    if (scenario === 'promoted') server.token = undefined;
     const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
     await saveLocal();
     selectPrivate();
@@ -699,12 +704,13 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
     input.focus();
     field('form').input({ target: input });
     if (scenario === 'reset') field('reset').click();
+    if (scenario === 'moved before') field('back').focus();
     if (scenario === 'erased') {
       input.value = '';
       field('form').input({ target: input });
     }
     const check = server.delayed = Promise.withResolvers();
-    result.resolve({ ok: false, status: 409 });
+    result.resolve({ ok: false, status });
     await settle();
     assert.equal(input.value, '');
     assert.equal(field('severity').value, '');
@@ -720,12 +726,15 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
       await settle();
       input.value = 'new';
     }
+    const next = status === 409
+      ? { id: 'one', name: '初動確認', revision: 2 }
+      : { id: 'two', name: '担当確認', revision: 1 };
     check.resolve({
       ok: scenario !== 'failed',
       headers: contextHeaders(scenario === 'changed' ? 'b'.repeat(64) : server.context),
       json: async () => ({
-        csrf_token: scenario === 'readonly' ? undefined : server.token,
-        items: [{ id: 'one', name: '初動確認', revision: 2, conditions: 'severity=low&limit=50' }],
+        csrf_token: scenario === 'readonly' ? undefined : 'fresh',
+        items: scenario === 'empty' ? [] : [{ ...next, conditions: 'severity=low&limit=50' }],
       }),
     });
     await settle();
@@ -733,7 +742,8 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
     assert.equal(server.searches.length, 2);
     if (scenario === 'late') {
       assert.equal(input.value, 'new');
-    } else if (scenario === 'erased') {
+    } else if (scenario === 'erased' || scenario === 'promoted') {
+      assert.equal(field('document').activeElement, field(scenario === 'erased' ? 'catalog' : 'refresh'));
       assert.equal(input.value, '');
       assert.equal(field('severity').value, '');
     } else if (['changed', 'readonly', 'failed'].includes(scenario)) {
@@ -743,16 +753,30 @@ for (const scenario of ['same', 'moved', 'changed', 'readonly', 'failed', 'late'
     } else {
       assert.equal(input.value, ' draft ');
       assert.deepEqual(selection, [3, 6, 'backward']);
-      assert.equal(field('document').activeElement, scenario === 'moved' ? field('back') : input);
+      assert.equal(field('document').activeElement, scenario.startsWith('moved') ? field('back') : input);
       assert.equal(field('severity').value, 'high');
       assert.equal(field('environment').value, 'prod');
       assert.equal(field('catalog').value, '');
       assert.equal(field('picker').value, '');
-      assert.match(field('access').textContent, /選び直/);
+      assert.equal(field('write').ariaLabel, null);
+      assert.equal(field('delete').disabled, true);
+      assert.match(field('access').textContent, scenario === 'empty' ? /0 件.*一覧を再取得/ : /選び直/);
+      if (status === 404) {
+        assert.equal(field('catalog').items.some(o => o.value === 'one'), false);
+        server.delayedResult = null;
+        field('save').click();
+        await settle();
+        assert.equal(field('picker').value, 'draft');
+        assert.equal(server.searches.length, 3);
+        assert.equal(server.searches.at(-1), '/findings/saved/results');
+        assert.deepEqual(server.writes, []);
+        if (scenario === 'empty') return;
+      }
       input.value = 'local-only-name';
       field('save').click();
       assert.match(field('message').textContent, /同じ保存名/);
-      selectPrivate();
+      field('catalog').value = next.id;
+      field('catalog').change();
       assert.equal(field('severity').value, 'low');
       assert.equal(field('environment').value, '');
       assert.equal(input.value, '');

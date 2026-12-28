@@ -373,6 +373,13 @@
       white-space: nowrap;
     }
     .cve-summary-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .repo-poll-warning:empty { display: none; }
+    .cve-summary-meta:has(.repo-poll-warning:not(:empty)) {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+    }
+    /* 案内文で列を広げず、下の操作群の幅で折り返す。 */
+    .repo-poll-warning { grid-column: 1 / -1; width: 0; min-width: 100%; }
 
     /* --- CVEグループ内テーブル --- */
     .cve-repos-wrap { overflow-x: auto; }
