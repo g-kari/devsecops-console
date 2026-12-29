@@ -727,6 +727,54 @@ async function openSyntheticTab(server, width) {
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
 }
 
+for (const kind of ['temporary', 'private']) {
+  for (const action of ['idle', 'focus', 'scroll', 'success']) {
+    test('catalog on tab return after ' + kind + ' results: ' + action, async () => {
+      const server = mockSession();
+      const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
+      if (kind === 'temporary') await saveLocal();
+      else {
+        selectPrivate();
+        field('open').click();
+        await settle();
+      }
+      const doc = field('document');
+      doc.activeElement = doc.body = field('body');
+      page.scrollY = 661;
+      const refresh = field('refresh');
+      const scrolls = [];
+      refresh.getBoundingClientRect = () => ({ top: -198 });
+      refresh.scrollIntoView = options => scrolls.push(options.block);
+      doc.hidden = true;
+      doc.visibilitychange();
+      noPreviousData();
+      const pending = server.delayed = Promise.withResolvers();
+      doc.hidden = false;
+      doc.visibilitychange();
+      delete server.delayed;
+      if (action === 'focus') field('back').focus();
+      if (action === 'scroll') page.scrollY -= 180;
+      pending.resolve(action === 'success'
+        ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
+        : { ok: false, status: 503 });
+      await settle();
+      const expected = action === 'idle' ? refresh : action === 'focus' ? field('back') : doc.body;
+      assert.equal(doc.activeElement, expected);
+      assert.deepEqual(scrolls, action === 'idle' ? ['center'] : []);
+      if (action !== 'success') {
+        noPreviousData();
+        assert.match(field('access').textContent, /一覧を再取得/);
+        assert.equal(refresh.disabled, false);
+        refresh.click();
+        await settle();
+        noPreviousData();
+        assert.equal(field('form').inert, false);
+      }
+      assert.equal(server.searches.length, 1);
+    });
+  }
+}
+
 const draftScenarios = ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased'];
 for (const [status, scenario] of [
   ...draftScenarios.map(s => [409, s]),
