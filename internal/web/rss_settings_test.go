@@ -249,7 +249,7 @@ func TestRSSSettings_AddToggleDeletePersists(t *testing.T) {
 	if srv.cfg.RSS.Feeds[0].Enabled {
 		t.Fatal("feed should be disabled")
 	}
-	if w := post("/settings/rss/0/delete", url.Values{"revision": {"2"}}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings#rss-feeds" {
+	if w := post("/settings/rss/0/delete", url.Values{"revision": {"2"}}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings#"+rssDeleteIDs(3, nil)[0] {
 		t.Fatalf("delete status=%d location=%q body=%s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 	loaded, err = config.Load(srv.cfgPath)
@@ -258,6 +258,11 @@ func TestRSSSettings_AddToggleDeletePersists(t *testing.T) {
 	}
 	if len(loaded.RSS.Feeds) != 0 || loaded.RSS.Enabled {
 		t.Fatalf("feed should be removed and RSS disabled: %+v", loaded.RSS)
+	}
+	empty := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(empty, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	if !strings.Contains(empty.Body.String(), `id="`+rssDeleteIDs(3, nil)[0]+`" role="status" tabindex="-1" hidden>最後の配信元の登録を解除しました。定期取得は停止しました。</span>`) {
+		t.Fatal("missing result for last removal")
 	}
 }
 
@@ -342,5 +347,64 @@ func TestRSSSettings_AddReturnsOnlyToNewFeed(t *testing.T) {
 	s.cfg.RSS.Feeds = []config.RSSFeed{first}
 	if strings.Contains(page(), id) {
 		t.Fatal("removed feed matched")
+	}
+}
+
+func TestRSSSettings_DeleteReturnsToGap(t *testing.T) {
+	for _, tc := range []struct{ index, next, message string }{
+		{"1", "three", "解除前の配信元2の登録を解除しました。次の配信元は現在の2番目です。"},
+		{"3", "three", "解除前の配信元4の登録を解除しました。現在の末尾は3番目です。"},
+	} {
+		t.Run(tc.index, func(t *testing.T) {
+			s, db, _ := newTestServer(t)
+			t.Cleanup(func() { _ = db.Close() })
+			s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+			s.cfg.RSS = config.RSSConfig{RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90}
+			for _, path := range []string{"one", "two", "three", "four"} {
+				s.cfg.RSS.Feeds = append(s.cfg.RSS.Feeds, config.RSSFeed{Name: "Shared", URL: "https://example.org/" + path, Enabled: true})
+			}
+			handler := s.Handler()
+			req := httptest.NewRequest(http.MethodPost, "/settings/rss/"+tc.index+"/delete", strings.NewReader("revision=0&csrf_token=fixture"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			loc := w.Header().Get("Location")
+			if w.Code != http.StatusSeeOther || !regexp.MustCompile(`^/settings#rss-feeds-[0-9a-f]+$`).MatchString(loc) {
+				t.Fatalf("delete returned %d %q", w.Code, loc)
+			}
+			id := `id="` + strings.TrimPrefix(loc, "/settings#") + `"`
+			page := func() string {
+				out := httptest.NewRecorder()
+				handler.ServeHTTP(out, httptest.NewRequest(http.MethodGet, "/settings", nil))
+				if out.Code != http.StatusOK {
+					t.Fatalf("settings status %d", out.Code)
+				}
+				return out.Body.String()
+			}
+			html := page()
+			_, after, ok := strings.Cut(html, id+` role="status" tabindex="-1" hidden>`+tc.message+`</li>`)
+			if !ok || strings.Count(html, id) != 1 || !regexp.MustCompile(`^\s*(<li [^>]* hidden>[^<]*</li>\s*)?<li class="settings-entry">`).MatchString(after) {
+				t.Fatal("missing distinct status before remaining row")
+			}
+			if link := regexp.MustCompile(`<a href="([^"]+)"`).FindStringSubmatch(after); len(link) != 2 || link[1] != "https://example.org/"+tc.next {
+				t.Fatal("wrong next link")
+			}
+			s.cfg.ConfigRevision++
+			if strings.Contains(page(), id) {
+				t.Fatal("stale revision")
+			}
+			s.cfg.ConfigRevision--
+			feeds := s.cfg.RSS.Feeds
+			feeds[0], feeds[1] = feeds[1], feeds[0]
+			if strings.Contains(page(), id) {
+				t.Fatal("stale order")
+			}
+			feeds[0], feeds[1] = feeds[1], feeds[0]
+			s.cfg.RSS.Feeds = feeds[:len(feeds)-1]
+			if strings.Contains(page(), id) {
+				t.Fatal("stale result after a feed disappeared")
+			}
+		})
 	}
 }
