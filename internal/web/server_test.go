@@ -92,6 +92,11 @@ func TestDashboard_Empty(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "Dependabot") {
 		t.Error("response should contain 'Dependabot'")
 	}
+	// 本文が届かなくてもスキップ先を復元できるよう、実際の応答の head で実行する。
+	head, _, ok := strings.Cut(w.Body.String(), "</head>")
+	if !ok || !strings.Contains(head, `<script id="dashboard-fragment">`) {
+		t.Error("dashboard head missing fragment restoration script")
+	}
 }
 
 func TestRepositoryExcludeAndInclude(t *testing.T) {

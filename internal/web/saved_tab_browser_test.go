@@ -1,0 +1,44 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+)
+
+func TestSavedTabBrowser(t *testing.T) {
+	if os.Getenv("DEVSECOPS_SAVED_TAB_BROWSER") != "1" {
+		t.Skip("saved tab browser test not requested")
+	}
+	s, _ := newFindingsAPITestServer(t)
+	actor, protected := privateFixture(t, s, searchDB(t), "synthetic-tab")
+	privatePost(t, protected, actor, privateForm("初動確認", "severity=low"), http.StatusOK)
+
+	// Keep the synthetic session server-side. Only the search header crosses
+	// from the browser into the protected handler.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/findings/saved", "/findings/saved.js", privateList, privateList + "/results", "/findings/saved/results":
+			if r.Method == http.MethodGet && r.URL.RawQuery == "" {
+				req := actor.request(http.MethodGet, r.URL.Path, nil)
+				req.Header.Set(savedSearchHeader, r.Header.Get(savedSearchHeader))
+				protected.ServeHTTP(w, req)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "node", "../../scripts/browser_saved_tab.mjs", server.URL, t.TempDir()).CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil {
+		t.Fatalf("saved tab browser: %v", err)
+	}
+}

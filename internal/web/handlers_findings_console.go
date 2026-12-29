@@ -27,6 +27,11 @@ type nativeFindingSignal struct {
 
 type nativeFindingRow struct {
 	store.FindingView
+	AssetPageAnchor  string
+	SavedAlertNumber string
+	QueueAlertNumber string
+	QueueReturnURL   string
+
 	Provenance  *findingProvenance
 	Context     deploymentView
 	DigestAsset bool
@@ -36,6 +41,24 @@ type nativeFindingRow struct {
 	Step        findingStep
 	EPSS        nativeFindingSignal
 	KEV         nativeFindingSignal
+}
+
+// SavedSourceLabel identifies the alert visually in saved results.
+func (row nativeFindingRow) SavedSourceLabel() string {
+	switch row.Source {
+	case "trivy":
+		if row.AssetType != "" {
+			return row.Source + " · " + row.AssetType
+		}
+	case "dependabot", "github_code_scanning", "github_secret_scanning":
+		// GitHub source IDs use repository:number. Only display a positive alert number.
+		if suffix, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":"); ok {
+			if n, err := strconv.ParseUint(suffix, 10, 64); err == nil && n > 0 {
+				return row.Source + " #" + suffix
+			}
+		}
+	}
+	return row.Source
 }
 
 type nativeSourceCount struct {
@@ -70,6 +93,7 @@ type nativeFindingDetailPage struct {
 	Investigations []store.InvestigationSummary
 	Context        deploymentView
 	HistoryOnly    bool
+	Protected      bool
 	AISettingsURL  string
 
 	Linear      []store.LinearLink
@@ -210,12 +234,23 @@ func (s *Server) findingQueue(r *http.Request, state findingListState, selected 
 		Title: "対応一覧 | Findings", Query: state, Page: page, Rows: nativeFindingRows(page),
 		SwitchFields: nativeFindingQueryValues(state.FindingQuery),
 	}
-	attachFindingList(data.Rows, state.values().Encode())
+	list := state.values().Encode()
+	attachFindingList(data.Rows, list)
 	for i := range data.Rows {
-		data.Rows[i].InQueue = true
-		data.Rows[i].Selected = data.Rows[i].ID == selected
+		row := &data.Rows[i]
+		row.InQueue = true
+		row.Selected = row.ID == selected
+		if row.Selected && (state.View == "list" || state.View == "cve") {
+			row.QueueReturnURL = "/findings?" + list
+		}
+		if (state.View == "list" || state.View == "cve") && row.Source == "dependabot" && row.AssetNativeID != "" {
+			number, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(number); ok && err == nil && n > 0 && strconv.Itoa(n) == number {
+				row.QueueAlertNumber = number
+			}
+		}
 	}
-	if err := s.applyDeploymentRows(r, data.Rows, state.values().Encode()); err != nil {
+	if err := s.applyDeploymentRows(r, data.Rows, list); err != nil {
 		return nil, err
 	}
 	data.Groups = groupFindingRows(data.Rows, state.View)
@@ -332,6 +367,7 @@ func (s *Server) handleNativeFindingDetail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	data.HistoryOnly = detail.OutsideMonitoring(r.Context())
+	_, data.Protected = r.Context().Value(webRequestKey{}).(webRequest)
 	if !data.HistoryOnly && localAISettingsRequest(r) && detail.Finding.Source == "trivy" {
 		proof := s.proofs.Resolve(work.Evidence[id], at)
 		data.Proof = &proof
@@ -491,6 +527,17 @@ func (s *Server) renderNativeFindings(w http.ResponseWriter, r *http.Request, st
 	funcs := pageTemplateFuncs(page, r)
 	nativeFuncs := map[string]any{
 		"findingTime": nativeFindingTime, "findingSeverityClass": nativeFindingSeverityClass,
+		"eventPosition": func(index int) int { return index + 1 },
+		"overviewAlertNumber": func(row store.FindingView) string {
+			if row.Source != "dependabot" || row.AssetNativeID == "" {
+				return ""
+			}
+			suffix, ok := strings.CutPrefix(row.SourceFindingID, row.AssetNativeID+":")
+			if n, err := strconv.Atoi(suffix); ok && err == nil && n > 0 && strconv.Itoa(n) == suffix {
+				return suffix
+			}
+			return ""
+		},
 		"findingOrUnknown": func(value string) string {
 			if value == "" {
 				return "不明"

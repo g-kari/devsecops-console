@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,7 +158,7 @@ func TestNativeConsoleBrowserQA(t *testing.T) {
 	before := make([]string, len(stores))
 	for i, name := range []string{"primary", "empty", "partial"} {
 		before[i] = nativeSnapshot(t, stores[i])
-		httpServer, audit := browserQAServer(t, servers[i])
+		httpServer, audit := browserQAServer(t, servers[i], name == "empty")
 		origins[name] = httpServer.URL
 		audits = append(audits, audit)
 	}
@@ -358,13 +359,50 @@ func browserQASeedSources(t *testing.T, db *store.Store, at time.Time) {
 		}
 	}
 }
-func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit) {
+
+// Use the existing synthetic access gate only for these reads on the empty
+// fixture. Keep its session server-side and never forward browser credentials.
+func browserQASavedRecovery(t *testing.T, s *Server, public http.Handler) http.Handler {
+	t.Helper()
+	actor, protected := privateFixture(t, s, searchDB(t), "browser-synthetic")
+	var results atomic.Int32
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/findings/saved", privateList, "/findings/saved/results":
+			if r.Method != http.MethodGet || r.URL.RawQuery != "" {
+				http.Error(w, "unexpected synthetic search request", http.StatusBadRequest)
+				return
+			}
+			req := actor.request(r.Method, r.URL.Path, nil)
+			if r.URL.Path == "/findings/saved/results" {
+				values, err := url.ParseQuery(r.Header.Get(savedSearchHeader))
+				if err != nil || values.Get("q") != "browser" {
+					http.Error(w, "unexpected synthetic search term", http.StatusBadRequest)
+					return
+				}
+				if results.Add(1) == 2 {
+					http.Error(w, "synthetic rerun failure", http.StatusServiceUnavailable)
+					return
+				}
+				req.Header.Set(savedSearchHeader, r.Header.Get(savedSearchHeader))
+			}
+			protected.ServeHTTP(w, req)
+		default:
+			public.ServeHTTP(w, r)
+		}
+	})
+}
+
+func browserQAServer(t *testing.T, s *Server, savedRecovery bool) (*httptest.Server, *browserQAAudit) {
 	t.Helper()
 	audit := &browserQAAudit{Violations: []string{}}
 	// Only exact synthetic object routes and fixed auxiliary reads are exposed;
 	// there is no general application-path forward or external fallback.
 	allowedPaths := map[string]bool{"/": true, "/security": true, "/assets": true, "/findings": true, "/integrations": true, "/assets/not-an-id": true, "/logs": true, "/settings": true, "/reports/vulnerabilities": true, "/favicon.ico": true, "/api/logs-stream": true, "/settings/codex/status": true}
 	allowedPaths["/findings/actions"] = true
+	allowedPaths["/findings/saved"] = true
+	allowedPaths["/findings/saved.js"] = true
+	allowedPaths["/findings/saved/results"] = true
 	assets, err := s.store.QueryAssetsPage(context.Background(), 200, 0)
 	if err != nil || assets.Total > 200 {
 		t.Fatalf("bounded synthetic asset route snapshot: %v", err)
@@ -385,6 +423,10 @@ func browserQAServer(t *testing.T, s *Server) (*httptest.Server, *browserQAAudit
 		allowedPaths[fmt.Sprintf("/alerts/%d", record.Alert.ID)] = true
 	}
 	handler := s.Handler()
+	if savedRecovery {
+		allowedPaths[privateList] = true
+		handler = browserQASavedRecovery(t, s, handler)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)

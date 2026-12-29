@@ -4,9 +4,15 @@
 <header class="finding-page-heading"><div><h1>ご意見・改善提案</h1><p>使い勝手を評価し、具体的な改善のためのタスクにします。</p></div></header>
 {{if .Message}}<p role="alert" class="msg msg-error">{{.Message}}</p>{{end}}
 {{if .Received}}<p role="status" class="msg msg-success">Seederへの登録を確認しました。依頼参照：{{.Received}}</p>{{end}}
-<section class="card">
+<section class="card" data-feedback-configuration="{{if .Configured}}configured{{else}}unconfigured{{end}}" data-feedback-connection="{{.Connection}}">
 <h2>送信先</h2>
-{{if .Enabled}}<p>Seeder：{{.Destination}}</p>{{else}}<p>Seeder連携未設定。内容の確認のみ可能です。送信されません。</p>{{end}}
+{{if .Configured}}<p>Seeder：{{.Destination}}</p>
+{{if eq .Connection "failed"}}<p>設定済み。接続・受付機能の確認に失敗しました。送信していません。</p>
+{{else if eq .Connection "checked"}}<p>設定済み。受付機能の事前確認を通過しました。送信直前にも確認します。登録結果・送信権限はまだ確定していません。</p>
+{{else if eq .Connection "registered"}}<p>設定済み。今回の登録結果を確認しました。</p>
+{{else if eq .Connection "uncertain"}}<p>設定済み。今回の登録結果は未確認です。</p>
+{{else}}<p>設定済み。接続・受付機能は未確認です。</p>{{end}}
+{{else}}<p>Seeder連携未設定。内容の確認のみ可能です。送信されません。</p>{{end}}
 <p>登録後は担当者が内容を確認し、対応の優先度を判断します。登録だけで修正済みにはなりません。</p>
 </section>
 {{if .Uncertain}}<section class="card"><h2>登録状況の照合</h2><p>確認ID：<code>{{.Data.RequestID}}</code></p><p>Seederの依頼受付をこの確認IDで検索し、登録状況を確かめてください。照合が済むまでは新しい送信を行わないでください。</p><dl><dt>件名</dt><dd class="update-notes">{{.Data.Title}}</dd><dt>詳細</dt><dd class="update-notes">{{.Data.Description}}</dd></dl></section>{{end}}

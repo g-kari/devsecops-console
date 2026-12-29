@@ -5,11 +5,13 @@ import (
 	"html"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/linear"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
@@ -113,6 +115,32 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 	body := nativeConsoleRequest(t, srv, http.MethodGet, path+"&q=demo", http.StatusOK)
 	if strings.Contains(body, "#73") || strings.Contains(body, "#88") || !strings.Contains(body, "PR 未確認") {
 		t.Fatal("unverified legacy PR was attributed to a different observation")
+	}
+}
+
+func TestFindingActionLinkTargets(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	const cve = "CVE-2099-0001"
+	repos := map[int]string{1: "service", 2: "other"}
+	ids := map[int]string{}
+	for number, repo := range repos {
+		ids[number] = seedConsoleDependabot(t, db, repo, number, cve)
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+	if strings.Count(body, `href="/findings/actions?cve=`+cve+`">同じ CVE の全資産<span class="assistive">　`+cve+`</span></a>`) != len(ids) {
+		t.Fatal("CVE links must name their shared target")
+	}
+	for number, id := range ids {
+		repo := repos[number]
+		for label, fragment := range map[string]string{"詳細": "", "観測の根拠": "#audit", "対応履歴": "#events"} {
+			context := label + `<span class="assistive">　example/` + repo + "　" + cve + "　dependabot　アラート " + strconv.Itoa(number) + "</span></a>"
+			before, _, found := strings.Cut(body, context)
+			start := strings.LastIndex(before, `<a href="`)
+			if !found || start < 0 || !strings.HasPrefix(before[start:], `<a href="/findings/`+id+"?list=") ||
+				strings.Contains(before[start:], "#") != (fragment != "") || !strings.HasSuffix(before, fragment+`">`) {
+				t.Errorf("missing or mismatched %s link for %s", label, repo)
+			}
+		}
 	}
 }
 
@@ -261,5 +289,112 @@ func TestActionRecordedPathRetainsAttribution(t *testing.T) {
 	other.PackageName = "unrelated"
 	if recordedActionPath(other) != "" {
 		t.Fatal("path from another package")
+	}
+}
+
+func TestFindingActionDeploymentLinksIdentifyDependabotAlert(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[int]string{}
+	for _, number := range []int{41, 42} {
+		ids[number] = seedConsoleDependabot(t, db, "portal", number, "CVE-2099-0001")
+	}
+	for i, label := range []string{"環境を確認・入力", "配備情報を編集・追加"} {
+		if i == 1 {
+			for _, id := range ids {
+				if err := db.SaveFindingContext(t.Context(), store.FindingContext{FindingID: id, Environment: "prod"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+		for number, id := range ids {
+			_, tail, found := strings.Cut(body, `id="action-`+id+`"`)
+			row, _, closed := strings.Cut(tail, "</article>")
+			alert := "アラート " + strconv.Itoa(number)
+			if !found || !closed || !strings.Contains(row, "dependabot · "+alert+"</p>") {
+				t.Errorf("%s: missing visible %s in row %s", label, alert, id)
+			}
+			want := `class="deployment-edit" href="/settings/finding-context/` + id +
+				`?list=limit%3D50%26offset%3D0&amp;panel=actions">` + label +
+				`<span class="assistive">　example/portal　CVE-2099-0001　dependabot　` + alert + "</span></a>"
+			if !strings.Contains(row, want) {
+				t.Errorf("row %s: want %s", id, want)
+			}
+		}
+	}
+}
+
+func TestFindingActionLinksIdentifyTrivyAssetType(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := sameNativeAssets(t, db)
+	page, err := db.QueryFindingsPage(t.Context(), store.FindingQuery{Limit: 2})
+	if err != nil || len(page.Items) != len(ids) {
+		t.Fatalf("expected both Trivy findings, got %d: %v", len(page.Items), err)
+	}
+	for _, route := range []string{"/findings/actions", "/findings/actions?cve=CVE-2099-0001"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, route, http.StatusOK)
+		for _, item := range page.Items {
+			_, tail, found := strings.Cut(body, `id="action-`+item.ID+`"`)
+			row, _, closed := strings.Cut(tail, "</article>")
+			if !found || !closed || !strings.Contains(row, "trivy · "+item.AssetType+"</p>") {
+				t.Errorf("%s: expected visible Trivy type %s for %s", route, item.AssetType, item.ID)
+			}
+			for _, marker := range []string{
+				`href="/assets/` + ids[item.AssetType] + `"`, `href="/settings/finding-context/` + item.ID + `?`,
+				`">詳細`, `#audit">観測の根拠`, `#events">対応履歴`,
+			} {
+				_, link, ok := strings.Cut(row, marker)
+				label, _, end := strings.Cut(link, "</a>")
+				if !ok || !end || strings.Count(label, "種別 "+item.AssetType) != 1 {
+					t.Errorf("%s: %s should identify %s once", route, marker, item.AssetType)
+				}
+			}
+		}
+	}
+}
+
+func TestFindingActionLinksIdentifyRepositoryOwner(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ctx := t.Context()
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	srv.cfg.Targets = []config.Target{{Owner: "alpha"}, {Owner: "beta"}}
+	owners := map[string]string{}
+	for _, owner := range []string{"alpha", "beta"} {
+		record := model.AlertRecord{Alert: model.Alert{
+			Owner: owner, Repo: "same", Number: 42, CVEID: "CVE-2099-0001", State: "open",
+			PackageName: "demo", PackageEcosystem: "npm", FixedIn: "2", UpdatedAt: at,
+		}}
+		if _, err := db.SaveObservedWithError(ctx, &record); err != nil {
+			t.Fatal(err)
+		}
+		source, err := adapter.NormalizeDependabot(record, "synthetic", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		owners[source.Finding.ID] = owner
+		issue := linear.Issue{ID: "00000000-0000-4000-8000-000000000003", Team: linear.Team{ID: "00000000-0000-4000-8000-000000000002", Key: "DEV"}, Identifier: "DEV-42", URL: "https://linear.app/demo/issue/DEV-42"}
+		issue.State.Name = "Done"
+		d, err := db.GetFindingDetail(ctx, source.Finding.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.LinkLinear(ctx, d.Finding.Finding, issue, "00000000-0000-4000-8000-000000000001"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+	for id, owner := range owners {
+		_, tail, found := strings.Cut(body, `id="action-`+id+`"`)
+		row, _, closed := strings.Cut(tail, "</article>")
+		if !found || !closed {
+			t.Fatalf("missing article for %s", owner)
+		}
+		for _, marker := range []string{`class="deployment-edit"`, `#linear">DEV-42`} {
+			_, link, ok := strings.Cut(row, marker)
+			label, _, end := strings.Cut(link, "</a>")
+			if !ok || !end || !strings.Contains(label, `<span class="assistive">　`+owner+"/same　") {
+				t.Errorf("%s missing repository context for %s: %q", marker, owner, label)
+			}
+		}
 	}
 }

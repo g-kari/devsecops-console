@@ -1,7 +1,60 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 import initMembers, { initSettings } from 'virtual:settings-members';
 
 export default { id: 'members', title: '画面例/設定' };
+
+function addFeeds(page) {
+  const rows = ['Twin', 'Twin', 'Other'].map((name, i) => {
+    const target = `（配信元${i + 1}「${name}」）`;
+    const url = 'https://example.org/' + i;
+    return `<li class="settings-entry">
+      <div><strong>${name}</strong><br><a href="#rss-feeds">${url}</a></div>
+      <details class="settings-editor">
+        <summary aria-label="名前・URLを編集${target}">名前・URLを編集</summary>
+        <form class="form-row">
+          <div class="field"><label for="feed-name-${i}">フィード名</label>
+            <input type="text" id="feed-name-${i}" aria-label="フィード名${target}" name="name" value="${name}" required></div>
+          <div class="field"><label for="feed-url-${i}">RSS / Atom URL</label>
+            <input type="url" id="feed-url-${i}" aria-label="RSS / Atom URL${target}" name="url" value="${url}" required></div>
+          <button type="reset" class="btn btn-ghost" aria-label="取り消す${target}">取り消す</button>
+        </form>
+      </details>
+    </li>`;
+  });
+  const link = page.querySelector('a[href="#monitor-targets"]');
+  link.href = '#rss-feeds';
+  link.textContent = 'RSS・Atom';
+  const section = page.querySelector('#monitor-targets');
+  section.id = 'rss-feeds';
+  section.innerHTML = `
+    <div class="section-heading">
+      <h2>脆弱性RSS / Atom <span class="badge badge-info">3件</span></h2>
+      <a class="btn btn-ghost" href="#rss-feeds">レポートを見る</a>
+    </div>
+    <div class="settings-actions" id="feed-drafts" hidden></div>
+    <p class="field-hint">1件目のURLと2件目の名前を編集し、「Other」で絞り込んでください。「レポートを見る」で離脱を取り消し、Tab と Enter で編集中の欄に戻れます。この見本では移動も保存もしません。</p>
+    <div class="settings-list-filter" hidden>
+      <label for="filter-feeds">登録済みの名前（部分一致）またはURL（完全一致）で絞り込む</label>
+      <input type="search" id="filter-feeds" autocomplete="off" aria-controls="list-feeds">
+      <span role="status"></span>
+    </div>
+    <ul class="settings-list" id="list-feeds">${rows.join('')}</ul>`;
+  // Simulate leaving locally. A real beforeunload handler would trap the preview frame.
+  section.addEventListener('submit', event => event.preventDefault());
+  section.addEventListener('click', event => {
+    const anchor = event.target.closest('a');
+    if (!anchor) return;
+    event.preventDefault();
+    event.stopPropagation(); // Keep the directory's fragment handler from moving focus.
+    if (!anchor.closest('.section-heading')) return;
+    const changed = [...section.querySelectorAll('form input')].some(input => input.value !== input.defaultValue);
+    if (changed && window.confirm('この見本の下書きを破棄しますか？')) {
+      section.querySelectorAll('form').forEach(form => form.reset());
+      section.querySelector('#filter-feeds').dispatchEvent(new Event('input'));
+    }
+  });
+}
 
 export const Approvers = {
   name: '複数の承認者',
@@ -28,7 +81,7 @@ export const Approvers = {
     initMembers(form);
     return form;
   },
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const count = canvas.getByRole('status');
     const allowAll = canvas.getByRole('checkbox', { name: /全員に承認を許可する/ });
     await expect(allowAll).toBeDisabled();
@@ -46,12 +99,11 @@ export const Approvers = {
     await userEvent.click(canvas.getByRole('button', { name: '元に戻す' }));
     await expect(await canvas.findByText('指定した承認者 2人')).toBeVisible();
     await expect(allowAll).toBeDisabled();
-  },
+  }),
 };
 
-export const Directory = {
-  name: '設定を探して切り替える',
-  render: () => {
+function settingsPage(withFeeds) {
+  return (_, { abortSignal }) => {
     const page = document.createElement('div');
     page.className = 'settings-page';
     page.innerHTML = `
@@ -99,10 +151,16 @@ export const Directory = {
         </div>
       </div>`;
     page.querySelector('form').onsubmit = event => event.preventDefault();
-    initSettings(page);
+    if (withFeeds) addFeeds(page);
+    initSettings(page, undefined, abortSignal);
     return page;
-  },
-  play: async ({ canvas, userEvent }) => {
+  };
+}
+
+export const Directory = {
+  name: '設定を探して切り替える',
+  render: settingsPage(false),
+  play: interaction(async ({ canvas, userEvent }) => {
     const search = canvas.getByRole('searchbox', { name: '設定を探す' });
     const filter = canvas.getByRole('searchbox', { name: '監視対象を名前で絞り込む' });
     await userEvent.type(filter, 'EXAMPLE/api');
@@ -124,5 +182,24 @@ export const Directory = {
     await expect(channel).toHaveValue('C123');
     await userEvent.click(canvas.getByRole('button', { name: '変更を取り消す' }));
     await expect(channel).toHaveValue('');
-  },
+    search.setAttribute('data-directory-ready', '');
+  }),
+};
+
+export const RssDrafts = {
+  name: '絞り込みで隠れたRSSの下書きに戻る',
+  render: settingsPage(true),
+  play: interaction(async ({ canvas, userEvent }) => {
+    const target = '（配信元1「Twin」）';
+    await userEvent.click(canvas.getByLabelText('名前・URLを編集' + target));
+    const field = canvas.getByRole('textbox', { name: 'RSS / Atom URL' + target });
+    await userEvent.type(field, '/new');
+    const filter = canvas.getByRole('searchbox', { name: /登録済みの名前/ });
+    await userEvent.type(filter, field.value);
+    await expect(canvas.getByText('0件 / 3件（編集中の1件が非表示）')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: '配信元1のURLに戻る' }));
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue('https://example.org/0/new');
+    await expect(filter).toHaveValue('');
+  }),
 };

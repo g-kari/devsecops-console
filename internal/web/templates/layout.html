@@ -3,6 +3,7 @@
 <html lang="ja" data-theme="{{consoleTheme}}" data-size="{{displaysize}}" data-density="{{displaydensity}}" data-detail="{{displaydetail}}">
 <head>
   <meta charset="UTF-8">
+  {{block "restoreFragment" .}}{{end}}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{block "pageTitle" .}}DevSecOps Console{{end}}</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -286,6 +287,7 @@
     }
     .msg-error { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
     .msg-success { background: var(--color-surface); color: var(--color-text); }
+    #repo-poll-status { overflow-wrap: anywhere; }
 
     /* --- ログエントリ --- */
     .log-entry {
@@ -371,6 +373,13 @@
       white-space: nowrap;
     }
     .cve-summary-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .repo-poll-warning:empty { display: none; }
+    .cve-summary-meta:has(.repo-poll-warning:not(:empty)) {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+    }
+    /* 案内文で列を広げず、下の操作群の幅で折り返す。 */
+    .repo-poll-warning { grid-column: 1 / -1; width: 0; min-width: 100%; }
 
     /* --- CVEグループ内テーブル --- */
     .cve-repos-wrap { overflow-x: auto; }
@@ -388,15 +397,15 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    /* CVE別ビュー: col1=リポジトリ(flex), col2=AI評価(160px), col3=ステータス(100px), col4=操作(140px) */
-    .cve-repos th:nth-child(2), .cve-repos td:nth-child(2) { width: 160px; white-space: nowrap; }
-    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 100px; white-space: nowrap; }
-    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 140px; white-space: nowrap; }
-    /* リポジトリ別ビュー: col1=パッケージ(flex), col2=CVE(120px), col3=AI評価(160px), col4=ステータス(100px), col5=操作(140px) */
-    .cve-repos-repo th:nth-child(2), .cve-repos-repo td:nth-child(2) { width: 120px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 160px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 100px; white-space: nowrap; }
-    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos td:first-child { min-width: 6rem; overflow-wrap: anywhere; }
+    .cve-repos th:nth-child(2), .cve-repos .alert-number { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cve-repos th:nth-child(3), .cve-repos td:nth-child(3) { width: 160px; white-space: nowrap; }
+    .cve-repos th:nth-child(4), .cve-repos td:nth-child(4) { width: 100px; white-space: nowrap; }
+    .cve-repos th:nth-child(5), .cve-repos td:nth-child(5) { width: 140px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(3), .cve-repos-repo td:nth-child(3) { width: 120px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(4), .cve-repos-repo td:nth-child(4) { width: 160px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(5), .cve-repos-repo td:nth-child(5) { width: 100px; white-space: nowrap; }
+    .cve-repos-repo th:nth-child(6), .cve-repos-repo td:nth-child(6) { width: 140px; white-space: nowrap; }
     .cve-repos tr:last-child td { border-bottom: none; }
     .cve-repos tbody tr { transition: background 0.15s; }
     .cve-repos tbody tr:hover { background: var(--color-surface); }
@@ -420,10 +429,13 @@
 
     /* --- 検索フォーム --- */
     .search-form { margin-bottom: 16px; }
-    .search-bar { display: flex; gap: 8px; align-items: center; }
-    .search-input { flex: 1; max-width: 400px; }
+    .search-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .search-input { flex: 1 1 14rem; min-width: 0; max-width: 400px; }
+    .search-form .field-hint { margin: 0; }
 
     /* --- ビュータブ --- */
+    /* 表示を続けて切り替えられるように、検索欄と切替リンクを残す。 */
+    #dashboard-view { scroll-margin-block-start: min(18rem, 45vh); }
     .view-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); }
     .view-tab { padding: 10px 16px; font-size: 0.88rem; color: var(--color-muted); text-decoration: none; border-radius: 12px 12px 0 0; border: 1px solid transparent; border-bottom: none; transition: background 0.15s, color 0.15s; }
     .view-tab:hover { color: var(--color-text); background: var(--color-surface); }
@@ -504,6 +516,40 @@
       box-shadow: 0 4px 16px rgba(0,0,0,0.18);
       animation: toast-in 0.25s var(--ease);
     }
+    /* Reserve a separate scrollable notification strip before any log arrives.
+       Keep search and clear usable even when there are no dashboard rows. */
+    @media screen {
+      /* Keep native history/reload restoration on the document scrollport. */
+      html:has(#alert-search) {
+        --log-strip: 48px;
+        scroll-padding-bottom: var(--log-strip);
+      }
+      /* Restoring a draft expands the warnings. Keep the native history offset
+         instead of anchoring it to a different repository during that reflow. */
+      .cve-list:has(.repo-poll-warning) { overflow-anchor: none; }
+      body:has(#alert-search) { padding-bottom: var(--log-strip); }
+      body:has(#alert-search) .finding-sidebar { bottom: var(--log-strip); }
+      body:has(#alert-search) #toast-container {
+        inset: auto 0 0;
+        background: var(--color-bg);
+        height: var(--log-strip);
+        max-width: none;
+        overflow: auto;
+        pointer-events: auto;
+        gap: 0;
+        flex-direction: row;
+        scroll-snap-type: x mandatory;
+      }
+      body:has(#alert-search) .toast {
+        flex: 1 0 min(100%, 24rem);
+        min-width: 0;
+        height: 100%;
+        flex-wrap: nowrap;
+        padding: 2px 8px;
+        scroll-snap-align: start;
+      }
+      body:has(#alert-search) .toast-msg { max-height: 100%; }
+    }
     .toast-msg { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; max-height: 26vh; overflow: auto; }
     .toast .toast-btn { color: inherit; min-height: 40px; background: transparent; }
     .toast { flex-wrap: wrap; font-size: .9375rem; line-height: 1.6; }
@@ -551,6 +597,9 @@
     }
     .finding-skip { position: fixed; left: 16px; top: -100px; z-index: 200; padding: 12px; color: var(--color-text); background: var(--color-surface); }
     .finding-skip:focus { top: 12px; outline: 3px solid var(--color-focus); outline-offset: 2px; }
+    .finding-skip > span { display: none; }
+    .finding-skip:focus > span { display: block; font-size: .9375rem; color: var(--color-muted); }
+    .fc-board:has(.finding-skip:focus) #queue-return-hint { visibility: hidden; }
     .finding-sidebar { position: fixed; inset: 0 auto 0 0; width: 236px; padding: 28px 16px 20px; display: flex; flex-direction: column; border-right: 1px solid var(--color-border); background: var(--sidebar-bg); overflow-y: auto; }
     .finding-brand { display: flex; align-items: center; gap: 12px; margin: 0 10px 42px; color: var(--color-text); font-size: 1.15rem; font-weight: 700; line-height: 1.4; }
     .finding-brand, .finding-brand:hover { text-decoration: none; }
@@ -639,12 +688,33 @@
     #comparison-form .finding-detail-grid { gap: .75rem; }
     #comparison-form .finding-filter-actions { margin-top: 0; }
     .legacy-console .container { padding-top: 28px; }
-    .console-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
-    .console-metric strong { display: block; margin-top: 8px; font-size: 2rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
     .console-sources { list-style: none; }
     .console-sources li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--color-border); padding: 10px 0; overflow-wrap: anywhere; }
     .console-table table { min-width: 820px; }
+    .console-table a[id^="asset-link-"] { scroll-margin-block: 23vh; }
     .console-table td { vertical-align: top; overflow-wrap: anywhere; max-width: 320px; }
+    /* 読み上げ用の補足も横スクロールする表の内側に収める。 */
+    .console-table a:has(> .assistive) { position: relative; }
+    .asset-ledger .ledger-label { display: none; }
+    @media (max-width: 960px) {
+      .asset-ledger table, .asset-ledger tbody { display: block; min-width: 0; }
+      .asset-ledger thead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      }
+      .asset-ledger tbody tr {
+        display: grid; grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-1); padding: var(--space-2);
+        border-bottom: 1px solid var(--color-border);
+      }
+      main .table-wrap.asset-ledger tbody tr td { max-width: none; padding: 0; border: 0; }
+      main .table-wrap.asset-ledger tbody tr :is(td, .finding-caption) { font-size: .875rem; line-height: 1.3; }
+      .asset-ledger td br { display: none; }
+      .asset-ledger .ledger-label { display: inline; color: var(--color-muted); }
+      .asset-ledger td:nth-child(4) a + .finding-caption { display: inline; margin-inline-start: var(--space-2); }
+      .asset-ledger td:first-child a { font-weight: 600; scroll-margin-block-end: 45vh; }
+      .asset-ledger td a { display: inline-block; max-width: 100%; vertical-align: top; }
+      .findings-console .asset-ledger td a:focus-visible { outline-offset: 2px; }
+    }
     .console-record-list { list-style: none; }
     .console-record-list > li { padding: 18px 0; border-bottom: 1px solid var(--color-border); }
     .console-record-list h3 { font-size: 1rem; overflow-wrap: anywhere; }
@@ -656,8 +726,6 @@
     .console-severe-item h3 { font-size: 1rem; margin-block-end: .375rem; }
     .console-severe-item h3 a { display: block; text-decoration: none; }
     .console-severe-item h3 a:is(:focus-visible, :hover) strong { text-decoration: underline; }
-    @media (max-width: 1000px) { .console-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-    @media (max-width: 440px) { .console-metrics { grid-template-columns: 1fr; gap: 0; } }
     @media (min-width: 1800px) { .findings-console .container { margin-left: max(236px, calc((100vw - 1560px) / 2)); } }
     @media (max-width: 1150px) {
       .finding-sidebar { width: 210px; }
@@ -729,13 +797,6 @@
     .finding-empty { padding: 20px 12px; }
     .finding-filter-grid { gap: 10px; }
     .finding-filter-actions { gap: 8px; margin-top: 12px; }
-    .console-metrics { gap: 0; margin: 4px 0 12px; border-block: 1px solid var(--color-border); }
-    .console-metric { margin: 0; padding: 12px 16px; border: 0; }
-    .console-metric + .console-metric { border-left: 1px solid var(--color-border); }
-    .console-metric:first-child { padding-left: 0; }
-    .console-metric:last-child { padding-right: 0; }
-    .console-metric h2 { font-size: 1rem; }
-    .console-metric strong { margin-top: 4px; font-size: 1.875rem; }
     .cve-list { gap: 0; }
     .cve-group { background: transparent; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; overflow: visible; }
     .cve-summary { gap: 8px; padding: 10px 2px; }
@@ -757,10 +818,6 @@
       .finding-topline { margin-bottom: 8px; }
       .finding-overview { grid-template-columns: 1fr; gap: 0; }
       .finding-detail-grid { grid-template-columns: 1fr; gap: 0; }
-      .console-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .console-metric:nth-child(2) { border-right: 0; }
-      .console-metric:nth-child(3) { border-left: 0; border-top: 1px solid var(--color-border); }
-      .console-metric:nth-child(4) { border-top: 1px solid var(--color-border); }
     }
     @media (max-width: 520px) {
       .overview-page-heading { flex-direction: column; }
@@ -830,7 +887,10 @@
       color: var(--color-bg); background: var(--color-text); border: 0;
     }
     .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 14px; }
+    /* Resizing must not hide a focused control or change the native disclosure state. */
     .finding-menu { display: none; }
+    .finding-menu:focus-within { display: block; }
+    .finding-menu-temporary { display: none; }
     .finding-work-heading { align-items: center; flex-wrap: wrap; gap: 8px; margin-block-end: 18px; }
     .finding-count { font-weight: 500; font-size: 1rem; color: var(--color-muted); vertical-align: middle; }
     .finding-view-switch, .finding-query-line {
@@ -909,8 +969,19 @@
     }
     .finding-identity { display: flex; flex-direction: column; align-items: start; gap: 4px; font-size: 1rem; }
     .finding-asset-link { max-width: 100%; font-weight: 600; }
+    /* Only the catalog can make the form inert. Keep the heading and catalog above the live region. */
+    main:has(> #saved-form[inert] + #saved-message:not(:empty)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #saved-form[inert] + #saved-message:not(:empty) { grid-row: 3; margin-bottom: var(--space-4); }
+    .finding-asset-link:has(> .assistive) { position: relative; }
+    .finding-asset-link > .assistive { inset-inline-start: 0; }
     .finding-asset-link[data-digest] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-asset-link[data-digest]:is(:hover,:focus) { white-space: normal; }
+    /* Scrolling past a stationary pointer must not expand a digest above keyboard focus. */
+    #saved-result .finding-asset-link[data-digest] { white-space: normal; overflow-wrap: anywhere; }
+    #saved-result :is(a, summary, button) { scroll-margin-block: var(--space-3); }
     .finding-env, .finding-caption, .finding-section-note, .finding-topline, .finding-evidence td { font-size: .9375rem; color: var(--color-muted); }
     .review-checks { padding-inline-start: 1.5rem; margin-block: .75rem; }
     .review-checks li + li { margin-block-start: .625rem; }
@@ -965,7 +1036,11 @@
         min-height: 44px; font-size: .9375rem; font-weight: 600;
       }
       .finding-menu summary::-webkit-details-marker { display: none; }
-      .finding-menu:not([open]) + .finding-nav { display: none; }
+      .finding-menu-scope { display: none; }
+      .finding-menu:not([open]):has(+ .finding-nav:focus-within) .finding-menu-temporary {
+        display: block; font-size: .75rem;
+      }
+      .finding-menu:not([open]) + .finding-nav:not(:focus-within) { display: none; }
       .finding-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10.5rem),1fr)); grid-column: 1 / -1; padding: 8px 0; }
       .finding-nav .nav-link:nth-child(5), .finding-nav .nav-link:last-child { margin-block-start: 0; }
     }
@@ -996,9 +1071,6 @@
       .finding-more-filters > summary { position: static; margin: 4px 0 0; padding-inline: 0; text-align: left; border: 0; }
       .finding-view-switch { grid-template-columns: minmax(0, 1fr) auto; }
       .finding-view-switch label { grid-column: 1 / -1; }
-    }
-    @media (forced-colors: active) {
-      .finding-sidebar .nav-link[aria-current] { outline: 2px solid Highlight; text-decoration: underline; }
     }
     .settings-actions, .settings-member { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
     .settings-list { list-style:none; margin:8px 0; }
@@ -1107,9 +1179,6 @@
     }
     .settings-content { min-width: 0; scroll-margin-block-start: 7rem; }
     .settings-content:focus-visible, .settings-content .card:focus-visible { outline-offset: 4px; }
-    @media (min-width: 1040px) {
-      .settings-search .btn { display: none; }
-    }
     @media (max-width: 1039px) {
       .settings-workspace { grid-template-columns: minmax(0, 1fr); gap: 0; }
       .settings-directory { position: static; padding: var(--space-2) 0; max-height: none; border-inline-end: 0; border-bottom: 1px solid var(--color-border); }
@@ -1206,7 +1275,7 @@
       height: calc(100dvh - 3.5rem); min-height: 16rem; overflow: auto; scroll-padding-block: 1rem;
     }
     .fc-pane :is(a, button, summary) { scroll-margin-block: 1.5rem; }
-    .fc-pane .finding-item h3 a { scroll-margin-block: 23vh; }
+    .fc-pane .finding-item h3 a, #asset-finding-first { scroll-margin-block: 23vh; }
     .fc-pane :focus-visible { outline-offset: -2px; }
     .fc-tools, .fc-tools > span {
       display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
@@ -1229,6 +1298,41 @@
       margin: .45rem .25rem .45rem auto;
     }
     .fc-link:hover { background: var(--color-surface); }
+    .investigation-rail {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+      gap: .375rem; margin-block: 1rem;
+    }
+    .investigation-rail .fc-link {
+      justify-content: center; flex-wrap: wrap; gap: .25rem; padding: .5rem;
+      border: 1px solid var(--color-border); border-radius: 1rem; text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .investigation-rail .fc-link::after { display: none; }
+    .investigation-rail span { font-size: .875em; }
+    .fc-board .investigation-rail .fc-link:is(:hover, [aria-current]),
+    .fc-board:has(#versions:target, #original:target) .investigation-rail #open-versions,
+    .fc-board:has(#summary:target) .investigation-rail #open-summary,
+    .fc-board:has(#events:target) .investigation-rail #open-events {
+      background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+      border-color: currentColor; box-shadow: none; text-decoration: underline; text-underline-offset: .2em;
+    }
+    .investigation-timeline { list-style: none; margin: 1rem 0; padding: 0; overflow-wrap: anywhere; }
+    .investigation-timeline li { position: relative; padding: 0 0 1.25rem 1.5rem; }
+    .investigation-timeline li:not(:last-child)::before {
+      content: ""; position: absolute; inset: .75rem auto -.75rem .375rem;
+      border-inline-start: 2px solid var(--color-border);
+    }
+    .investigation-timeline li::after {
+      content: ""; position: absolute; inset: .375rem auto auto 0; width: .875rem; height: .875rem;
+      border: 3px solid var(--md-sys-color-primary); background: var(--color-surface);
+      box-sizing: border-box; border-radius: 50%;
+    }
+    .investigation-timeline strong { display: block; margin-block: .25rem; }
+    .investigation-timeline dl, .investigation-timeline dd { margin: 0; }
+    .investigation-timeline dl > div { display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: .5rem; }
+    .investigation-timeline dt { color: var(--color-muted); }
+    .investigation-timeline summary { cursor: pointer; padding-block: .625rem; min-height: 44px; }
+    .investigation-timeline code { white-space: normal; overflow-wrap: anywhere; }
     .fc-link + .fc-tools { margin-block-start: 1rem; }
     .finding-context code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
     .fc-facts { margin-block: .625rem 1rem; }
@@ -1350,8 +1454,6 @@
     main .finding-facts > div, main .console-sources li { padding-block: .8rem; }
     main .finding-list .finding-item { row-gap: .5rem; padding-block: 1.125rem .875rem; }
     main .finding-detail-grid, main .finding-overview { gap: 1.25rem; }
-    main .console-metrics { margin-block: .5rem 1.5rem; }
-    main .console-metric { padding-block: 1.125rem; }
     main .cve-summary, main .log-entry { padding-block: .875rem; }
     main .table-wrap :is(td, th) { padding-block: .875rem; line-height: 1.6; }
     main .card > h2:first-child { margin-bottom: .875rem; }
@@ -1363,7 +1465,7 @@
     html[data-size="large"] { font-size: 115%; }
     [data-density="compact"] main .table-wrap :is(td, th),
     [data-density="compact"] main .finding-list .finding-item,
-    [data-density="compact"] main :is(.settings-entry, .console-metric, .log-entry, .finding-facts > div) { padding-block: .5rem; }
+    [data-density="compact"] main :is(.settings-entry, .log-entry, .finding-facts > div) { padding-block: .5rem; }
     [data-density="compact"] main .card { padding: .875rem; margin-bottom: .875rem; }
     .display-help { margin-block: .75rem; }
     .display-help > summary { color: var(--color-link); cursor: pointer; text-decoration: underline; }
@@ -1413,8 +1515,7 @@
       line-height: 1.35;
       font-weight: 600;
     }
-    main > .card, .finding-overview > .card, .settings-page .card,
-    main .console-metrics > .console-metric {
+    main > .card, .finding-overview > .card, .settings-page .card {
       min-width: 0;
       background: var(--color-surface);
       border-block-end: 0;
@@ -1424,15 +1525,44 @@
     }
     .settings-page .card + .card { margin-top: var(--space-4); }
     main .console-metrics {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      margin-block: .5rem 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: var(--space-3);
-      border: 0;
     }
-    main .console-metrics > .console-metric {
-      border: 0;
+    main a.console-metric {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-4);
+      border-radius: var(--md-sys-shape-corner-large);
       background: var(--md-sys-color-surface-container);
+      overflow-wrap: anywhere;
+      text-decoration: none;
     }
-    main .console-metric strong { color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    .console-metric h2 { grid-column: 1 / -1; margin: 0; font-size: 1rem; color: var(--color-text); }
+    .console-metric strong { font-size: 1.875rem; color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    .console-metric span { text-decoration: underline; }
+    .console-metric:is(:hover, :focus-visible) h2 { text-decoration: underline; }
+    @media (max-width: 64rem) {
+      main .console-metrics { grid-template-columns: 1fr; gap: 0; margin-block: var(--space-2); }
+      main a.console-metric {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 30%) auto;
+        min-height: 44px;
+        padding: var(--space-1) var(--space-3);
+        border-radius: 0;
+      }
+      .console-metric + .console-metric { border-top: 1px solid var(--color-border); }
+      .console-metric h2 { grid-column: auto; }
+      .console-metric strong { font-size: 1.125rem; text-align: right; }
+      .console-metric:focus-visible { z-index: 1; }
+      main .overview-page-heading { margin-bottom: var(--space-2); }
+      .overview-error { padding: var(--space-2); margin-bottom: var(--space-2); }
+      [aria-labelledby="severe-heading"] .section-heading { margin-bottom: 0; }
+      [aria-labelledby="severe-heading"] .finding-section-note { margin-block: var(--space-1); }
+      .console-severe-item { padding-block: var(--space-2); }
+    }
     main .table-wrap thead th { background-color: var(--md-sys-color-surface-container); }
     main .table-wrap tbody tr:is(:hover, :focus-within) { background-color: var(--md-sys-color-primary-container); }
     .fc-board > .fc-pane {
@@ -1443,14 +1573,19 @@
       background-color: var(--md-sys-color-primary-container);
       color: var(--md-sys-color-on-primary-container);
     }
-    [data-density="compact"] main .console-metrics > .console-metric {
-      margin-bottom: 0;
-      padding: .875rem;
-    }
     @media (max-width: 520px) {
       main > .card, .finding-overview > .card, .settings-page .card {
         padding-inline: var(--space-3);
       }
+      [aria-labelledby="asset-findings"] .section-heading { row-gap: var(--space-1); margin-bottom: 0; }
+      #asset-findings { margin-bottom: 0; }
+      [aria-labelledby="asset-findings"] > .display-help { margin-block: var(--space-2); }
+      [aria-labelledby="asset-findings"] .finding-list .finding-item {
+        row-gap: var(--space-1);
+        padding-block: var(--space-2) var(--space-1);
+      }
+      [aria-labelledby="asset-findings"] .finding-identity { grid-column: 1 / -1; }
+      [aria-labelledby="asset-findings"] .finding-status { grid-column: 1 / -1; grid-row: auto; }
       .btn:not(.btn-sm) { padding-inline: var(--space-3); }
     }
     @media (pointer: coarse) {
@@ -1467,7 +1602,7 @@
 <a href="#main-content" class="finding-skip">本文へ移動</a>
 <aside class="finding-sidebar" aria-label="DevSecOps Console">
   <a href="/security" class="finding-brand"><span class="finding-brand-mark" aria-hidden="true"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h9a8 8 0 1 1 0 16H4v-5h9a3 3 0 0 0 0-6H4z"/></svg></span><span>DevSecOps</span></a>
-  <details class="finding-menu"><summary aria-controls="console-sections"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>メニュー</summary></details>
+  <details class="finding-menu"><summary aria-controls="console-sections"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg><span><span class="finding-menu-scope">狭い画面の</span>メニュー<span class="finding-menu-temporary">一時表示中</span></span></summary></details>
   <nav id="console-sections" class="finding-nav" aria-label="メインナビゲーション">
     <a class="nav-link interactive-scale" href="/security" {{if consoleNavCurrent "/security"}}aria-current="page"{{end}}>概要<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></a>
     <a class="nav-link interactive-scale" href="/findings" {{if consoleNavCurrent "/findings"}}aria-current="page"{{end}}>対応一覧<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l1.5 1.5L8 4m3 2h10M3 13l1.5 1.5L8 11m3 2h10M4 20h2m5 0h10"/></svg></a>
@@ -1542,6 +1677,7 @@
       }
       while (container.childElementCount >= 2) container.removeChild(container.firstElementChild);
       container.appendChild(t);
+      if (container.scrollWidth > container.clientWidth) container.scrollLeft = container.scrollWidth;
       var dur = opts.err ? 10000 : (opts.reload ? 12000 : 5000);
       setTimeout(function() { dismiss(t); }, dur);
     }

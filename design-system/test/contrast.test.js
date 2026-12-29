@@ -3,6 +3,18 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const template = readFileSync(new URL('../../internal/web/templates/layout.html', import.meta.url), 'utf8');
+test('Findings source suggestions match the product in order', () => {
+  function sources(path) {
+    const text = readFileSync(new URL(path, import.meta.url), 'utf8');
+    const list = text.match(/<datalist id="finding-sources">([\s\S]*?)<\/datalist>/);
+    assert.ok(list, path);
+    const values = Array.from(list[1].matchAll(/<option value="([^"]+)"/g), match => match[1]);
+    assert.ok(values.length, path);
+    return values;
+  }
+  assert.deepEqual(sources('../stories/Findings.stories.js'), sources('../../internal/web/templates/finding_queue.html'));
+});
+
 function tokensFor(selector) {
   const body = template.match(selector)?.[1];
   assert.ok(body, 'Missing theme declaration for ' + selector);

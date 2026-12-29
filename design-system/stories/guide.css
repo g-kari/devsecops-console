@@ -37,3 +37,7 @@
 }
 .ds-shapes span:nth-child(2) { border-radius: var(--md-sys-shape-corner-large); }
 .ds-shapes span:last-child { border-radius: var(--md-sys-shape-corner-full); }
+
+@media (forced-colors: active) {
+  .ds-shapes span { border: 2px solid CanvasText; }
+}

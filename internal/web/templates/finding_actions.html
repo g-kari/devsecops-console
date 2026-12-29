@@ -1,3 +1,5 @@
+{{define "actionLinkContext"}}<span class="assistive">　{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}　{{findingOrUnknown .Source}}{{with overviewAlertNumber .FindingView}}　アラート {{.}}{{end}}</span>{{template "trivyAssetType" .}}{{end}}
+{{define "actionSource"}}{{findingOrUnknown .Source}}{{if eq .Source "trivy"}}{{with .AssetType}} · {{.}}{{end}}{{end}}{{end}}
 {{define "content"}}
 <header class="finding-page-heading finding-work-heading">
   <h1>{{.Title}}{{with .Query.CVEID}} <span class="finding-count">{{.}}</span>{{end}}</h1>
@@ -19,7 +21,7 @@
   <span>表示中の記録 {{.Count}}件 ／ 条件に合う記録 全{{.Total}}件</span>
 </div>
 <p class="finding-section-note">候補件数から更新の可否や解消数は判断できません。手入力の配備情報は集計や照合には使いません。</p>
-{{with .First}}<p class="finding-section-note">同じ CVE の検索結果の<a href="{{$.FirstURL}}#action-{{.ID}}">先頭の記録（{{findingOrUnknown .Source}} · {{findingOrUnknown .AssetNativeID}}）</a>との差を各ページに表示します。記録がない場合も解消や未検出とは判断できません。</p>{{end}}
+{{with .First}}<p class="finding-section-note">同じ CVE の検索結果の<a href="{{$.FirstURL}}#action-{{.ID}}">先頭の記録（{{template "actionSource" .}} · {{findingOrUnknown .AssetNativeID}}）</a>との差を各ページに表示します。記録がない場合も解消や未検出とは判断できません。</p>{{end}}
 <details class="finding-target">
   <summary>更新候補の数え方</summary>
   <p>検出中で修正版が記録されたパッケージのうち、記録版と修正版が同じもの、対応終了・リスク受容済みのものを除いて数えます。現在の配備状況や更新可否は未確認です。</p>
@@ -30,8 +32,8 @@
   <div class="finding-next"><h2>{{if .Candidate}}更新候補　{{end}}{{.Heading}}</h2>{{if gt (len .Rows) 1}}<span>同じ更新対象の記録 {{len .Rows}}件</span>{{end}}</div>
   {{range .Rows}}
   <article class="finding-target" id="action-{{.ID}}">
-    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{end}}</h3>
-    <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}</p>
+    <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}{{template "trivyAssetType" .}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{end}}</h3>
+    <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{template "actionSource" .}}{{with overviewAlertNumber .FindingView}} · アラート {{.}}{{end}}</p>
     <dl class="finding-row-states">
       {{if eq .Category "vulnerability"}}
       <div><dt>検出したパッケージ</dt>
@@ -41,10 +43,10 @@
       {{end}}
       <div><dt>配備情報</dt>
         {{range .Context.Entries}}<dd>手入力　{{.Environment}}{{with .DeployedVersion}} · 配備版 {{.}}{{end}}</dd>{{end}}
-        <dd><a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}配備情報を編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}環境を確認・入力{{end}}</a></dd>
+        <dd><a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}配備情報を編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}環境を確認・入力{{end}}{{template "actionLinkContext" .}}</a></dd>
       </div>
       <div><dt>保存済みの参照</dt>
-        <dd>Issue {{if .IssueIDs}}<a href="{{.DetailURL}}#linear">{{range $i,$id := .IssueIDs}}{{if $i}}、{{end}}{{$id}}{{end}}</a>{{else}}未確認{{end}}</dd>
+        <dd>Issue {{if .IssueIDs}}<a href="{{.DetailURL}}#linear">{{range $i,$id := .IssueIDs}}{{if $i}}、{{end}}{{$id}}{{end}}{{template "actionLinkContext" .}}</a>{{else}}未確認{{end}}</dd>
         <dd>PR {{if .PRNumber}}{{.AssetNativeID}}#{{.PRNumber}}{{else}}未確認{{end}}</dd>
       </div>
     </dl>
@@ -66,10 +68,10 @@
       </dl>
     </details>
     <nav class="finding-jumps" aria-label="記録 {{.ID}}">
-      <a href="{{.DetailURL}}">詳細</a>
-      <a href="{{.DetailURL}}#audit">観測の根拠</a>
-      <a href="{{.DetailURL}}#events">対応履歴</a>
-      {{with .CVEURL}}<a href="{{.}}">同じ CVE の全資産</a>{{end}}
+      <a href="{{.DetailURL}}">詳細{{template "actionLinkContext" .}}</a>
+      <a href="{{.DetailURL}}#audit">観測の根拠{{template "actionLinkContext" .}}</a>
+      <a href="{{.DetailURL}}#events">対応履歴{{template "actionLinkContext" .}}</a>
+      {{if .CVEURL}}<a href="{{.CVEURL}}">同じ CVE の全資産<span class="assistive">　{{.VulnerabilityID}}</span></a>{{end}}
     </nav>
   </article>
   {{end}}
@@ -82,4 +84,30 @@
   <span class="pagination-info">候補とその他の記録 {{len .Groups}}件 ／ 全{{.TotalCards}}件</span>
   {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">次へ</a>{{end}}
 </nav>
+{{if .Groups}}
+<script id="action-history" data-cfasync="false">
+  document.addEventListener('click', event => {
+    const link = document.activeElement;
+    const pointer = event.pointerType ?? event.detail;
+    if (pointer || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !link.matches('article.finding-target .finding-jumps a:first-child') || !link.contains(event.target)) return;
+    history.replaceState({ ...history.state, boardDetail: link.closest('article').id }, '');
+  });
+  window.addEventListener('pageshow', event => {
+    if (!history.state?.boardDetail) return;
+    const { boardDetail, ...rest } = history.state;
+    history.replaceState(rest, '');
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const link = document.getElementById(boardDetail)?.querySelector('.finding-jumps a:first-child');
+      if (!link) return;
+      const { x, y, width, height } = link.getBoundingClientRect();
+      if (link.contains(document.elementFromPoint(x + width / 2, y + height / 2))) {
+        link.focus({ preventScroll: true });
+      }
+    });
+  });
+</script>
+{{end}}
 {{end}}

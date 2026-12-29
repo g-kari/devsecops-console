@@ -1,3 +1,4 @@
+import { interaction } from './interaction.js';
 import { expect } from 'storybook/test';
 
 export default { id: 'findings', title: '画面例/対応一覧' };
@@ -8,25 +9,25 @@ const rows = [
     id: 'A01', asset: 'demo/checkout', environment: '本番', severity: 'high', status: 'active',
     task: '配備版と修正版を照合', reason: '検出元に修正版の記録があります。配備状況は未確認です。',
     title: '決済 API の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
-    source: 'dependabot', observed: '10:42', epss: '3.2%（最新）',
+    source: 'dependabot', alertNumber: 41, observed: '10:42', epss: '3.2%（最新）',
   },
   {
     id: 'A02', asset: 'demo/worker', environment: '検証', severity: 'high', status: 'resolved',
     task: '解消の根拠を確認', reason: '検出元では解決済みです。反映と再検査の記録を確認してください。',
     title: '受注処理の依存関係', version: 'quartz 3.2.1 → 3.2.4', cve: 'CVE-2099-0001',
-    source: 'trivy', observed: '10:16', epss: '3.2%（最新）',
+    source: 'trivy', assetType: 'container_image', observed: '10:16', epss: '3.2%（最新）',
   },
   {
     id: 'A03', asset: 'demo/checkout', environment: '本番', severity: 'medium', status: 'active',
     task: '利用中の版を確認', reason: '修正版の記録がなく、配備状況は未確認です。',
     title: '帳票出力の依存関係', version: 'print-sample 1.0.0', cve: '',
-    source: 'trivy', observed: '09:34',
+    source: 'trivy', assetType: 'filesystem', observed: '09:34',
   },
   {
     id: 'A04', asset: 'demo/catalog', environment: '開発', severity: 'low', status: 'suppressed',
     task: '抑制の理由を確認', reason: '検出元で抑制中です。対象と理由を確認してください。',
     title: '商品データの変換処理', version: 'sample-csv 1.4.1', cve: 'CVE-2099-0002',
-    source: 'dependabot', observed: '09:05',
+    source: 'dependabot', alertNumber: 42, observed: '09:05',
   },
 ];
 const views = { list: '最終検出順', action: '作業別', asset: '資産別', environment: '環境別', cve: 'CVE別', focus: '1件ずつ' };
@@ -53,18 +54,26 @@ function evidence(row) {
   </dl>`;
 }
 
-function entry(row) {
+function identityContext(row) {
+  return row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
+}
+
+function entry(row, mode) {
+  const alert = (mode === 'list' || mode === 'cve') && row.source === 'dependabot' && row.alertNumber
+    ? `<span class="assistive">　アラート ${row.alertNumber}</span>` : '';
+  const assetType = row.source === 'trivy' && row.assetType ? `<span class="assistive">　種別 ${row.assetType}</span>` : '';
   const [name, version, , fixed] = row.version.split(' ');
   const reason = row.status === 'active' ? (fixed ? '配備状況は未確認' : '修正版の記録なし。配備状況は未確認') : row.reason;
   return `<li><article class="finding-item">
     <div class="finding-identity">
-      <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}</a>
-      <span class="finding-env">${row.environment}</span>
+      <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}${identityContext(row)}</a>
+      ${environmentLinks(row, name, alert)}
     </div>
     <div class="finding-item-main">
       <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
         <span class="finding-labels">
           <span class="finding-subject">
+            ${row.source === 'trivy' && row.assetType ? `<span class="finding-reference" aria-hidden="true">trivy · ${row.assetType}</span>` : ''}
             <strong>${name}</strong>
             ${version ? '<span>検出時の版 ' + version + '</span>' : ''}
             ${fixed ? '<span>修正版 ' + fixed + '</span>' : ''}
@@ -72,6 +81,7 @@ function entry(row) {
           </span>
           <span class="finding-guidance"><span class="finding-task">${row.task}</span> <span class="finding-why">${reason}</span></span>
         </span>
+        ${alert}<span class="assistive">　資産 ${row.asset}　検出元 ${row.source}</span>${assetType}
       </a></h3>
     </div>
     <div class="finding-status">
@@ -79,7 +89,7 @@ function entry(row) {
       <span>${statuses[row.status]}</span>
     </div>
     <details class="finding-origin">
-      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span></summary>
+      <summary><span class="finding-record-label">指標と記録</span><span class="finding-record-title">${row.source} · 2099-05-10 ${row.observed} UTC</span>${alert ? `<span class="assistive">　${row.asset} アラート ${row.alertNumber}</span>` : assetType}</summary>
       <div class="finding-source-note"><p>${row.title}</p><p>${row.reason}</p></div>
       ${evidence(row)}
     </details>
@@ -111,7 +121,10 @@ function controls() {
         <div class="field">
           <label for="finding-source">検出元</label>
           <input id="finding-source" name="source" type="text" maxlength="64" list="finding-sources" placeholder="すべて">
-          <datalist id="finding-sources"><option value="dependabot"><option value="trivy"></datalist>
+          <datalist id="finding-sources">
+            <option value="dependabot"><option value="trivy">
+            <option value="github_code_scanning"><option value="github_secret_scanning">
+          </datalist>
         </div>
         <div class="field">
           <label for="finding-severity">深刻度</label>
@@ -161,6 +174,8 @@ function matches(row, filter) {
 const empty = '一致する Finding がありません';
 const retry = '検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。';
 
+const previewTitles = { actions: '修正候補', saved: '保存検索' };
+
 function results(mode, filtered, start, limit, status) {
   const items = filtered.slice(start, start + limit);
   const group = groups[mode];
@@ -171,13 +186,17 @@ function results(mode, filtered, start, limit, status) {
   const count = status => items.filter(row => row.status === status).length;
   return `<div class="section-heading finding-list-header">
       <h2 id="findings-heading" tabindex="-1">${heading}</h2>
-      <a href="#findings-heading" data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
+      <div class="page-actions">
+        <a id="queue-actions" data-preview="actions">${previewTitles.actions}</a>
+        <a id="queue-saved" href="#/findings/saved" data-preview="saved">${previewTitles.saved}</a>
+        <a data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
+      </div>
     </div>
     ${group && items.length ? '<p class="finding-section-note">このページの記録を分類しています。</p>' : ''}
     ${!items.length ? `<div class="finding-empty"><h3>${empty}</h3><p>${retry}</p><a class="btn btn-ghost" data-reset href="#finding-q">すべての Findings を見る</a></div>` :
       Object.entries(sections).map(([name, records]) => `
         ${name ? `<div class="finding-group-heading"><strong>${name}</strong><span>${records.length} 件</span></div>` : ''}
-        <ul class="finding-list">${records.map(entry).join('')}</ul>`).join('')}
+        <ul class="finding-list">${records.map(row => entry(row, mode)).join('')}</ul>`).join('')}
     <nav class="pagination" aria-label="Findings のページ">
       ${start ? `<button type="button" class="btn btn-ghost interactive-scale" data-step="-1">${mode === 'focus' ? '前の1件' : '前へ'}</button>` : ''}
       <span class="pagination-info">${range}</span>
@@ -214,8 +233,20 @@ function factBody(row, key) {
   }
   if (key === 'summary') return '<p>未提供。原文は検出元の記録で確認してください。</p>';
   if (key === 'audit') return '<p>未確認。この資産の配備版と照合した監査結果はありません。</p>';
-  if (key === 'events') return `<p>2099-05-10 ${row.observed} UTC</p>
-    <p>検出元での状態は「${statuses[row.status]}」です。社内の判断は未確認です。</p>`;
+  if (key === 'events') {
+    const events = [
+      { time: `2099-05-10T${row.observed}:00Z`, type: '検出元の状態を記録', after: statuses[row.status], id: `demo-${row.id}-02` },
+      { time: '2099-05-10T08:00:00Z', type: '検出を登録', after: `${row.asset}/${row.id}`, id: `demo-${row.id}-01` },
+    ];
+    return `<ol class="investigation-timeline" aria-label="対応履歴">
+      ${events.map(({ time, type, after, id }, index) => `
+        <li><span class="text-muted">${time}</span><strong>${type}</strong>
+          <dl><div><dt>記録者</dt><dd>${row.source}</dd></div>
+          <div><dt>変更前</dt><dd>記録なし</dd></div>
+          <div><dt>変更後</dt><dd>${after}</dd></div></dl>
+          <details><summary aria-label="イベントIDを確認（${type}、${time}、${index + 1}件目）">イベントIDを確認</summary><code>${id}</code></details></li>`).join('')}
+    </ol>`;
+  }
   return `<dl class="fc-facts">
     <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
     <div><dt>最終検出</dt><dd>2099-05-10 ${row.observed} UTC</dd></div>
@@ -223,7 +254,29 @@ function factBody(row, key) {
   </dl><p>検出元の版から、実際の配備状況は判断できません。</p>`;
 }
 
-function queue({ view, expanded = false } = {}) {
+const deploymentFields = `
+  <div class="field deployment-name">
+    <label for="demo-env">環境名（必須）</label>
+    <input id="demo-env" name="env" type="text" required maxlength="64" aria-describedby="demo-env-error" placeholder="例　本番、検証、開発">
+    <span id="demo-env-error" role="alert"></span>
+  </div>
+  <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" maxlength="128" placeholder="未確認"></div>
+  <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
+  <button class="btn btn-primary" type="submit">保存して戻る</button>`;
+
+function environmentLinks(row, name, alert) {
+  if (!row.editable) return `<span class="finding-env">${row.environment}</span>`;
+  const label = row.manual ? '編集・追加' : row.environment ? '配備情報を入力' : '<span aria-hidden="true">＋ </span>環境を入力';
+  const manual = document.createElement('span');
+  manual.className = 'deployment-manual';
+  if (row.manual) manual.textContent = [row.manual.env, row.manual.version].filter(Boolean).join(' · ') + '（手入力）';
+  return `<div class="finding-env">
+    ${row.environment ? '<span>' + row.environment + '</span>' : ''}${row.manual ? manual.outerHTML : ''}
+    <a class="deployment-edit" id="deployment-${row.id}" data-deployment="${row.id}" href="#heading-deployment"><span class="deployment-label">${label}</span><span class="assistive">　${row.asset} ${name} ${row.cve}</span>${alert}${identityContext(row)}</a>
+  </div>`;
+}
+
+function queue({ view, expanded = false, records = rows } = {}) {
   const root = document.createElement('div');
   const list = document.createElement('div');
   root.className = 'fc-board';
@@ -249,7 +302,7 @@ function queue({ view, expanded = false } = {}) {
   function openPane(opener, kind, title, backLabel, content, tools = '') {
     const parent = opener.closest('.fc-pane');
     trimAfter(parent);
-    (opener.closest('.finding-item') || opener).setAttribute('aria-current', 'true');
+    opener.setAttribute('aria-current', 'true');
     const pane = document.createElement('section');
     pane.className = 'fc-pane fc-' + kind;
     pane.setAttribute('aria-labelledby', 'heading-' + kind);
@@ -267,8 +320,32 @@ function queue({ view, expanded = false } = {}) {
     return pane;
   }
 
+  function openDeployment(link) {
+    const row = records.find(item => item.id === link.dataset.deployment);
+    let caption = '';
+    if (row.source === 'trivy' && row.assetType) {
+      caption = ` <span class="finding-caption">種別 ${row.assetType}</span>`;
+    } else if (row.source === 'dependabot' && row.alertNumber) {
+      caption = ` <span class="finding-caption">アラート ${row.alertNumber}</span>`;
+    }
+    const pane = openPane(link, 'deployment', '環境と配備情報' + caption, '対応一覧へ戻る',
+      `<form class="deployment-fields">${deploymentFields}</form>`);
+    pane.querySelector('.fc-meta').textContent = [row.asset, row.source].join(' · ');
+    const editor = pane.querySelector('form');
+    for (const [key, value] of Object.entries(row.manual || {})) editor.elements[key].value = value;
+    editor.elements.env.pattern = '.*\\S.*';
+    editor.onsubmit = event => {
+      event.preventDefault();
+      row.manual = Object.fromEntries(new FormData(editor));
+      row.manual.env = row.manual.env.trim();
+      row.manual.version = row.manual.version.trim();
+      show(start);
+      list.querySelector('#' + link.id).focus();
+    };
+  }
+
   function openDecision(link) {
-    const row = rows.find(item => item.id === link.dataset.record);
+    const row = records.find(item => item.id === link.dataset.record);
     const links = [...list.querySelectorAll('[data-record]')];
     const index = links.indexOf(link);
     const tools = `<span>
@@ -280,13 +357,18 @@ function queue({ view, expanded = false } = {}) {
     const factLink = key => `<a class="fc-link" id="open-${key}" data-fact="${key}" href="#heading-fact">${facts[key]}</a>`;
     const decision = openPane(link, 'decision', row.title, '対応一覧へ戻る', `
       <h3>次にすること</h3><p><strong>${row.task}</strong></p><p>${row.reason}</p>
-      ${factLink('deployment')}
+      <nav class="investigation-rail" aria-label="調査の切り替え">
+        ${factLink('deployment')}${factLink('summary')}${factLink('events')}
+      </nav>
       <h3>判断の根拠</h3>
       <dl class="fc-facts">
         <div><dt>検出元の記録</dt><dd>${row.version}</dd></div>
         <div><dt>未確認</dt><dd>実際の配備版</dd></div>
       </dl>
-      ${factLink('summary')}${factLink('audit')}${factLink('linear')}${factLink('events')}`, tools);
+      ${factLink('audit')}${factLink('linear')}`, tools);
+    const count = document.createElement('span');
+    count.textContent = '2件';
+    decision.querySelector('#open-events').append(count);
     decision.querySelector('.fc-meta').textContent = meta;
     for (const button of decision.querySelectorAll('[data-move]')) {
       button.onclick = () => openDecision(links[index + Number(button.dataset.move)]);
@@ -314,9 +396,21 @@ function queue({ view, expanded = false } = {}) {
     trimAfter(list);
     start = offset;
     select.value = mode;
-    const filtered = rows.filter(row => matches(row, filter));
+    const filtered = records.filter(row => matches(row, filter));
     list.querySelector('.finding-count').textContent = filtered.length + '件';
     list.querySelector('.finding-results').innerHTML = results(mode, filtered, start, limit(), filter.source_status);
+    // Mirror the queue routes as fragments so the preview never requests a console page.
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value));
+    if (mode !== 'list') query.set('view', mode);
+    query.set('offset', '0');
+    const actions = new URLSearchParams(query);
+    if (start) actions.set('queue_offset', start);
+    actions.sort();
+    list.querySelector('#queue-actions').href = '#/findings/actions?' + actions;
+    if (filter.source_status) query.delete('source_status');
+    else query.set('source_status', 'active');
+    query.sort();
+    list.querySelector('[data-status]').href = '#/findings?' + query;
     more.open = false;
     const labels = { q: '検索', source: '検出元', severity: '深刻度', source_status: '状態', asset_id: '資産', cve: 'CVE' };
     const keys = Object.keys(labels).filter(key => filter[key]);
@@ -349,7 +443,17 @@ function queue({ view, expanded = false } = {}) {
     const target = event.target.closest('a, button');
     if (!target) return;
     const { step, record, asset, reset } = target.dataset;
-    if (target.hasAttribute('data-status')) {
+    if (Object.hasOwn(previewTitles, target.dataset.preview)) {
+      event.preventDefault();
+      const pane = openPane(target, 'destination', previewTitles[target.dataset.preview], '対応一覧へ戻る',
+        '<p>この見本ではリンク先だけを確認できます。</p>');
+      pane.querySelector('.fc-meta').textContent = target.hash.slice(1);
+      if (target.dataset.preview === 'actions') {
+        const guide = document.createElement('p');
+        guide.textContent = '実画面では「詳細」を Enter で開き、ブラウザーで戻ると、元の「詳細」が見えていればそこから操作を続けられます。Tab で「観測の根拠」、Shift+Tab で「出典と根拠」に移ります。';
+        pane.append(guide);
+      }
+    } else if (target.hasAttribute('data-status')) {
       event.preventDefault();
       filter.source_status = filter.source_status ? '' : 'active';
       form.elements.source_status.value = filter.source_status;
@@ -365,6 +469,9 @@ function queue({ view, expanded = false } = {}) {
       filter = readFilter();
       show();
       list.querySelector(asset ? 'h2' : '#finding-q').focus();
+    } else if (target.dataset.deployment) {
+      event.preventDefault();
+      openDeployment(target);
     } else if (record) {
       event.preventDefault();
       openDecision(target);
@@ -383,20 +490,54 @@ export const Queue = {
   args: { view: 'list' },
   argTypes: { view: { name: '観点', options: Object.keys(views), control: { type: 'select', labels: views } } },
   render: queue,
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, canvasElement, userEvent }) => {
     const view = canvas.getByRole('combobox', { name: '観点' });
     const change = canvas.getByRole('button', { name: '切り替え' });
     const initial = view.value;
+    const checkLinks = async (query, status, offset = '') => {
+      const links = canvasElement.querySelectorAll('.finding-list-header a');
+      await expect(links).toHaveLength(3);
+      await expect(links[0]).toHaveAccessibleName('修正候補');
+      await expect(links[0]).toHaveAttribute('href', '#/findings/actions?limit=50&offset=0' + offset + query);
+      await expect(links[1]).toHaveAccessibleName('保存検索');
+      await expect(links[1]).toHaveAttribute('href', '#/findings/saved');
+      await expect(links[2]).toHaveAccessibleName(status ? '全状態を表示' : '検出中のみ');
+      await expect(links[2]).toHaveAttribute('href', '#/findings?limit=50&offset=0' +
+        (status ? query.replace('&source_status=active', '') : '&source_status=active' + query));
+    };
+    const viewQuery = initial === 'list' ? '' : '&view=' + initial;
+    await checkLinks(viewQuery, false);
     await userEvent.click(canvas.getByRole('link', { name: '検出中のみ' }));
     await expect(canvas.getByText('2件')).toBeVisible();
+    await checkLinks('&source_status=active' + viewQuery, true);
     await userEvent.click(canvas.getByRole('link', { name: '全状態を表示' }));
     await userEvent.selectOptions(view, 'cve');
     await userEvent.click(change);
     await expect(canvas.getByText('CVE の指定なし')).toBeVisible();
     await expect(canvas.getAllByRole('article')).toHaveLength(rows.length);
+    for (const row of rows) {
+      const name = row.asset + (row.source === 'trivy' ? ' 種別 ' + row.assetType : '');
+      await expect(canvas.getByRole('link', { name })).toBeVisible();
+    }
+    const sameCVE = canvas.getAllByRole('link', { name: /CVE-2099-0001/ });
+    await expect(sameCVE).toHaveLength(2);
+    for (const record of sameCVE) {
+      const row = rows.find(item => item.id === record.dataset.record);
+      if (row.source === 'dependabot') {
+        await expect(record).toHaveAccessibleName(new RegExp('アラート ' + row.alertNumber + '\\s+資産 '));
+      }
+      const suffix = row.source === 'trivy' ? '\\s+種別 ' + row.assetType : '';
+      await expect(record).toHaveAccessibleName(new RegExp('資産 ' + row.asset + '\\s+検出元 ' + row.source + suffix + '$'));
+    }
+    for (const row of rows) {
+      const summary = canvasElement.querySelector('#record-' + row.id).closest('article').querySelector('.finding-origin summary');
+      const suffix = row.source === 'trivy' ? ' 種別 ' + row.assetType : ' ' + row.asset + ' アラート ' + row.alertNumber;
+      await expect(summary).toHaveTextContent(row.source + ' · 2099-05-10 ' + row.observed + ' UTC' + suffix);
+    }
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
     await userEvent.click(canvas.getByRole('button', { name: '次の1件' }));
+    await checkLinks('&view=focus', false, '&queue_offset=1');
     await expect(canvas.getAllByRole('article')).toHaveLength(1);
     await expect(canvas.getByText('解消の根拠を確認')).toBeVisible();
     await userEvent.click(canvas.getByText('絞り込み'));
@@ -421,13 +562,13 @@ export const Queue = {
     await userEvent.click(change);
     change.blur();
     window.scrollTo({ top: 0, behavior: 'instant' });
-  },
+  }),
 };
 
 export const Columns = {
   name: '対応判断と配備記録',
   render: () => queue({ view: 'list', expanded: true }),
-  play: async ({ canvas, userEvent }) => {
+  play: interaction(async ({ canvas, userEvent }) => {
     const link = name => canvas.getByRole('link', { name });
     const heading = name => canvas.getByRole('heading', { name });
     await expect(heading('配備記録')).toBeVisible();
@@ -447,6 +588,27 @@ export const Columns = {
     await expect(link('Linear の課題')).toHaveFocus();
     await userEvent.click(canvas.getByRole('button', { name: '次の案件' }));
     await expect(heading('受注処理の依存関係')).toBeVisible();
+    const history = canvas.getByRole('link', { name: /対応履歴.*2件/ });
+    history.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(heading('対応履歴')).toHaveFocus();
+    await expect(canvas.getByRole('list', { name: '対応履歴' }).children).toHaveLength(2);
+    const [ref, older] = canvas.getAllByText('イベントIDを確認');
+    await expect(ref).toHaveAccessibleName('イベントIDを確認（検出元の状態を記録、2099-05-10T10:16:00Z、1件目）');
+    await expect(older).toHaveAccessibleName('イベントIDを確認（検出を登録、2099-05-10T08:00:00Z、2件目）');
+    await userEvent.click(ref);
+    await expect(canvas.getByText('demo-A02-02')).toBeVisible();
+    await expect(canvas.getByText('demo-A02-01')).not.toBeVisible();
+    await userEvent.click(ref);
+    await expect(ref).toHaveFocus();
+    await expect(canvas.getByText('demo-A02-02')).not.toBeVisible();
+    await userEvent.tab();
+    await expect(older).toHaveFocus();
+    await userEvent.click(older);
+    await expect(older).toHaveFocus();
+    await expect(canvas.getByText('demo-A02-01')).toBeVisible();
+    await userEvent.click(link('対応判断へ戻る'));
+    await expect(history).toHaveFocus();
     await userEvent.click(link('監査結果'));
     await expect(heading('監査結果')).toBeVisible();
     await expect(canvas.queryByRole('link', { name: '元の記録' })).toBeNull();
@@ -454,7 +616,7 @@ export const Columns = {
     await userEvent.click(canvas.getByRole('button', { name: '前の案件' }));
     await userEvent.click(link('配備記録'));
     await expect(heading('配備記録')).toHaveFocus();
-  },
+  }),
 };
 
 export const Empty = {
@@ -480,29 +642,40 @@ export const DeploymentEntry = {
     el.innerHTML = `
       <h1>demo/checkout</h1>
       <p>quartz ／ CVE-2099-0001</p>
+      <p class="field-hint">実画面で同じ環境の保存が競合すると、案内に環境名が出ます。対象が残っていれば Tab で「現在の配備情報を確認」を選び、Enter でその環境の配備版に移動できます。配備版と公開範囲の読み上げ名でも環境名を確認できます。</p>
       <div data-entries aria-live="polite"></div>
-      <button class="btn btn-ghost" type="button">＋ 環境を入力</button>
+      <button class="btn btn-ghost" type="button"><span aria-hidden="true">＋ </span>環境を入力<span class="assistive">　demo/checkout quartz CVE-2099-0001</span>${identityContext(rows[2])}</button>
       <section class="deployment-entry" hidden>
-        <h2>環境と配備情報</h2>
+        <h2>環境と配備情報 <span class="finding-caption">種別 ${rows[2].assetType}</span></h2>
         <form class="deployment-fields">
-          <div class="field deployment-name"><label for="demo-env">環境名（必須）</label><input id="demo-env" name="env" type="text" required maxlength="64" placeholder="例　本番、検証、開発"></div>
-          <div class="field"><label for="demo-version">配備版（任意）</label><input id="demo-version" name="version" type="text" placeholder="未確認"></div>
-          <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
-          <button class="btn btn-primary" type="submit">保存して戻る</button>
+          ${deploymentFields}
         </form>
       </section>`;
     const add = el.querySelector('button');
     const panel = el.querySelector('section');
     const form = el.querySelector('form');
+    const environment = form.querySelector('#demo-env');
+    const error = form.querySelector('#demo-env-error');
+    environment.oninput = () => {
+      environment.setCustomValidity('');
+      error.textContent = '';
+    };
     add.onclick = () => {
       panel.hidden = false;
-      form.querySelector('input').focus();
+      environment.focus();
     };
     form.onsubmit = (event) => {
       event.preventDefault();
       const fields = new FormData(form);
+      const name = environment.value.trim();
+      if (!name) {
+        error.textContent = '環境名には空白以外の文字を入力してください。';
+        environment.setCustomValidity(error.textContent);
+        environment.focus();
+        return;
+      }
       const line = document.createElement('p');
-      line.textContent = [fields.get('env'), fields.get('version') || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
+      line.textContent = [name, fields.get('version').trim() || '配備版未確認', fields.get('exposure'), '手入力'].join(' ／ ');
       el.querySelector('[data-entries]').append(line);
       form.reset();
       panel.hidden = true;
@@ -511,11 +684,148 @@ export const DeploymentEntry = {
     };
     return el;
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /環境を入力/ }));
-    await userEvent.type(canvas.getByLabelText('環境名（必須）'), '本番');
+  play: interaction(async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: '環境を入力 demo/checkout quartz CVE-2099-0001 種別 filesystem' }));
+    await expect(canvas.getByRole('heading', { name: '環境と配備情報 種別 filesystem' })).toBeVisible();
+    const environment = canvas.getByLabelText('環境名（必須）');
+    const version = canvas.getByLabelText('配備版（任意）');
+    await userEvent.type(environment, '　 ');
+    await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+    await expect(environment).toHaveFocus();
+    await expect(environment).toBeInvalid();
+    await expect(canvas.getByRole('alert')).toHaveTextContent('空白以外');
+    await expect(version).toHaveAttribute('maxlength', '128');
+    await userEvent.clear(environment);
+    await userEvent.type(environment, ' 本番　');
+    await userEvent.type(version, '　 ');
+    await expect(environment).toBeValid();
     await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
     await expect(canvas.getByText(/本番 ／ 配備版未確認/)).toBeVisible();
+    await expect(canvas.getByText(/本番 ／ 配備版未確認/).textContent).toBe('本番 ／ 配備版未確認 ／ 未確認 ／ 手入力');
     await expect(canvas.getByRole('button', { name: '別の環境を追加' })).toHaveFocus();
+  }),
+};
+
+export const SamePackageAlerts = {
+  name: '同じパッケージの別アラート',
+  args: { action: '配備情報を入力' },
+  argTypes: { action: { name: '操作', options: ['環境を入力', '配備情報を入力', '編集・追加'], control: 'select' } },
+  render: ({ action }) => {
+    const root = document.createElement('div');
+    root.className = 'finding-list';
+    root.innerHTML = [41, 42].map(number => `
+      <article class="finding-item">
+        <div class="finding-identity">
+          <span>demo/checkout</span>
+          <div class="finding-env">
+            ${action === '環境を入力' ? '' : '<span>本番</span>'}
+            <a class="deployment-edit" href="#record-${number}">${action}<span class="assistive">　demo/checkout quartz CVE-2099-0001</span><span class="assistive">　アラート ${number}</span></a>
+          </div>
+        </div>
+        <h3 id="record-${number}" tabindex="-1">quartz CVE-2099-0001<span class="assistive">　アラート ${number}</span></h3>
+      </article>`).join('');
+    return root;
   },
+  play: interaction(async ({ canvas, args }) => {
+    for (const number of [41, 42]) {
+      const name = args.action + ' demo/checkout quartz CVE-2099-0001 アラート ' + number;
+      await expect(canvas.getByRole('link', { name })).toHaveAttribute('href', '#record-' + number);
+    }
+  }),
+};
+
+export const SameNativeID = {
+  name: '同名の Trivy 資産',
+  render: () => queue({ view: 'cve', records: [
+    rows[1],
+    { ...rows[1], id: 'A05', assetType: 'filesystem' },
+  ] }),
+  play: interaction(async ({ canvas }) => {
+    for (const kind of ['container_image', 'filesystem']) {
+      const label = canvas.getByText('trivy · ' + kind);
+      await expect(label).toBeVisible();
+      await expect(label.closest('a')).toHaveTextContent('quartz');
+      await expect(label.closest('a')).toHaveTextContent('CVE-2099-0001');
+    }
+  }),
+};
+
+// Keep Dependabot targets distinct when all three actions become 編集・追加.
+const deploymentCases = [
+  { ...rows[1], id: 'D1', assetType: 'filesystem' },
+  { ...rows[1], id: 'D2' },
+  { ...rows[1], id: 'D3', asset: 'demo/legacy', assetType: '' },
+  { ...rows[0], id: 'D4', assetType: 'repository' },
+];
+
+export const DeploymentLinks = {
+  name: '通常一覧の環境入力と編集',
+  render: () => {
+    const states = [
+      { alert: {}, state: {} },
+      { alert: { alertNumber: 42 }, state: { environment: '検証' } },
+      { alert: { asset: 'other/checkout' }, state: { manual: { env: '本番' } } },
+    ];
+    const records = states.flatMap(({ alert, state }, index) => deploymentCases.map(row => ({
+      ...row, ...(row.source === 'dependabot' ? alert : {}),
+      id: row.id + '-' + index, environment: '', editable: true, ...state,
+    })));
+    return queue({ records });
+  },
+  play: interaction(async ({ canvas, userEvent }) => {
+    const articles = canvas.getAllByRole('article');
+    await expect(articles).toHaveLength(12);
+    const actions = ['環境を入力', '配備情報を入力', '編集・追加'];
+    const alerts = [['demo/checkout', 41], ['demo/checkout', 42], ['other/checkout', 41]];
+    const suffixes = [' 種別 filesystem', ' 種別 container_image', '', ''];
+    for (const [i, article] of articles.entries()) {
+      const [asset, edit, detail] = article.querySelectorAll('a');
+      const action = actions[Math.floor(i / 4)];
+      const assetSuffix = suffixes[i % 4];
+      const [repo, number] = alerts[Math.floor(i / 4)];
+      const actionSuffix = i % 4 === 3 ? ' アラート ' + number : assetSuffix;
+      const nativeID = i % 4 === 3 ? repo : deploymentCases[i % 4].asset;
+      await expect(asset).toHaveAccessibleName(nativeID + assetSuffix);
+      await expect(edit).toBeVisible();
+      await expect(edit).toHaveAccessibleName(action + ' ' + nativeID + ' quartz CVE-2099-0001' + actionSuffix);
+      await expect(edit.querySelector('.deployment-label')).toHaveTextContent(i < 4 ? '＋ 環境を入力' : action);
+      asset.focus();
+      await userEvent.tab();
+      await expect(edit).toHaveFocus();
+      await userEvent.tab();
+      await expect(detail).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      await expect(edit).toHaveFocus();
+    }
+    const view = canvas.getByRole('combobox', { name: '観点' });
+    for (const mode of ['cve', 'asset', 'list']) {
+      await userEvent.selectOptions(view, mode);
+      await userEvent.click(canvas.getByRole('button', { name: '切り替え' }));
+      for (const [i, action] of actions.entries()) {
+        const [repo, number] = alerts[i];
+        const name = action + ' ' + repo + ' quartz CVE-2099-0001' + (mode === 'asset' ? '' : ' アラート ' + number);
+        await expect(canvas.getByRole('link', { name })).toBeVisible();
+      }
+    }
+    const link = (action, repo, number) => canvas.getByRole('link', {
+      name: action + ' ' + repo + ' quartz CVE-2099-0001 アラート ' + number, exact: true,
+    });
+    for (const [i, [repo, number]] of alerts.entries()) {
+      await userEvent.click(link(actions[i], repo, number));
+      await userEvent.type(canvas.getByLabelText('配備版（任意）'), 'v' + i);
+      const env = canvas.getByLabelText('環境名（必須）');
+      await userEvent.clear(env);
+      await userEvent.type(env, ' 検証' + i + ' ');
+      await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+      await expect(link('編集・追加', repo, number)).toHaveFocus();
+    }
+    for (const [i, [repo, number]] of alerts.entries()) {
+      await userEvent.click(link('編集・追加', repo, number));
+      await expect(canvas.getByRole('heading', { name: '環境と配備情報 アラート ' + number })).toHaveFocus();
+      await expect(canvas.getByText(repo + ' · dependabot')).toBeVisible();
+      await expect(canvas.getByLabelText('環境名（必須）')).toHaveValue('検証' + i);
+      await expect(canvas.getByLabelText('配備版（任意）')).toHaveValue('v' + i);
+      await userEvent.click(canvas.getByRole('link', { name: '対応一覧へ戻る' }));
+    }
+  }),
 };

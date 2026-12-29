@@ -33,7 +33,10 @@ func nativeConsoleRequest(t *testing.T, srv *Server, method, target string, stat
 		}
 		return body
 	}
-	for _, bad := range []string{"<script", "fonts.googleapis.com", "fonts.gstatic.com", "EventSource", `method="post"`, "/approve", "/reject", "#ZgotmplZ"} {
+	if !nativeScriptsAllowed(method, target, status, body) {
+		t.Errorf("%s %s: unexpected native page script or missing history helper", method, target)
+	}
+	for _, bad := range []string{"fonts.googleapis.com", "fonts.gstatic.com", "EventSource", `method="post"`, "/approve", "/reject", "#ZgotmplZ"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("native page contains forbidden or invalid content %q", bad)
 		}
@@ -315,6 +318,22 @@ func TestNativeConsoleEvidenceHistoryIsBoundedAndTruncationIsVisible(t *testing.
 	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/"+id, http.StatusOK)
 	if strings.Count(body, "最新 200 件のみ表示しています") != 2 || strings.Count(body, "Fingerprint:") != 200 {
 		t.Fatal("bounded evidence or separate truncation messages missing")
+	}
+	if strings.Count(body, ">イベントIDを確認</summary>") != len(detail.Events) ||
+		!strings.Contains(body, "<code>"+detail.Events[0].ID+"</code>") {
+		t.Fatal("event references missing")
+	}
+	for i, event := range detail.Events {
+		want := fmt.Sprintf(`<summary aria-label="イベントIDを確認（%s、%s、%d件目）">イベントIDを確認</summary><code>%s</code>`,
+			event.EventType, nativeFindingTime(event.Timestamp), i+1, event.ID)
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing contextual disclosure for event %d", i+1)
+		}
+	}
+	for _, label := range []string{"記録者", "変更前", "変更後"} {
+		if strings.Count(body, "<dt>"+label+"</dt>") != len(detail.Events) {
+			t.Fatalf("timeline lost %s entries", label)
+		}
 	}
 	if after := nativeSnapshot(t, db); after != before {
 		t.Fatal("history render mutated retained evidence")

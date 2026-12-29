@@ -40,6 +40,14 @@ type seederFeedbackSender struct {
 	projectID string
 }
 
+// feedbackCapabilityCheckSupported describes whether the adapter can actually
+// confirm the intake capability, rather than only accept a local preview.
+// It performs no I/O and does not change the existing send contract.
+func (s *seederFeedbackSender) feedbackCapabilityCheckSupported() bool {
+	_, ok := s.client.(interface{ CheckRequestCapability(context.Context) error })
+	return ok
+}
+
 func (s *seederFeedbackSender) CheckFeedbackCapability(ctx context.Context) error {
 	if client, ok := s.client.(interface{ CheckRequestCapability(context.Context) error }); ok {
 		return client.CheckRequestCapability(ctx)

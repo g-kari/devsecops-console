@@ -1,3 +1,4 @@
+import { expect } from 'storybook/test';
 import './foundations.css';
 
 export default { id: 'foundations', title: '基礎/配色と文字' };
@@ -25,6 +26,17 @@ export const Palette = {
     </section>`,
 };
 
+const corners = [
+  ['--radius-sm', '入力欄'], ['--radius', '標準'],
+  ['--md-sys-shape-corner-large', 'カード'], ['--md-sys-shape-corner-full', '主要ボタン'],
+];
+
+function dimension(token) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  if (!/^\d+(?:\.\d+)?(?:px|rem)$/.test(value)) throw new Error('寸法を確認してください ' + token);
+  return value;
+}
+
 export const Typography = {
   name: '文字と余白',
   render: () => `
@@ -39,7 +51,31 @@ export const Typography = {
       <h2>余白</h2>
       <dl class="ds-space">${[1, 2, 3, 4, 6, 8].map(step => `
         <dt><code>--space-${step}</code></dt>
-        <dd><i aria-hidden="true" style="width: var(--space-${step})"></i>${step / 4}rem</dd>`).join('')}
+        <dd><i aria-hidden="true" style="width: var(--space-${step})"></i>${dimension('--space-' + step)}</dd>`).join('')}
       </dl>
+    </section>
+    <section class="card">
+      <h2>角丸</h2>
+      <p>同じ大きさで角の形を比較できます。両端を丸める指定は高さの半分までが見た目に反映されます。</p>
+      <ul class="ds-corners">${corners.map(([token, usage]) => `
+        <li><i aria-hidden="true" style="border-radius: var(${token})"></i>
+          <span>${usage} · ${dimension(token)}<code>${token}</code></span></li>`).join('')}
+      </ul>
     </section>`,
+  play: async ({ canvasElement }) => {
+    const root = getComputedStyle(document.documentElement);
+    const bars = canvasElement.querySelectorAll('.ds-space i');
+    await expect(bars).toHaveLength(6);
+    for (const bar of bars) {
+      const label = bar.parentElement.textContent.trim();
+      const width = parseFloat(label) * (label.endsWith('rem') ? parseFloat(root.fontSize) : 1);
+      await expect(Math.abs(bar.getBoundingClientRect().width - width)).toBeLessThan(0.1);
+    }
+    const shapes = canvasElement.querySelectorAll('.ds-corners i');
+    await expect(shapes).toHaveLength(4);
+    for (const shape of shapes) {
+      const token = shape.parentElement.querySelector('code').textContent;
+      await expect(getComputedStyle(shape).borderTopLeftRadius).toBe(dimension(token));
+    }
+  },
 };

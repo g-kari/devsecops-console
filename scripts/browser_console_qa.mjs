@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isIP } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { createStartupDiagnostics, startupObserve, fitStartupDiagnosticBudget } from './browser_startup_diagnostics.mjs';
@@ -44,7 +45,7 @@ function argumentsMap(args) {
   for(const key of ['--fixture', '--chrome', '--profile', '--out'])assert(r[key], `missing ${key}`);
   return r;
 }
-class CDP {
+export class CDP {
   constructor(input, output, startupDiagnostics) {
     this.input=input;
     this.output=output;
@@ -632,16 +633,86 @@ function netlogAudit(log, origins, endpoints) {
 // On Linux the Chrome ticks and Node monotonic clock are in milliseconds here.
 // Missing boundaries, out-of-window ticks and near ties give no ordering.
 const monotonicMs=()=>Number(process.hrtime.bigint()/1000000n);
+// Parallel to pending. Compare NetLog observation order only, never wall time
+// or transport outcome. One socket may have both connect and attempt keys.
+function cancelVsSocketEnd(log,selected) {
+  const {logEventTypes:t,logEventPhase:p,logSourceType:s,netError}=log.constants;
+  const distinct=values=>values.every(Number.isSafeInteger)&&new Set(values).size===values.length;
+  const validId=id=>Number.isSafeInteger(id)&&id!==0;
+  const sockets=new Map();
+  let next=0;
+  function observe(id) {
+    if(!distinct([t.SOCKET_ALIVE,t.TCP_CONNECT_JOB_CONNECT,t.TCP_CONNECT,t.TCP_CONNECT_ATTEMPT])||
+       !distinct([p.PHASE_BEGIN,p.PHASE_END])||!distinct([s?.SOCKET,s?.TCP_CONNECT_JOB])||
+       netError?.ERR_ABORTED!==-3||!validId(id))return [null,'unknown'];
+    let begin=-1,end=-1,job,start,lastBegin=-1;
+    const seen=new Set();
+    for(const [i,e] of log.events.entries()) {
+      if(e.source?.id!==id)continue;
+      if(e.source.type!==s.SOCKET||typeof e.source.start_time!=='string'||!/^\d+$/.test(e.source.start_time))return [null,'unknown'];
+      start??=e.source.start_time;
+      if(start!==e.source.start_time)return [null,'unknown'];
+      if(e.type===t.SOCKET_ALIVE) {
+        if(e.phase===p.PHASE_BEGIN&&begin<0) {
+          begin=i;
+          const dep=e.params?.source_dependency;
+          if(dep?.type===s.TCP_CONNECT_JOB&&validId(dep.id)&&dep.id!==id)job=dep.id;
+        } else if(e.phase===p.PHASE_END&&end<0)end=i;
+        else return [null,'unknown'];
+      }
+      if((e.type===t.TCP_CONNECT||e.type===t.TCP_CONNECT_ATTEMPT)&&e.phase===p.PHASE_BEGIN) {
+        if(seen.has(e.type)||begin<0||end>=0)return [null,'unknown'];
+        seen.add(e.type);
+        lastBegin=i;
+      }
+    }
+    if(begin<0)return [null,'unknown'];
+    const ordinal=++next,unknown=[ordinal,'unknown'];
+    if(!job||end<=begin)return unknown;
+    let jobStart,opened=-1,cancel=-1;
+    for(const [i,e] of log.events.entries()) {
+      if(e.type===t.SOCKET_ALIVE&&i!==begin&&e.params?.source_dependency?.id===job)return unknown;
+      if(e.source?.id!==job)continue;
+      if(e.source.type!==s.TCP_CONNECT_JOB||typeof e.source.start_time!=='string'||!/^\d+$/.test(e.source.start_time))return unknown;
+      jobStart??=e.source.start_time;
+      if(jobStart!==e.source.start_time)return unknown;
+      if(e.type!==t.TCP_CONNECT_JOB_CONNECT)continue;
+      if(e.phase===p.PHASE_BEGIN&&opened<0)opened=i;
+      else if(e.phase===p.PHASE_END&&cancel<0&&e.params?.net_error===-3)cancel=i;
+      else return unknown;
+    }
+    if(opened<0||opened>=begin||cancel<=lastBegin)return unknown;
+    return [ordinal,cancel<end?'before':'after'];
+  }
+  return selected.map(({id})=>{
+    if(!sockets.has(id))sockets.set(id,observe(id));
+    return sockets.get(id);
+  });
+}
 function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
   const types=log.constants.logEventTypes, phases=log.constants.logEventPhase;
   const result={connect:{began:0,ended:0},attempt:{began:0,ended:0},pending:[],omitted:0};
   const {start,lastView,targetClose,browserClose,stopped}=marks;
+  const boundaries=[marks.desktopCases,marks.desktopFlows,marks.desktopClose,marks.mobileCases,marks.mobileFlows];
+  const labels=['setup','desktop_cases','desktop_flows','to_mobile','mobile_cases','mobile_flows'];
+  const ordered=boundaries.every((m,i)=>Number.isSafeInteger(m)&&m>=(i?boundaries[i-1]:start)&&m<=lastView);
   function stage(time) {
     if(!(start<=lastView&&lastView<=targetClose&&targetClose<=browserClose&&browserClose<=stopped)||
         typeof time!=='string'||!/^\d{1,15}$/.test(time))return 'unknown';
     const t=Number(time);
     if(t<start||t>stopped||[lastView,targetClose,browserClose].some(m=>Math.abs(m-t)<=1))return 'unknown';
-    return t<lastView?'run':t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
+    if(t<lastView) {
+      if(!ordered)return 'run';
+      if(boundaries.some(m=>Math.abs(m-t)<=1))return 'unknown';
+      const label=labels[boundaries.filter(m=>m<t).length];
+      if(label!=='setup')return label;
+      // Only refine setup when the Browser.getVersion reply is ordered.
+      const ready=marks.handshake;
+      if(!Number.isSafeInteger(ready)||ready<start||ready>marks.desktopCases)return label;
+      if(Math.abs(ready-t)<=1)return 'unknown';
+      return t<ready?'pre_handshake':'desktop_setup';
+    }
+    return t<targetClose?'last_view':t<browserClose?'target_close':'browser_close';
   }
   const kind=e=>e.type===types.TCP_CONNECT?'connect':e.type===types.TCP_CONNECT_ATTEMPT?'attempt':null;
   const selected=[];
@@ -664,6 +735,7 @@ function tcpSummary(log, pendingIndexes, origins, proxyOrigin, marks) {
       for(const s of selected)if(i>s.i&&s.id===e.source?.id&&s.row.socket_end==='missing')s.row.socket_end=stage(e.time);
     }
   }
+  if(selected.length)result.cancel_vs_socket_end=cancelVsSocketEnd(log,selected);
   return result;
 }
 // This only observes/signals the Chrome parent. Linux Go supervision separately
@@ -1308,6 +1380,66 @@ async function selfTest() {
   assert.equal(cancelled.tcp_diagnostics.unfinished_key_count, 2);
   assert.deepEqual(cancelled.violations, ['unfinished TCP attempt; transport outcome unknown']);
   {
+    const f=structuredClone(interrupted);
+    f.constants.logSourceType={SOCKET:10,TCP_CONNECT_JOB:7};
+    f.constants.netError={ERR_ABORTED:-3};
+    const socket=987654,job=876543;
+    for(const e of f.events.slice(5)) {
+      const isJob=e.source.id===2;
+      e.source={id:isJob?job:socket,type:isJob?7:10,start_time:'1234567890123'};
+      e.time='1234567890124'; // equal ticks, distinct observation positions
+    }
+    f.events[6].params.source_dependency={id:job,type:7};
+    f.events[10].params.secret='https://private.invalid/token';
+    const summary=(x,keys=[7,8])=>tcpSummary(x,keys,origins,'http://127.0.0.1:126',{});
+    const order=x=>summary(x).cancel_vs_socket_end;
+    const checkVerdict=x=>{
+      const before=netlogAudit(x,origins,policy.endpoints);
+      summary(x,x===log?[]:[7,8]);
+      assert.deepEqual(netlogAudit(x,origins,policy.endpoints),before);
+      assert.deepEqual(before.violations,x===log?[]:cancelled.violations);
+    };
+    checkVerdict(log);
+    checkVerdict(f);
+    assert.deepEqual(order(f),[[1,'after'],[1,'after']]);
+    assert(!/987654|876543|123456789|127\.0|https|private|token|secret/.test(JSON.stringify(summary(f))));
+    const incomplete=structuredClone(f);
+    incomplete.events.pop();
+    for(let id=2;id<=27;id++)for(const e of structuredClone(log.events)) {
+      e.source.id=id;
+      incomplete.events.push(e);
+    }
+    const counts=summary(incomplete);
+    for(const kind of ['connect','attempt'])assert.deepEqual(counts[kind],{began:28,ended:27});
+    assert.deepEqual(counts.cancel_vs_socket_end,[[1,'unknown'],[1,'unknown']]);
+    checkVerdict(incomplete);
+    const reverse=structuredClone(f);
+    [reverse.events[9],reverse.events[10]]=[reverse.events[10],reverse.events[9]];
+    assert.deepEqual(order(reverse),[[1,'before'],[1,'before']]);
+    checkVerdict(reverse);
+    const both=structuredClone(f);
+    for(const e of reverse.events.slice(5)) {
+      e.source.id+=100;
+      if(e.params?.source_dependency)e.params.source_dependency.id+=100;
+      both.events.push(e);
+    }
+    assert.deepEqual(summary(both,[7,13,8,14]).cancel_vs_socket_end,[[1,'after'],[2,'before'],[1,'after'],[2,'before']]);
+    assert.deepEqual(summary(both,[13]).cancel_vs_socket_end,[[1,'before']]);
+    for(const mutate of [
+      e=>e.splice(9,1),e=>e.pop(),e=>delete e[6].params.source_dependency,
+      e=>e[10].source.id++,e=>e[10].params.net_error=0,e=>e[10].source.start_time='1',
+      e=>e.push(structuredClone(e[10])),e=>e.push({...structuredClone(e[6]),source:{...e[6].source,id:555}})
+    ]) {
+      const x=structuredClone(f);mutate(x.events);
+      assert.deepEqual(order(x),[[1,'unknown'],[1,'unknown']]);
+      checkVerdict(x);
+    }
+    for(const i of [6,7,8,9]) {
+      const x=structuredClone(f);x.events.push(structuredClone(x.events[i]));
+      assert.deepEqual(order(x),[[null,'unknown'],[null,'unknown']]);
+    }
+  }
+  {
     const sample=structuredClone(interrupted);
     const marks={start:100, lastView:200, targetClose:300, browserClose:400, stopped:500};
     for(const [i,event] of sample.events.entries())event.time=String(150+i);
@@ -1323,6 +1455,32 @@ async function selfTest() {
       {kind:'connect',role:'proxy',began:'run',socket_end:'run'},
       {kind:'attempt',role:'proxy',began:'run',socket_end:'run'}
     ]);
+    const timeline={...marks,desktopCases:110,desktopFlows:125,desktopClose:140,mobileCases:160,mobileFlows:180};
+    const probe=structuredClone(duringRun);
+    const classify=(time,clock=timeline)=>{
+      probe.events[7].time=probe.events[8].time=String(time);
+      probe.events[9].time='190';
+      return tcpSummary(probe,[7,8],origins,'http://127.0.0.1:126',clock).pending;
+    };
+    for(const [time,label] of [[105,'setup'],[115,'desktop_cases'],[130,'desktop_flows'],[150,'to_mobile'],
+        [170,'mobile_cases'],[190,'mobile_flows'],[124,'unknown'],[125,'unknown'],[126,'unknown']]) {
+      assert.deepEqual(classify(time).map(row=>[row.began,row.socket_end]),[[label,'mobile_flows'],[label,'mobile_flows']]);
+    }
+    for(const desktopClose of [undefined,124,161,NaN])assert.equal(classify(130,{...timeline,desktopClose})[0].began,'run');
+    const ready={...timeline,handshake:105};
+    for(const [time,label] of [[102,'pre_handshake'],[104,'unknown'],[105,'unknown'],[106,'unknown'],
+        [107,'desktop_setup'],[109,'unknown'],[112,'desktop_cases']]) {
+      assert.equal(classify(time,ready)[0].began,label);
+    }
+    for(const handshake of [undefined,99,111,NaN,104.5])assert.equal(classify(103,{...timeline,handshake})[0].began,'setup');
+    classify(102,ready);
+    probe.events[9].time='107';
+    const startup=tcpSummary(probe,[7,8],origins,'http://127.0.0.1:126',ready);
+    assert.deepEqual(startup.pending.map(row=>[row.began,row.socket_end]),
+      [['pre_handshake','desktop_setup'],['pre_handshake','desktop_setup']]);
+    assert(JSON.stringify(tcpSummary(probe,Array(100).fill(8),origins,'http://127.0.0.1:126',ready)).length<1024);
+    probe.events[8].time=probe.events[9].time='130';
+    assert(JSON.stringify(tcpSummary(probe,Array(100).fill(8),origins,'http://127.0.0.1:126',timeline)).length<1024);
     const inFlight=netlogAudit(duringRun,origins,policy.endpoints);
     assert.equal(inFlight.tcp_diagnostics.unfinished_key_count,2);
     assert.deepEqual(inFlight.violations,['unfinished TCP attempt; transport outcome unknown']);
@@ -1673,6 +1831,37 @@ async function main() {
     }
     if(info.name==='integrations')for(const word of ['failed', 'running', 'partial', 'unknown', 'epss_offline', 'kev_offline', 'github_code_scanning', 'github_secret_scanning'])assert(data.text.includes(word), `recorded state/source missing ${word}`);
     await platformFonts(session, info);
+    if(info.name==='legacy-reports'&&viewport.mobile) {
+      // Reproduce the short desktop window where clicking Search scrolls past the hint.
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width:320, height:568, screenWidth:320, screenHeight:568, mobile:false, deviceScaleFactor:1
+      }, session);
+      await ev(session, `(()=>{
+        const days=document.getElementById('report-days');
+        days.focus();
+        days.value='91';
+        const submit=days.form.querySelector('button');
+        submit.scrollIntoView({block:'center'});
+        submit.focus();
+        submit.click();
+      })()`);
+      const visible=`(()=>{
+        const days=document.getElementById('report-days');
+        return document.activeElement===days &&
+          [days,document.getElementById('report-days-error')].every(el=>{
+            const r=el.getBoundingClientRect();
+            return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;
+          });
+      })()`;
+      assert(await ev(session,visible),'period and error must be visible after submission');
+      await key(session,'Tab','Tab',9);
+      assert(await ev(session,"document.activeElement.id==='report-feed'"),'Tab should advance to feed');
+      await key(session,'Tab','Tab',9,8);
+      assert(await ev(session,visible),'period and error must remain visible after returning');
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width:viewport.width, height:viewport.height, screenWidth:viewport.width, screenHeight:viewport.height, mobile:viewport.mobile, deviceScaleFactor:1
+      }, session);
+    }
     console.log(`PASS real browser ${viewport.name} ${info.name}`);
   }
   async function hoverContrast(session, selector, label) {
@@ -1688,6 +1877,232 @@ async function main() {
       check:label, hover_matched:true, ratio, colors
     });
     assert(ratio>=4.5, `${label} hover contrast below 4.5:1`);
+  }
+  async function savedAssetScroll(session) {
+    // Mobile emulation can scale the overflowing document and report zero scrollX.
+    const width=360;
+    await client.call('Emulation.setDeviceMetricsOverride', {
+      width, height:844, screenWidth:width, screenHeight:844, mobile:false, deviceScaleFactor:1
+    }, session);
+    await navigate(session, fixture.origins.primary+'/findings/saved');
+    await ev(session, `document.querySelector('#saved-source').value='trivy';
+      document.querySelector('#saved-run').click()`);
+    await until(session, "!!document.querySelector('#saved-result .finding-asset-link[data-digest] > .assistive')", 'saved Trivy asset context');
+    const savedWidth=await ev(session, `(()=>{
+      const root=document.documentElement;
+      window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+      // A classic vertical scrollbar consumes part of the layout viewport.
+      const result={innerWidth:window.innerWidth,clientWidth:root.clientWidth,width:root.scrollWidth,scrollX:window.scrollX};
+      window.scrollTo({left:0,behavior:'instant'});
+      return result;
+    })()`);
+    assert.equal(savedWidth.innerWidth, width, 'unexpected saved search viewport width');
+    assert.equal(savedWidth.width, savedWidth.clientWidth, 'saved Trivy asset widened the document');
+    assert.equal(savedWidth.scrollX, 0, 'saved Trivy asset allowed horizontal page scrolling');
+    // A stationary pointer can hover a digest as Tab scrolls the page.
+    // Expanding it then would push the next focused action below the viewport.
+    await client.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:1,y:1}, session);
+    const point=await ev(session, `(()=>{
+      const asset=document.querySelector('#saved-result .finding-asset-link[data-digest]');
+      asset.scrollIntoView({block:'center',behavior:'instant'});
+      const rect=asset.getBoundingClientRect();
+      return {x:rect.left+8,y:rect.top+8,height:rect.height};
+    })()`);
+    await client.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:point.x,y:point.y}, session);
+    const edit=await ev(session, `(()=>{
+      const asset=document.querySelector('#saved-result .finding-asset-link[data-digest]:hover');
+      const action=asset.closest('article').querySelector('.deployment-edit');
+      const height=asset.getBoundingClientRect().height;
+      asset.focus({preventScroll:true});
+      window.scrollBy({top:action.getBoundingClientRect().bottom-innerHeight,behavior:'instant'});
+      return {id:action.id,height};
+    })()`);
+    assert.equal(edit.height, point.height, 'hovering a saved digest shifted subsequent actions');
+    await key(session, 'Tab', 'Tab', 9);
+    await until(session, `(()=>{
+      const action=document.activeElement, rect=action.getBoundingClientRect();
+      const style=getComputedStyle(action);
+      const ring=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+      return action.id===${JSON.stringify(edit.id)} && ring>0 && rect.top>=ring && rect.bottom+ring<=innerHeight;
+    })()`, 'saved deployment action and focus outline in view');
+    // This public fixture has no catalog. Reproduce the layout state after losing context.
+    const recovery=await ev(session, `(()=>{
+      const form=document.querySelector('#saved-form');
+      const message=document.querySelector('#saved-message');
+      const hint=document.querySelector('#saved-hint');
+      const catalog=document.createElement('section');
+      catalog.className='card';
+      const refresh=document.createElement('button');
+      refresh.textContent='一覧を再取得';
+      refresh.className='btn btn-ghost';
+      catalog.append(refresh);
+      hint.before(catalog);
+      const normal=message.getBoundingClientRect().top>=form.getBoundingClientRect().bottom;
+      form.inert=true;
+      message.textContent='利用者または閲覧範囲を確認できません。一覧を再取得してください。';
+      refresh.focus();
+      const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
+      return {normal, visible:button.top>=0 && button.bottom<=notice.top && notice.bottom<=innerHeight,
+        adjacent:notice.bottom<=hint.getBoundingClientRect().top, width:document.documentElement.scrollWidth};
+    })()`);
+    assert(recovery.normal && recovery.visible && recovery.adjacent && recovery.width<=width,
+      'saved search recovery notice must follow the catalog before the inactive filters: '+JSON.stringify(recovery));
+  }
+  // Resource Timing can report 0 when the failed response body is discarded.
+  const savedResponses=[];
+  async function savedKeyboardRecovery(session) {
+    async function checkWidth(stage) {
+      const size=await ev(session,`(()=>{
+        const root=document.documentElement;
+        const initialX=scrollX;
+        window.scrollTo({left:root.scrollWidth,behavior:'instant'});
+        const result={innerWidth,clientWidth:root.clientWidth,scrollWidth:root.scrollWidth,initialX,scrollX};
+        window.scrollTo({left:initialX,behavior:'instant'});
+        return result;
+      })()`);
+      assert.equal(size.innerWidth,360,stage+' viewport width');
+      assert.equal(size.scrollWidth,size.clientWidth,stage+' widened the document');
+      assert.equal(size.initialX,0,stage+' started horizontally displaced');
+      assert.equal(size.scrollX,0,stage+' allowed horizontal scrolling');
+      return size;
+    }
+    await client.call('Emulation.setDeviceMetricsOverride', {
+      width:360, height:844, screenWidth:360, screenHeight:844, mobile:false, deviceScaleFactor:1
+    }, session);
+    await navigate(session, fixture.origins.empty+'/findings/saved');
+    const readyCatalog="document.querySelector('#saved-private #saved-write:enabled') && !document.querySelector('#saved-form').inert && document.querySelector('#saved-access').textContent==='本人用の検索は 0 件です。'";
+    await until(session, readyCatalog, 'personal saved searches');
+    async function tabTo(id, backwards=false) {
+      for(let i=0;i<40;i++) {
+        if(await ev(session,'document.activeElement.id')===id)return;
+        await key(session,'Tab','Tab',9,backwards?8:0);
+      }
+      assert.fail('keyboard navigation did not reach '+id);
+    }
+    await tabTo('saved-q');
+    await client.call('Input.insertText',{text:'browser'},session);
+    await tabTo('saved-name');
+    await client.call('Input.insertText',{text:'retry'},session);
+    await tabTo('saved-save');
+    await key(session,'Enter','Enter',13);
+    await until(session, "document.querySelector('#saved-picker').value==='retry' && document.querySelector('#saved-result')!==null", 'temporary save');
+    await tabTo('saved-recall',true);
+    await key(session,'Enter','Enter',13);
+    await until(session, "document.querySelector('#saved-form').inert && document.querySelector('#saved-message').textContent==='利用者または閲覧範囲を確認できません。一覧を再取得してください。'", 'rerun failure notice');
+    const state=await ev(session,`(()=>{
+      const refresh=document.querySelector('#saved-private #saved-refresh');
+      const message=document.querySelector('#saved-message[role=status][aria-live=polite][aria-atomic=true]');
+      const button=refresh.getBoundingClientRect(), notice=message.getBoundingClientRect();
+      const visible=rect=>rect.width>0 && rect.height>0 && rect.left>=0 && rect.right<=document.documentElement.clientWidth && rect.top>=0 && rect.bottom<=innerHeight;
+      return {focused:document.activeElement===refresh && refresh.matches(':focus-visible:enabled'),
+        visible:[refresh,message].every(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})) &&
+          visible(button) && visible(notice) && button.bottom<=notice.top,
+        buttonTop:button.top, noticeBottom:notice.bottom};
+    })()`);
+    const failedWidth=await checkWidth('saved rerun failure');
+    assert(state.focused && state.visible,
+      'saved rerun must show the focused refresh button and live notice together: '+JSON.stringify(state));
+    await key(session,'Enter','Enter',13);
+    await until(session, readyCatalog, 'catalog restored by keyboard');
+    const restoredWidth=await checkWidth('saved catalog recovery');
+    assert(await ev(session,`document.querySelector('#saved-message').textContent==='' &&
+      !document.querySelector('#saved-result') && document.querySelector('#saved-picker').disabled`), 'stale saved search state after refresh');
+    const catalog=['/findings/saved/private',200], results='/findings/saved/results';
+    assert.deepEqual(savedResponses,[catalog,[results,200],catalog,[results,503],catalog]);
+    checks.flows.push({check:'temporary saved search keyboard rerun and catalog recovery',viewport:'360x844',...state,failedWidth,restoredWidth,responses:savedResponses});
+  }
+  async function savedUpdateKeyboard(session) {
+    // Reuse the recovered private page. Keep the fixture's GET/HEAD-only
+    // boundary intact: record commands in this document before any transport.
+    const observations=[];
+    for(const width of [360,1440]) {
+      await client.call('Emulation.setDeviceMetricsOverride', {
+        width,height:844,screenWidth:width,screenHeight:844,mobile:false,deviceScaleFactor:1
+      }, session);
+      await ev(session,`(()=>{
+        const names=document.querySelector('#saved-title').options;
+        const items=['A','B'].map((id,i)=>({id,name:names[i].value,revision:1,
+          conditions:'limit=50&severity='+(i?'medium':'low')}));
+        const headers={'X-Finding-Context':'a'.repeat(64)};
+        const nativeFetch=window.fetch;
+        window.savedQA={items,writes:[],nativeFetch};
+        window.fetch=async (path,options={})=>{
+          if(options.method==='POST' && path==='/settings/finding-searches') {
+            const body=options.body, id=body.get('id'), action=body.get('action');
+            savedQA.writes.push([action,id,body.get('revision')]);
+            const item=items.find(entry=>entry.id===id);
+            if(action!=='update'||!item)return new Response(null,{status:403});
+            item.revision++;
+            item.conditions=body.get('conditions');
+            return Response.json(item);
+          }
+          if(!options.method && path==='/findings/saved/private')
+            return Response.json({items,csrf_token:'synthetic'},{headers});
+          if(!options.method && path==='/findings/saved/private/results')
+            return new Response('<section id="saved-result"><h2 id="saved-heading">0 件</h2></section>',{headers});
+          return nativeFetch(path,options);
+        };
+        document.querySelector('#saved-refresh').click();
+      })()`);
+      await until(session,"document.querySelector('#saved-catalog:enabled')?.options.length===3",'two private searches');
+      await ev(session,`(()=>{
+        const catalog=document.querySelector('#saved-catalog');
+        catalog.value='A';
+        catalog.dispatchEvent(new Event('change'));
+        document.querySelector('#saved-severity').value='high';
+        document.querySelector('#saved-write').focus();
+      })()`);
+      await key(session,'Enter','Enter',13);
+      await until(session,"document.querySelector('#saved-result') && document.querySelector('#saved-access').textContent==='本人用に保存しました。'",'private update result');
+      const focus=()=>ev(session,`(()=>{
+        const el=document.activeElement, r=el.getBoundingClientRect();
+        return [el.id||el.tagName,el.matches(':enabled:focus-visible') &&
+          el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+          r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight];
+      })()`);
+      const updated=await focus();
+      await key(session,'Tab','Tab',9);
+      const tab=await focus();
+      await key(session,'Enter','Enter',13);
+      const state=await ev(session,`(()=>{
+        const {nativeFetch,writes,items}=savedQA;
+        window.fetch=nativeFetch;
+        delete window.savedQA;
+        return {width:innerWidth,writes,selected:document.querySelector('#saved-catalog').value,
+          items:items.map(item=>[item.id,item.revision,new URLSearchParams(item.conditions).get('severity')])};
+      })()`);
+      observations.push({updated,tab,...state});
+    }
+    assert.deepEqual(observations,[360,1440].map(width=>({width,updated:['saved-catalog',true],
+      tab:['saved-title',true],selected:'A',writes:[['update','A','1']],items:[['A',2,'high'],['B',1,'medium']]})));
+    checks.flows.push({check:'private update then Tab and Enter',observations});
+  }
+  async function checkQueueReturn(session, selector, hintSelector, label) {
+    const hint='適用済みの条件で戻ります。未適用の変更は失われます。';
+    const {result}=await client.call('Runtime.evaluate', {
+      expression:`document.querySelector(${JSON.stringify(selector)})`
+    }, session);
+    assert(result.objectId, label+' missing return link');
+    const {objectId}=result;
+    try {
+      const state=await ev(session, `(async()=>{
+        const link=document.querySelector(${JSON.stringify(selector)});
+        link.focus();
+        // The shortcut transitions into the viewport on focus.
+        await Promise.all(link.getAnimations().map(animation=>animation.finished));
+        const el=document.querySelector(${JSON.stringify(hintSelector)});
+        const r=el.getBoundingClientRect();
+        return {focused:document.activeElement===link, text:el.innerText,
+          visible:el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+            r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight};
+      })()`);
+      assert(state.focused && state.visible, label+' return hint not visible');
+      assert.equal(state.text, hint, label);
+      const {nodes}=await client.call('Accessibility.getPartialAXTree', {objectId,fetchRelatives:false}, session);
+      assert.equal(nodes[0]?.description?.value, hint, label+' return link description');
+    } finally {
+      await client.call('Runtime.releaseObject', {objectId}, session);
+    }
   }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
@@ -1714,6 +2129,8 @@ async function main() {
     }, session);
     await key(session, 'Enter', 'Enter', 13);
     await until(session, "document.readyState==='complete'&&new URL(location.href).searchParams.get('q')==='browser'", 'keyboard filter submission');
+    const assetWidth=await ev(session, 'document.documentElement.scrollWidth');
+    assert(assetWidth<=viewport.width+1, `asset results overflow the viewport: ${assetWidth} > ${viewport.width}`);
     await hoverContrast(session, '.btn-primary', 'native primary');
     const next=await follow(session, 'a[rel="next"]');
     assert.equal(new URL(next).searchParams.get('source'), 'dependabot');
@@ -1815,6 +2232,14 @@ async function main() {
     assert.equal(queueReturn.hash, '#'+row);
     assert(await ev(session, "!!document.querySelector('.fc-queue h3 a:target')"), 'return missed selected row');
     checks.flows.push({check:'finding columns, keyboard and grouped queue return',viewport:viewport.name,passed:true});
+    for(const query of ['limit=5','limit=5&view=cve']) {
+      await navigate(session, base+'/findings?'+query);
+      await follow(session, '.fc-queue .finding-item-main h3 a');
+      const label=viewport.name+' '+query;
+      await checkQueueReturn(session, '#decision .fc-tools a', '#queue-return-hint', label+' decision');
+      // The narrow layout hides the queue while the decision pane is open.
+      if(!viewport.mobile)await checkQueueReturn(session, '.fc-queue h3 + .finding-skip', '.fc-queue .finding-skip > span', label+' shortcut');
+    }
     for(const view of ['owner','due']) {
       await navigate(session, base+'/findings?view='+view);
       assert.equal(await ev(session, "document.querySelector('.finding-item-main h3 a')?.id"), 'row-'+fixture.anchor_id);
@@ -2028,6 +2453,10 @@ async function main() {
         else violation('request bound exceeded');
         requests.set(message.sessionId, list);
         if(allRequests.length<1024)allRequests.push(request.url);
+      }else if(message.method==='Network.responseReceived' && message.params.type==='Fetch' &&
+        message.params.response.url.startsWith(fixture.origins.empty+'/findings/saved/')) {
+        const {url,status}=message.params.response;
+        savedResponses.push([new URL(url).pathname,status]);
       }else if(message.method==='Network.responseReceived'&&message.params.type==='Document') {
         navigationDiagnostic(checks.navigation_events,'document-response',{
           url:message.params.response.url,status:message.params.response.status
@@ -2047,6 +2476,7 @@ async function main() {
       }
     });
     const handshake=await browserHandshake(client);
+    tcpMarks.handshake=monotonicMs();
     checks.browser=handshake.result;
     checks.startup.handshake_attempts=handshake.attempts;
     checks.startup.handshake_timeout_ms=HANDSHAKE_TIMEOUT_MS;
@@ -2095,6 +2525,7 @@ async function main() {
       await client.call('Emulation.setFocusEmulationEnabled', {
         enabled:true
       }, session);
+      tcpMarks[viewport.mobile?'mobileCases':'desktopCases']=monotonicMs();
       for(const info of fixture.cases) {
         const start=(requests.get(session)??[]).length;
         await navigate(session, new URL(info.path, fixture.origins[info.origin]).href, info.status);
@@ -2102,6 +2533,7 @@ async function main() {
         streamFailure.checkpoint();
         assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
       }
+      tcpMarks[viewport.mobile?'mobileFlows':'desktopFlows']=monotonicMs();
       await flows(session, viewport);
       streamFailure.checkpoint();
       if(viewport.mobile) {
@@ -2117,9 +2549,15 @@ async function main() {
           streamFailure.checkpoint();
           assert.equal(checks.violations.length, 0, 'offline/browser guard violation');
         }
+      } else {
+        await savedAssetScroll(session);
+        await savedKeyboardRecovery(session);
+        await savedUpdateKeyboard(session);
+        streamFailure.checkpoint();
       }
       await fetchDecisions.drain();
       if(viewport.mobile)tcpMarks.targetClose=monotonicMs();
+      else tcpMarks.desktopClose=monotonicMs();
       await client.call('Target.closeTarget', {
         targetId
       });
@@ -2230,5 +2668,7 @@ async function main() {
   console.log(`PASS automated real Chrome checks; ${manifest.images.length} runtime PNGs saved. Download/materialization/visual review remain pending.`);
   streamFailure.emitted();
 }
-if(process.argv.slice(2).length===1&&process.argv[2]==='--self-test')await selfTest();
-else await main();
+if(import.meta.url===pathToFileURL(process.argv[1]).href) {
+  if(process.argv.slice(2).length===1&&process.argv[2]==='--self-test')await selfTest();
+  else await main();
+}

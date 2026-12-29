@@ -1,14 +1,29 @@
+{{define "pageTitle"}}{{.Title}}{{with overviewAlertNumber .Detail.Finding}} アラート {{.}}{{end}} | DevSecOps Console{{end}}
 {{define "content"}}
 <div class="deployment-editor">
   <div class="finding-topline"><a href="{{.BackURL}}">戻る</a></div>
   <header class="finding-page-heading">
     <div>
-      <h1>環境と配備情報</h1>
+      <h1>環境と配備情報{{if eq .Detail.Finding.Source "trivy"}}{{with .Detail.Asset.Type}} <span class="finding-caption">種別 {{.}}</span>{{end}}{{end}}{{with overviewAlertNumber .Detail.Finding}} <span class="finding-caption">アラート {{.}}</span>{{end}}</h1>
       <p>{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}} ／ {{if .Detail.Finding.PackageName}}{{.Detail.Finding.PackageName}}{{else}}{{.Detail.Finding.Title}}{{end}} {{.Detail.Finding.VulnerabilityID}}</p>
       {{with .Detail.Asset.Environment}}<p>検出元の環境　{{.}}</p>{{end}}
     </div>
   </header>
-  {{with .Message}}<p role="alert" class="finding-notice">{{.}}</p>{{end}}
+  {{$removed := false}}
+  {{with .Message}}
+    {{$revision := 0}}
+    {{range $.Context.Entries}}{{if eq .Environment $.ConflictEnvironment}}{{$revision = .Revision}}{{end}}{{end}}
+    {{$removed = and (ne $.ConflictEnvironment "") (not $revision)}}
+    <p role="alert" class="finding-notice"{{if $.ConflictEnvironment}} tabindex="-1" autofocus{{end}}>
+      {{if $removed}}
+        「{{$.ConflictEnvironment}}」の手入力は削除されました。保存していません。
+      {{else}}
+        {{.}}
+        {{if $revision}}<a href="#version-{{$revision}}">現在の配備情報を確認<span class="assistive">　{{$.ConflictEnvironment}}</span></a>{{end}}
+      {{end}}
+    </p>
+    {{if $removed}}<a class="btn btn-ghost" href="{{$.BackURL}}">変更せずに戻る</a>{{end}}
+  {{end}}
   <p>環境名だけでも保存できます。同じ資産では環境名が候補に出ます。配備版と公開範囲はこの案件だけに保存します。</p>
   {{range .Context.Entries}}
     <section class="deployment-entry" aria-labelledby="heading-{{.Revision}}">
@@ -18,8 +33,8 @@
         <input type="hidden" name="revision" value="{{.Revision}}">
         <input type="hidden" name="environment" value="{{.Environment}}">
         <input type="hidden" name="operation" value="save">
-        <div class="field"><label for="version-{{.Revision}}">配備版（任意）</label><input id="version-{{.Revision}}" type="text" name="version" maxlength="128" value="{{.DeployedVersion}}" placeholder="未確認"></div>
-        <div class="field"><label for="exposure-{{.Revision}}">公開範囲（任意）</label><select id="exposure-{{.Revision}}" name="exposure">{{template "exposureOptions" .Exposure}}</select></div>
+        <div class="field"><label for="version-{{.Revision}}">配備版（任意）<span class="assistive">　{{.Environment}}</span></label><input id="version-{{.Revision}}" type="text" name="version" maxlength="128" value="{{.DeployedVersion}}" placeholder="未確認"></div>
+        <div class="field"><label for="exposure-{{.Revision}}">公開範囲（任意）<span class="assistive">　{{.Environment}}</span></label><select id="exposure-{{.Revision}}" name="exposure">{{template "exposureOptions" .Exposure}}</select></div>
         <button type="submit" class="btn btn-primary">{{.Environment}}を保存</button>
       </form>
       <details class="deployment-remove">
@@ -55,7 +70,7 @@
     </form>
   </section>
   <p class="finding-section-note">検出元の記録や承認・解消の状態は変わりません。秘密情報は入力しないでください。</p>
-  <a class="btn btn-ghost" href="{{.BackURL}}">変更せずに戻る</a>
+  {{if not $removed}}<a class="btn btn-ghost" href="{{.BackURL}}">変更せずに戻る</a>{{end}}
 </div>
 {{end}}
 {{define "exposureOptions"}}

@@ -43,6 +43,18 @@ jobs:
         run: node scripts/test_log_stream_lifecycle.mjs
       - name: Saved search lifecycle
         run: node --test scripts/test_saved_findings.mjs
+      - name: Codex status response ordering
+        run: node --test scripts/test_codex_status.mjs
+      - name: Update status polling
+        run: node --test scripts/test_update_poll.mjs
+      - name: Report filter editing during RSS refresh
+        run: node --test scripts/test_report_refresh.mjs
+      - name: Dashboard refresh and unsent search edits
+        run: node --test scripts/test_dashboard_refresh.mjs
+      - name: CSV copy feedback and response ordering
+        run: node --test scripts/test_csv_feedback.mjs
+      - name: Repository poll receipt lifecycle
+        run: node --test scripts/test_repo_poll.mjs
       - name: Verify Mac packaging helpers
         run: python3 scripts/test_macos_tools.py
       - name: Verify CJK font preparation contract
@@ -60,6 +72,18 @@ jobs:
         run: |
           bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
           PATH="$RUNNER_TEMP/qa-chrome/light:$PATH" go test ./internal/web -run '^(TestNativeConsoleBrowserQA|TestBrowserQAOwnedSignalRejectsChangedIdentity|TestBrowserQAOwnedProcessRecoversOrphanAndNodeTimeout)$' -count=1 -timeout=4m
+      - name: Repository notification clicks and history restoration
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/toast-qa"
+          python="$RUNNER_TEMP/toast-qa/bin/python"
+          "$python" -m pip install --only-binary=:all: playwright==1.65.2
+          # Run the synthetic fixture and Chrome as the runner with no network
+          # interfaces. Playwright fulfills every allowed request in memory.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env HOME="$HOME" PATH="$PATH" GOPROXY=off TOAST_CHROMIUM="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+            "$python" scripts/check_repo_toasts.py
       - name: Retain synthetic browser evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -75,6 +99,50 @@ jobs:
           include-hidden-files: false
           overwrite: false
           compression-level: 9
+
+  overview-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Prepare synthetic browser tests, Chrome and Firefox
+        run: |
+          npm ci --prefix design-system --ignore-scripts --no-audit
+          design-system/node_modules/.bin/playwright install firefox
+          bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
+          go test -c -o "$RUNNER_TEMP/web.test" ./internal/web
+      - name: Prepare shared CJK font
+        timeout-minutes: 3
+        run: bash scripts/prepare_ci_cjk_font.sh
+      - name: Require overview, asset, saved search and board browser tests
+        shell: bash
+        working-directory: internal/web
+        run: |
+          require_browser_test() {
+            local test_name="$1" flag="$2"
+            # Only loopback connects browsers to the synthetic Go servers.
+            sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
+              setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              env HOME="$HOME" PATH="$PATH" GOPROXY=off "$flag=1" \
+              CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+              "$RUNNER_TEMP/web.test" -test.v -test.run "^${test_name}$" -test.timeout=3m \
+              | tee "$RUNNER_TEMP/$test_name.log"
+            # Go exits zero for both skipped tests and an empty selection.
+            grep -q "^--- PASS: $test_name " "$RUNNER_TEMP/$test_name.log"
+          }
+          require_browser_test TestOverviewBrowser DEVSECOPS_OVERVIEW_BROWSER
+          require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
+          require_browser_test TestAssetPaginationSpacingBrowser DEVSECOPS_ASSET_BROWSER
+          require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
+          require_browser_test TestFindingActionHistoryBrowser DEVSECOPS_BOARD_BROWSER
 
   windows-check:
     runs-on: windows-latest

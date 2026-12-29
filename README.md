@@ -378,7 +378,7 @@ graph TD
 
 ### 対応一覧（`/findings`）
 
-検索欄の上で、最終検出順、担当別、期限順、作業別、資産別、環境別、CVE別、1件ずつの表示を選べます。グループの件数は表示中のページ内で集計します。各行の「次に確認すること」から、資産名・環境・修正版・記録の状態を照合してください。「検出中のみ」で未解決の検出記録に絞れます。「全状態を表示」で検索語や観点を保ったまま状態の指定を解除できます。「指標と記録」を開くと EPSS・KEV、検出ID、最終検出時刻がわかります。
+検索欄の上で、最終検出順、担当別、期限順、作業別、資産別、環境別、CVE別、1件ずつの表示を選べます。グループの件数は表示中のページ内で集計します。各行の「次に確認すること」から、資産名・環境・修正版・記録の状態を照合してください。「検出中のみ」で未解決の検出記録に絞れます。「全状態を表示」で検索語や観点を保ったまま状態の指定を解除できます。「指標と記録」を開くと EPSS・KEV、検出ID、最終検出時刻がわかります。Trivy の「指標と記録」は、読み上げ時に資産の種別も伝えます。
 
 「担当別」「期限順」は、該当する[調査案件](docs/cases.md)のうち未終了で最も早い期限とその担当を使って、検索結果全体を並べます。担当別では同じ担当の中で期限順に並びます。未設定は最後です。担当名は画面には出さず、検索結果ごとのグループ番号で区別します。担当名を確認するには「指標と記録」の案件IDで端末から `case show --id 案件ID` を実行します。
 
@@ -492,6 +492,28 @@ SECURITY_NOTICE_NO_BROWSER=1 bash "$app_dir/Start.command"
 SSH接続やGUIセッションのない環境では、起動スクリプトはブラウザの自動起動を省略します。`RBSRequestErrorDomain Code=5` / `OSLaunchdErrorDomain Code=125` が出る旧版では、上記の `SECURITY_NOTICE_NO_BROWSER=1` を指定してください。`open Start.command` は使わず、`bash Start.command` で実行します。
 
 保存後にアプリを再起動すると設定が反映されます。`--setup` が認識されない既存版では、この機能を含む版への更新が必要です。ソースから試す場合は `go build -o dependabot-alert-notice .` でビルドしてください。
+
+### 保存済みの指摘を CLI で取得する
+
+`findings` は実行ファイルの直後に指定します。`--config config.yaml findings` のように本体のオプションを先に書くと、通常起動せず終了します。接続先を変えるには `findings --url` を使います。
+
+ローカルで本体を起動したまま、別のターミナルで実行します。ブラウザーは不要です。Windows では `./dependabot-alert-notice` を `.\dependabot-alert-notice.exe` に置き換えます。
+
+```sh
+# 検出元で検出中のものを1件取得
+./dependabot-alert-notice findings --source-status active --limit 1
+# 一覧の items に含まれる id を指定して、資産・出典・観測履歴を確認
+./dependabot-alert-notice findings --id 00000000-0000-0000-0000-000000000001
+# 本体のポートが異なる場合
+./dependabot-alert-notice findings --url http://127.0.0.1:9000 --source dependabot --severity high
+./dependabot-alert-notice findings --help
+```
+
+接続先の既定値は `http://127.0.0.1:8999` です。ローカルの対応一覧 API に GET だけを行い、本体の除外設定を反映します。DB の直接操作、再収集、通知、設定変更は行いません。
+
+標準出力は JSON です。一覧は `items`、総件数 `total`、`limit`（既定50、最大200）、`offset`（既定0）を返します。次のページは `--limit 50 --offset 50` のように指定します。条件なしでは解消済みも含みます。`--source-status` は検出元の状態で、ローカルの対応判断とは別です。`--q`、`--asset-id`、`--cve` も指定できます。
+
+詳細の `--id` は一覧条件と併用できません。対象は `asset.native_id` と `finding.source` を照合してください。観測とイベントは各最新200件までで、省略の有無は `observations_truncated` と `events_truncated` で分かります。該当なしの一覧は `items: []` です。接続失敗・詳細なし・不正な条件・応答上限（32 MiB）超過時は標準エラーに理由を出し、非ゼロで終了します。出力には非公開の資産名などが含まれる場合があります。
 
 ### 設定も操作できるTUI
 
@@ -709,7 +731,19 @@ PowerShell から次を実行する。Go が未導入の場合、セットアッ
 .\scripts\check.ps1
 ```
 
-`check.ps1` はフォーマット、静的解析、全テスト、ビルドをまとめて検証する。C コンパイラが利用できる環境では race detector も有効にする。Codex 向けの作業規約と構成案内はルートおよび各ディレクトリの `AGENTS.md` を参照する。`CLAUDE.md` は同じ正本を参照する互換用ファイルとして維持している。
+`check.ps1` は `gofmt`、`go vet`、全テスト、ビルドを検証する。C コンパイラと cgo が利用できる環境では race detector も有効にする。Codex 向けの作業規約と構成案内はルートおよび各ディレクトリの `AGENTS.md` を参照する。`CLAUDE.md` は同じ正本を参照する互換用ファイルとして維持している。
+
+**PR 作成前の lint** は `check.ps1` に含まれない。`go vet` だけではテスト中の `defer db.Close()` などの戻り値の見落としを検出できない。Go と [CI の lint ジョブ](.github/workflows/check.yml)と同じ版の golangci-lint を PATH に用意し、リポジトリのルートで次を実行する。
+
+```powershell
+$lintVersion = golangci-lint version --short
+if ($LASTEXITCODE -ne 0) { throw 'golangci-lint の版照会に失敗しました' }
+if ($lintVersion -ne '2.16.0') { throw 'CI と同じ版の golangci-lint が必要です' }
+golangci-lint run ./...
+if ($LASTEXITCODE -ne 0) { throw 'lint に失敗しました' }
+```
+
+[`.golangci.yml`](.golangci.yml) を使い、テストを含む全パッケージを検査する。OS 固有のファイルは実行環境で対象が変わるため、CI と同じ Linux 向けの検査には Ubuntu で `golangci-lint run ./...` を実行する。
 
 ### Devbox
 
@@ -717,7 +751,7 @@ PowerShell から次を実行する。Go が未導入の場合、セットアッ
 eval "$(devbox shellenv)"   # Go環境有効化（devbox必須）
 just build                  # ビルド
 just test                   # テスト（go test ./... -v -race -count=1）
-just lint                   # 静的解析（go vet ./...）
+just lint                   # go vet ./... と golangci-lint run ./...
 just run                    # アプリ起動
 ```
 

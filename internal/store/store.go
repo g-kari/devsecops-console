@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -87,7 +88,37 @@ func NewWithPath(path string) (*Store, error) {
 	return s, nil
 }
 
+// schemaMigrationError attaches only a fixed migration phase. Its original
+// error remains available to callers for SQLite classification.
+type schemaMigrationError struct {
+	stage string
+	cause error
+}
+
+func (e *schemaMigrationError) Error() string { return e.cause.Error() }
+func (e *schemaMigrationError) Unwrap() error { return e.cause }
+
+// SchemaMigrationStage returns the public, non-sensitive phase of a migration
+// failure. An empty result means no migration phase was established.
+func SchemaMigrationStage(err error) string {
+	var phase *schemaMigrationError
+	if errors.As(err, &phase) {
+		return phase.stage
+	}
+	return ""
+}
+
 func (s *Store) migrate() error {
+	if err := s.migrateBase(); err != nil {
+		return &schemaMigrationError{stage: "base schema migration", cause: err}
+	}
+	if err := s.migrateSecurity(); err != nil {
+		return &schemaMigrationError{stage: "security schema migration", cause: err}
+	}
+	return nil
+}
+
+func (s *Store) migrateBase() error {
 	if _, err := s.db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
 		return fmt.Errorf("foreign key有効化失敗: %w", err)
 	}
@@ -234,7 +265,7 @@ func (s *Store) migrate() error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit base schema migration: %w", err)
 	}
-	return s.migrateSecurity()
+	return nil
 }
 
 // Save preserves resolved records against delayed evaluation writes.
@@ -844,9 +875,17 @@ func (s *Store) AddLog(entry model.LogEntry) {
 }
 
 func (s *Store) ListLogs() []model.LogEntry {
+	return s.LogsFrom(0)
+}
+
+// LogsFrom は起動中に追記されたログのうち、先頭 offset 件を除いたコピーを返す。
+func (s *Store) LogsFrom(offset int) []model.LogEntry {
 	s.logsMu.RLock()
 	defer s.logsMu.RUnlock()
-	result := make([]model.LogEntry, len(s.logs))
-	copy(result, s.logs)
+	if offset < 0 || offset > len(s.logs) {
+		return nil
+	}
+	result := make([]model.LogEntry, len(s.logs)-offset)
+	copy(result, s.logs[offset:])
 	return result
 }

@@ -49,3 +49,10 @@ jobs:
         run: |
           chrome="$(command -v google-chrome)"
           CHROME_PATH="$chrome" npm run test:stories
+          CHROME_PATH="$chrome" node test/settings-general-history.js
+          CHROME_PATH="$chrome" node test/navigation-resize.js
+          CHROME_PATH="$chrome" node test/settings-resize.js
+          CHROME_PATH="$chrome" node test/settings-return.js
+          CHROME_PATH="$chrome" node test/settings-leave.js
+          CHROME_PATH="$chrome" node test/investigation-rail.js
+          CHROME_PATH="$chrome" node test/manual-preview.js

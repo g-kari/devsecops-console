@@ -26,11 +26,18 @@ repository preserves its stored history, so restoring monitoring can show it aga
   source also carries through to the Asset's Finding collection using the existing
   Finding source validator (64-byte lowercase identifier syntax). Finding
   filters and the AssetID binding remain in the common Findings link and detail
-  pagination. Browser Back/Forward uses ordinary GET navigation, with no script
-  or client-side state added.
+  pagination. Browser Back/Forward uses ordinary GET navigation.
 - `/integrations`: an explicit RFC3339 `as_of` evaluates the K269 recorded-status
   store contract directly, with exact source/scope filters and bounded paging.
   The initial screen requires a clock rather than selecting one silently.
+
+Only a nonempty `/assets` list includes the inline `asset-history` helper.
+On a fresh history traversal to `#asset-first`, it removes the temporary
+anchor name before the browser resolves the fragment. This keeps WebKit from
+focusing an offscreen asset while restoring the previous scroll position.
+It leaves the asset ID, native links, manual focus and cached pages alone.
+It performs no requests and stores no state. Without JavaScript, searches,
+paging and detail links still work and the browser controls history focus.
 
 Every new native route accepts GET/HEAD only and uses no-store/nosniff headers,
 buffered escaped templates, same-origin links and sanitized errors. Raw Native
