@@ -243,12 +243,13 @@
     <li class="settings-entry">
       <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
         <a href="{{$feed.URL}}" target="_blank" rel="noopener noreferrer">{{$feed.URL}}</a>
-        <span id="{{rssResultID $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」を{{if $feed.Enabled}}再開{{else}}停止{{end}}しました</span>
+        <span id="{{rssResultID "toggle" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」を{{if $feed.Enabled}}再開{{else}}停止{{end}}しました</span>
       </div>
       <div class="settings-actions">
         <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{if $feed.Enabled}}停止{{else}}再開{{end}}{{$target}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
         <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="登録解除{{$target}}">登録解除</button></form>
       </div>
+      <span id="{{rssResultID "edit" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」の編集を保存しました</span>
       <details class="settings-editor">
         <summary aria-label="名前・URLを編集{{$target}}">名前・URLを編集</summary>
         <form method="POST" action="/settings/rss/{{$i}}/edit" class="form-row">
