@@ -84,6 +84,13 @@ jobs:
           sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
             env HOME="$HOME" PATH="$PATH" GOPROXY=off TOAST_CHROMIUM="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
             "$python" scripts/check_repo_toasts.py
+      - name: CVE dashboard action focus and context
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env HOME="$HOME" PATH="$PATH" GOPROXY=off TOAST_CHROMIUM="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+            "$RUNNER_TEMP/toast-qa/bin/python" scripts/check_cve_actions.py
       - name: Retain synthetic browser evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
