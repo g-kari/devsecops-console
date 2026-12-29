@@ -324,6 +324,35 @@ func TestFindingActionDeploymentLinksIdentifyDependabotAlert(t *testing.T) {
 	}
 }
 
+func TestFindingActionLinksIdentifyTrivyAssetType(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := sameNativeAssets(t, db)
+	page, err := db.QueryFindingsPage(t.Context(), store.FindingQuery{Limit: 2})
+	if err != nil || len(page.Items) != len(ids) {
+		t.Fatalf("expected both Trivy findings, got %d: %v", len(page.Items), err)
+	}
+	for _, route := range []string{"/findings/actions", "/findings/actions?cve=CVE-2099-0001"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, route, http.StatusOK)
+		for _, item := range page.Items {
+			_, tail, found := strings.Cut(body, `id="action-`+item.ID+`"`)
+			row, _, closed := strings.Cut(tail, "</article>")
+			if !found || !closed || !strings.Contains(row, "trivy · "+item.AssetType+"</p>") {
+				t.Errorf("%s: expected visible Trivy type %s for %s", route, item.AssetType, item.ID)
+			}
+			for _, marker := range []string{
+				`href="/assets/` + ids[item.AssetType] + `"`, `href="/settings/finding-context/` + item.ID + `?`,
+				`">詳細`, `#audit">観測の根拠`, `#events">対応履歴`,
+			} {
+				_, link, ok := strings.Cut(row, marker)
+				label, _, end := strings.Cut(link, "</a>")
+				if !ok || !end || strings.Count(label, "種別 "+item.AssetType) != 1 {
+					t.Errorf("%s: %s should identify %s once", route, marker, item.AssetType)
+				}
+			}
+		}
+	}
+}
+
 func TestFindingActionLinksIdentifyRepositoryOwner(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	ctx := t.Context()
