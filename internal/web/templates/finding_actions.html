@@ -84,4 +84,29 @@
   <span class="pagination-info">候補とその他の記録 {{len .Groups}}件 ／ 全{{.TotalCards}}件</span>
   {{if .NextURL}}<a class="btn btn-ghost interactive-scale" rel="next" href="{{.NextURL}}">次へ</a>{{end}}
 </nav>
+{{if .Groups}}
+<script id="action-history" data-cfasync="false">
+  document.addEventListener('click', event => {
+    const link = document.activeElement;
+    if (event.detail || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !link.matches('article.finding-target .finding-jumps a:first-child') || !link.contains(event.target)) return;
+    history.replaceState({ ...history.state, boardDetail: link.closest('article').id }, '');
+  });
+  window.addEventListener('pageshow', event => {
+    if (!history.state?.boardDetail) return;
+    const { boardDetail, ...rest } = history.state;
+    history.replaceState(rest, '');
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const link = document.getElementById(boardDetail)?.querySelector('.finding-jumps a:first-child');
+      if (!link) return;
+      const { x, y, width, height } = link.getBoundingClientRect();
+      if (link.contains(document.elementFromPoint(x + width / 2, y + height / 2))) {
+        link.focus({ preventScroll: true });
+      }
+    });
+  });
+</script>
+{{end}}
 {{end}}
