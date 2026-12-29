@@ -27,7 +27,13 @@ try {
         assert.match(await name.getAttribute('href'), /^\/assets\//);
         assert.match(await count.getAttribute('href'), /^\/findings\?asset_id=/);
         const bottom = box.y + box.height;
-        console.log(width, colorScheme, account.length, top, bottom);
+        console.log(width, colorScheme, account.slice(0, 3), Buffer.byteLength(account), top, bottom);
+        const scope = page.locator('tbody td').nth(1);
+        assert((await scope.innerText()).includes(account));
+        assert(await scope.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+        for (const link of [name, count]) {
+          assert((await link.textContent()).includes(account));
+        }
         if (top < 0 || bottom > height || !(await page.evaluate(() =>
           scrollY === 0 && document.documentElement.scrollWidth <= innerWidth))) {
           failures.push({ width, colorScheme, length: account.length, top, bottom });
