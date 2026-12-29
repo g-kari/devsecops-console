@@ -67,7 +67,7 @@ function entry(row, mode) {
   return `<li><article class="finding-item">
     <div class="finding-identity">
       <a class="finding-asset-link" data-asset="${row.asset}" href="#findings-heading">${row.asset}${identityContext(row)}</a>
-      ${environmentLinks(row, name)}
+      ${environmentLinks(row, name, alert)}
     </div>
     <div class="finding-item-main">
       <h3><a id="record-${row.id}" data-record="${row.id}" href="#heading-decision">
@@ -258,7 +258,7 @@ const deploymentFields = `
   <div class="field"><label for="demo-exposure">公開範囲（任意）</label><select id="demo-exposure" name="exposure"><option>未確認</option><option>インターネット公開</option><option>内部のみ</option><option>非公開</option></select></div>
   <button class="btn btn-primary" type="submit">保存して戻る</button>`;
 
-function environmentLinks(row, name) {
+function environmentLinks(row, name, alert) {
   if (!row.editable) return `<span class="finding-env">${row.environment}</span>`;
   const label = row.manual ? '編集・追加' : row.environment ? '配備情報を入力' : '<span aria-hidden="true">＋ </span>環境を入力';
   const manual = document.createElement('span');
@@ -266,7 +266,7 @@ function environmentLinks(row, name) {
   if (row.manual) manual.textContent = [row.manual.env, row.manual.version].filter(Boolean).join(' · ') + '（手入力）';
   return `<div class="finding-env">
     ${row.environment ? '<span>' + row.environment + '</span>' : ''}${row.manual ? manual.outerHTML : ''}
-    <a class="deployment-edit" id="deployment-${row.id}" data-deployment="${row.id}" href="#heading-deployment"><span class="deployment-label">${label}</span><span class="assistive">　${row.asset} ${name} ${row.cve}</span>${identityContext(row)}</a>
+    <a class="deployment-edit" id="deployment-${row.id}" data-deployment="${row.id}" href="#heading-deployment"><span class="deployment-label">${label}</span><span class="assistive">　${row.asset} ${name} ${row.cve}</span>${alert}${identityContext(row)}</a>
   </div>`;
 }
 
@@ -316,8 +316,12 @@ function queue({ view, expanded = false, records = rows } = {}) {
 
   function openDeployment(link) {
     const row = records.find(item => item.id === link.dataset.deployment);
-    const caption = row.source === 'trivy' && row.assetType
-      ? ` <span class="finding-caption">種別 ${row.assetType}</span>` : '';
+    let caption = '';
+    if (row.source === 'trivy' && row.assetType) {
+      caption = ` <span class="finding-caption">種別 ${row.assetType}</span>`;
+    } else if (row.source === 'dependabot' && row.alertNumber) {
+      caption = ` <span class="finding-caption">アラート ${row.alertNumber}</span>`;
+    }
     const pane = openPane(link, 'deployment', '環境と配備情報' + caption, '対応一覧へ戻る',
       `<form class="deployment-fields">${deploymentFields}</form>`);
     pane.querySelector('.fc-meta').textContent = [row.asset, row.source].join(' · ');
@@ -726,11 +730,12 @@ export const DeploymentLinks = {
     for (const [i, article] of articles.entries()) {
       const [asset, edit, detail] = article.querySelectorAll('a');
       const action = actions[Math.floor(i / 4)];
-      const suffix = suffixes[i % 4];
+      const assetSuffix = suffixes[i % 4];
+      const actionSuffix = i % 4 === 3 ? ' アラート 41' : assetSuffix;
       const nativeID = deploymentCases[i % 4].asset;
-      await expect(asset).toHaveAccessibleName(nativeID + suffix);
+      await expect(asset).toHaveAccessibleName(nativeID + assetSuffix);
       await expect(edit).toBeVisible();
-      await expect(edit).toHaveAccessibleName(action + ' ' + nativeID + ' quartz CVE-2099-0001' + suffix);
+      await expect(edit).toHaveAccessibleName(action + ' ' + nativeID + ' quartz CVE-2099-0001' + actionSuffix);
       await expect(edit.querySelector('.deployment-label')).toHaveTextContent(i < 4 ? '＋ 環境を入力' : action);
       asset.focus();
       await userEvent.tab();
@@ -739,6 +744,15 @@ export const DeploymentLinks = {
       await expect(detail).toHaveFocus();
       await userEvent.tab({ shift: true });
       await expect(edit).toHaveFocus();
+    }
+    const view = canvas.getByRole('combobox', { name: '観点' });
+    for (const mode of ['cve', 'asset', 'list']) {
+      await userEvent.selectOptions(view, mode);
+      await userEvent.click(canvas.getByRole('button', { name: '切り替え' }));
+      for (const action of actions) {
+        const name = action + ' demo/checkout quartz CVE-2099-0001' + (mode === 'asset' ? '' : ' アラート 41');
+        await expect(canvas.getByRole('link', { name })).toBeVisible();
+      }
     }
   }),
 };

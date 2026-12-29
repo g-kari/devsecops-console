@@ -33,7 +33,10 @@ func nativeConsoleRequest(t *testing.T, srv *Server, method, target string, stat
 		}
 		return body
 	}
-	for _, bad := range []string{"<script", "fonts.googleapis.com", "fonts.gstatic.com", "EventSource", `method="post"`, "/approve", "/reject", "#ZgotmplZ"} {
+	if !nativeScriptsAllowed(method, target, status, body) {
+		t.Errorf("%s %s: unexpected native page script or missing ledger helper", method, target)
+	}
+	for _, bad := range []string{"fonts.googleapis.com", "fonts.gstatic.com", "EventSource", `method="post"`, "/approve", "/reject", "#ZgotmplZ"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("native page contains forbidden or invalid content %q", bad)
 		}
