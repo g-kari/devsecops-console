@@ -9,7 +9,14 @@
       {{with .Detail.Asset.Environment}}<p>検出元の環境　{{.}}</p>{{end}}
     </div>
   </header>
-  {{with .Message}}<p role="alert" class="finding-notice">{{.}}</p>{{end}}
+  {{with .Message}}
+    <p role="alert" class="finding-notice"{{if $.ConflictEnvironment}} tabindex="-1" autofocus{{end}}>
+      {{.}}
+      {{range $.Context.Entries}}{{if eq .Environment $.ConflictEnvironment}}
+        <a href="#version-{{.Revision}}">現在の配備情報を確認<span class="assistive">　{{.Environment}}</span></a>
+      {{end}}{{end}}
+    </p>
+  {{end}}
   <p>環境名だけでも保存できます。同じ資産では環境名が候補に出ます。配備版と公開範囲はこの案件だけに保存します。</p>
   {{range .Context.Entries}}
     <section class="deployment-entry" aria-labelledby="heading-{{.Revision}}">
@@ -19,8 +26,8 @@
         <input type="hidden" name="revision" value="{{.Revision}}">
         <input type="hidden" name="environment" value="{{.Environment}}">
         <input type="hidden" name="operation" value="save">
-        <div class="field"><label for="version-{{.Revision}}">配備版（任意）</label><input id="version-{{.Revision}}" type="text" name="version" maxlength="128" value="{{.DeployedVersion}}" placeholder="未確認"></div>
-        <div class="field"><label for="exposure-{{.Revision}}">公開範囲（任意）</label><select id="exposure-{{.Revision}}" name="exposure">{{template "exposureOptions" .Exposure}}</select></div>
+        <div class="field"><label for="version-{{.Revision}}">配備版（任意）<span class="assistive">　{{.Environment}}</span></label><input id="version-{{.Revision}}" type="text" name="version" maxlength="128" value="{{.DeployedVersion}}" placeholder="未確認"></div>
+        <div class="field"><label for="exposure-{{.Revision}}">公開範囲（任意）<span class="assistive">　{{.Environment}}</span></label><select id="exposure-{{.Revision}}" name="exposure">{{template "exposureOptions" .Exposure}}</select></div>
         <button type="submit" class="btn btn-primary">{{.Environment}}を保存</button>
       </form>
       <details class="deployment-remove">
