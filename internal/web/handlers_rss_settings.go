@@ -27,6 +27,12 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
 	if expected != s.cfg.ConfigRevision {
+		if strings.Contains(r.Header.Get("Accept"), "text/html") {
+			s.renderNativeFindings(w, r, http.StatusConflict, "rss_conflict.html", struct{ Title string }{
+				Title: "RSS設定の変更は保存されませんでした",
+			})
+			return
+		}
 		http.Error(w, errRSSConflict.Error(), http.StatusConflict)
 		return
 	}
