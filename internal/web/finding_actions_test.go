@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/adapter"
+	"github.com/g-kari/dependabot-alert-notice/internal/config"
 	"github.com/g-kari/dependabot-alert-notice/internal/linear"
 	"github.com/g-kari/dependabot-alert-notice/internal/model"
 	"github.com/g-kari/dependabot-alert-notice/internal/store"
@@ -285,5 +286,51 @@ func TestActionRecordedPathRetainsAttribution(t *testing.T) {
 	other.PackageName = "unrelated"
 	if recordedActionPath(other) != "" {
 		t.Fatal("path from another package")
+	}
+}
+
+func TestFindingActionLinksIdentifyRepositoryOwner(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ctx := t.Context()
+	at := time.Date(2026, 11, 7, 18, 0, 0, 0, time.UTC)
+	srv.cfg.Targets = []config.Target{{Owner: "alpha"}, {Owner: "beta"}}
+	owners := map[string]string{}
+	for _, owner := range []string{"alpha", "beta"} {
+		record := model.AlertRecord{Alert: model.Alert{
+			Owner: owner, Repo: "same", Number: 42, CVEID: "CVE-2099-0001", State: "open",
+			PackageName: "demo", PackageEcosystem: "npm", FixedIn: "2", UpdatedAt: at,
+		}}
+		if _, err := db.SaveObservedWithError(ctx, &record); err != nil {
+			t.Fatal(err)
+		}
+		source, err := adapter.NormalizeDependabot(record, "synthetic", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		owners[source.Finding.ID] = owner
+		issue := linear.Issue{ID: "00000000-0000-4000-8000-000000000003", Team: linear.Team{ID: "00000000-0000-4000-8000-000000000002", Key: "DEV"}, Identifier: "DEV-42", URL: "https://linear.app/demo/issue/DEV-42"}
+		issue.State.Name = "Done"
+		d, err := db.GetFindingDetail(ctx, source.Finding.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.LinkLinear(ctx, d.Finding.Finding, issue, "00000000-0000-4000-8000-000000000001"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+	for id, owner := range owners {
+		_, tail, found := strings.Cut(body, `id="action-`+id+`"`)
+		row, _, closed := strings.Cut(tail, "</article>")
+		if !found || !closed {
+			t.Fatalf("missing article for %s", owner)
+		}
+		for _, marker := range []string{`class="deployment-edit"`, `#linear">DEV-42`} {
+			_, link, ok := strings.Cut(row, marker)
+			label, _, end := strings.Cut(link, "</a>")
+			if !ok || !end || !strings.Contains(label, `<span class="assistive">　`+owner+"/same　") {
+				t.Errorf("%s missing repository context for %s: %q", marker, owner, label)
+			}
+		}
 	}
 }

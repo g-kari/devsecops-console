@@ -42,10 +42,10 @@
       {{end}}
       <div><dt>配備情報</dt>
         {{range .Context.Entries}}<dd>手入力　{{.Environment}}{{with .DeployedVersion}} · 配備版 {{.}}{{end}}</dd>{{end}}
-        <dd><a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}配備情報を編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}環境を確認・入力{{end}}</a></dd>
+        <dd><a class="deployment-edit" href="{{.Context.EditURL}}">{{if .Context.Entries}}配備情報を編集・追加{{else if .AssetEnvironment}}配備情報を入力{{else}}環境を確認・入力{{end}}{{template "actionLinkContext" .}}</a></dd>
       </div>
       <div><dt>保存済みの参照</dt>
-        <dd>Issue {{if .IssueIDs}}<a href="{{.DetailURL}}#linear">{{range $i,$id := .IssueIDs}}{{if $i}}、{{end}}{{$id}}{{end}}</a>{{else}}未確認{{end}}</dd>
+        <dd>Issue {{if .IssueIDs}}<a href="{{.DetailURL}}#linear">{{range $i,$id := .IssueIDs}}{{if $i}}、{{end}}{{$id}}{{end}}{{template "actionLinkContext" .}}</a>{{else}}未確認{{end}}</dd>
         <dd>PR {{if .PRNumber}}{{.AssetNativeID}}#{{.PRNumber}}{{else}}未確認{{end}}</dd>
       </div>
     </dl>
