@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"mime"
 	"net/http"
 	"strconv"
@@ -49,7 +50,27 @@ func acceptsConflictHTML(header http.Header) bool {
 	return false
 }
 
+// Keep the URL out of the fragment, and invalidate it even if a configuration
+// reload reuses the same revision and row number for a different feed.
+var rssResultSeed = maphash.MakeSeed()
+
+func rssResultID(action string, revision uint64, index int, feed config.RSSFeed) string {
+	key := struct {
+		Action   string
+		Revision uint64
+		Index    int
+		Feed     config.RSSFeed
+	}{action, revision, index, feed}
+	return fmt.Sprintf("rss-feeds-%x", maphash.Comparable(rssResultSeed, key))
+}
+
 func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*config.Config) error) {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
+		return "rss-feeds", mutate(cfg)
+	})
+}
+
+func (s *Server) updateRSSWithResult(w http.ResponseWriter, r *http.Request, mutate func(*config.Config) (string, error)) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "フォームパース失敗", http.StatusBadRequest)
 		return
@@ -76,7 +97,8 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 		http.Error(w, "設定の複製に失敗しました", http.StatusInternalServerError)
 		return
 	}
-	if err := mutate(&next); err != nil {
+	fragment, err := mutate(&next)
+	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, errRSSConflict) {
 			status = http.StatusConflict
@@ -101,7 +123,7 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 	case s.feedConfigChanged <- struct{}{}:
 	default:
 	}
-	http.Redirect(w, r, "/settings#rss-feeds", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings#"+fragment, http.StatusSeeOther)
 }
 
 func (s *Server) handleRSSAdd(w http.ResponseWriter, r *http.Request) {
@@ -117,12 +139,15 @@ func (s *Server) handleRSSAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRSSEdit(w http.ResponseWriter, r *http.Request) {
-	s.updateRSS(w, r, func(cfg *config.Config) error {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
 		i, err := s.rssIndex(r, cfg)
 		if err != nil {
-			return err
+			return "", err
 		}
-		return applyFeedFields(r, cfg, &cfg.RSS.Feeds[i])
+		if err := applyFeedFields(r, cfg, &cfg.RSS.Feeds[i]); err != nil {
+			return "", err
+		}
+		return rssResultID("edit", cfg.ConfigRevision+1, i, cfg.RSS.Feeds[i]), nil
 	})
 }
 
@@ -174,13 +199,13 @@ func (s *Server) rssIndex(r *http.Request, cfg *config.Config) (int, error) {
 }
 
 func (s *Server) handleRSSToggle(w http.ResponseWriter, r *http.Request) {
-	s.updateRSS(w, r, func(cfg *config.Config) error {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
 		i, err := s.rssIndex(r, cfg)
 		if err != nil {
-			return err
+			return "", err
 		}
 		cfg.RSS.Feeds[i].Enabled = !cfg.RSS.Feeds[i].Enabled
-		return nil
+		return rssResultID("toggle", cfg.ConfigRevision+1, i, cfg.RSS.Feeds[i]), nil
 	})
 }
 
