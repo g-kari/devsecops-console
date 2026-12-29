@@ -225,6 +225,7 @@
     <h2>脆弱性RSS / Atom <span class="badge badge-info">{{len .Config.RSS.Feeds}}件</span></h2>
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
   </div>
+  <div class="settings-actions" id="feed-drafts" hidden></div>
   <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
   {{$deleteIDs := rssDeleteIDs .Revision .Config.RSS.Feeds}}
   {{if not .Config.RSS.Feeds}}
@@ -237,7 +238,7 @@
     <button class="btn btn-primary" type="submit">RSSフィードを追加</button>
   </form>
   <div class="settings-list-filter" hidden>
-    <label for="filter-feeds">配信元を名前またはURL（完全一致）で絞り込む</label>
+    <label for="filter-feeds">登録済みの名前（部分一致）またはURL（完全一致）で絞り込む</label>
     <input type="search" id="filter-feeds" autocomplete="off" aria-controls="list-feeds">
     <span role="status"></span>
   </div>
@@ -800,23 +801,51 @@ function initSettings(root, view, signal) {
     const items = list.querySelectorAll('.settings-entry');
     if (items.length < 2) return;
     const normalizedName = value => normalize(value).replace(/\s*\/\s*/g, '/');
+    const drafts = list.id === 'list-feeds' && content.querySelector('#feed-drafts');
     let rows;
     filter.hidden = false;
-    input.addEventListener('input', () => {
-      rows ??= Array.from(items, row => ({
+    function applyFilter() {
+      rows ??= Array.from(items, (row, index) => ({
         row,
+        number: index + 1,
+        fields: drafts && row.querySelectorAll('.settings-editor input:is([name=name], [name=url])'),
         name: normalizedName(row.querySelector('strong').textContent),
         url: list.id === 'list-feeds' ? row.querySelector('a[href]')?.textContent : undefined
       }));
       const value = input.value.trim();
       const query = normalizedName(value);
       let visible = 0;
-      for (const { row, name, url } of rows) {
+      let hiddenDrafts = 0;
+      const buttons = [];
+      for (const { row, name, url, fields, number } of rows) {
         row.hidden = !name.includes(query) && url !== value;
         if (!row.hidden) visible++;
+        if (!row.hidden || !fields) continue;
+        const changed = Array.from(fields).filter(field => field.value !== field.defaultValue);
+        if (changed.length) hiddenDrafts++;
+        for (const field of changed) {
+          const button = list.ownerDocument.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost';
+          button.textContent = '配信元' + number + 'の' + (field.name === 'url' ? 'URL' : '名前') + 'に戻る';
+          button.addEventListener('click', () => {
+            input.value = '';
+            applyFilter();
+            field.closest('details').open = true;
+            field.focus();
+          });
+          buttons.push(button);
+        }
       }
-      filter.querySelector('[role="status"]').textContent = query ? visible + '件 / ' + rows.length + '件' : '';
-    });
+      if (drafts) {
+        drafts.replaceChildren(...buttons);
+        drafts.hidden = !hiddenDrafts;
+      }
+      const note = hiddenDrafts ? '（編集中の' + hiddenDrafts + '件が非表示）' : '';
+      filter.querySelector('[role="status"]').textContent = query ? visible + '件 / ' + rows.length + '件' + note : '';
+    }
+    input.addEventListener('input', applyFilter);
+    if (drafts) view?.addEventListener('pageshow', () => setTimeout(applyFilter, 0));
   }
   content.querySelectorAll('.settings-list-filter').forEach(initListFilter);
 
