@@ -30,6 +30,7 @@ type reportData struct {
 	Days       int
 	CSRFToken  string
 	Page       int
+	SetPageOne bool
 	Total      int
 	CVECount   int
 	FeedFilter string
@@ -241,6 +242,8 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		nextURL = pageURL(nextPage)
 	}
 	s.render(w, r, "vulnerability_report.html", reportData{
+		// 同条件の再検索がフラグメント移動だけで終わらないよう、先頭ページの明示と省略を交互に使う。
+		SetPageOne: !r.URL.Query().Has("page"),
 		OutOfScope: excluded, Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,
