@@ -51,6 +51,34 @@ func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 	}
 }
 
+func TestRSSSettings_ToggleAndDeleteIdentifySameNameFeeds(t *testing.T) {
+	srv, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	for enabled, toggle := range map[bool]string{true: "停止", false: "再開"} {
+		srv.cfg.RSS.Feeds = []config.RSSFeed{
+			{Name: "A & B", URL: "https://example.org/one", Enabled: enabled},
+			{Name: "Other", URL: "https://example.org/other"},
+			{Name: "A & B", URL: "https://example.org/two", Enabled: enabled},
+		}
+		page := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/settings", nil))
+		for index, target := range map[string]string{
+			"0": "（配信元1「A &amp; B」）",
+			"2": "（配信元3「A &amp; B」）",
+		} {
+			for op, label := range map[string]string{"toggle": toggle, "delete": "登録解除"} {
+				action := "/settings/rss/" + index + "/" + op
+				_, rest, found := strings.Cut(page.Body.String(), `action="`+action+`"`)
+				form, _, closed := strings.Cut(rest, "</form>")
+				want := `aria-label="` + label + target + `">` + label + `</button>`
+				if !found || !closed || !strings.Contains(form, want) {
+					t.Errorf("%s: want %q", action, want)
+				}
+			}
+		}
+	}
+}
+
 func TestRSSSettings_AddToggleDeletePersists(t *testing.T) {
 	srv, _, _ := newTestServer(t)
 	srv.cfg.RSS = config.RSSConfig{RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90}
