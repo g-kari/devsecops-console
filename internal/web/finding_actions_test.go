@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -120,17 +121,19 @@ func TestFindingActionReferencesAndCountsAreScopedAndReadOnly(t *testing.T) {
 func TestFindingActionLinkTargets(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	const cve = "CVE-2099-0001"
-	ids := map[string]string{
-		"service": seedConsoleDependabot(t, db, "service", 1, cve),
-		"other":   seedConsoleDependabot(t, db, "other", 2, cve),
+	repos := map[int]string{1: "service", 2: "other"}
+	ids := map[int]string{}
+	for number, repo := range repos {
+		ids[number] = seedConsoleDependabot(t, db, repo, number, cve)
 	}
 	body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
 	if strings.Count(body, `href="/findings/actions?cve=`+cve+`">同じ CVE の全資産<span class="assistive">　`+cve+`</span></a>`) != len(ids) {
 		t.Fatal("CVE links must name their shared target")
 	}
-	for repo, id := range ids {
+	for number, id := range ids {
+		repo := repos[number]
 		for label, fragment := range map[string]string{"詳細": "", "観測の根拠": "#audit", "対応履歴": "#events"} {
-			context := label + `<span class="assistive">　example/` + repo + "　" + cve + "　dependabot</span></a>"
+			context := label + `<span class="assistive">　example/` + repo + "　" + cve + "　dependabot　アラート " + strconv.Itoa(number) + "</span></a>"
 			before, _, found := strings.Cut(body, context)
 			start := strings.LastIndex(before, `<a href="`)
 			if !found || start < 0 || !strings.HasPrefix(before[start:], `<a href="/findings/`+id+"?list=") ||
@@ -286,6 +289,38 @@ func TestActionRecordedPathRetainsAttribution(t *testing.T) {
 	other.PackageName = "unrelated"
 	if recordedActionPath(other) != "" {
 		t.Fatal("path from another package")
+	}
+}
+
+func TestFindingActionDeploymentLinksIdentifyDependabotAlert(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[int]string{}
+	for _, number := range []int{41, 42} {
+		ids[number] = seedConsoleDependabot(t, db, "portal", number, "CVE-2099-0001")
+	}
+	for i, label := range []string{"環境を確認・入力", "配備情報を編集・追加"} {
+		if i == 1 {
+			for _, id := range ids {
+				if err := db.SaveFindingContext(t.Context(), store.FindingContext{FindingID: id, Environment: "prod"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/findings/actions", http.StatusOK)
+		for number, id := range ids {
+			_, tail, found := strings.Cut(body, `id="action-`+id+`"`)
+			row, _, closed := strings.Cut(tail, "</article>")
+			alert := "アラート " + strconv.Itoa(number)
+			if !found || !closed || !strings.Contains(row, "dependabot · "+alert+"</p>") {
+				t.Errorf("%s: missing visible %s in row %s", label, alert, id)
+			}
+			want := `class="deployment-edit" href="/settings/finding-context/` + id +
+				`?list=limit%3D50%26offset%3D0&amp;panel=actions">` + label +
+				`<span class="assistive">　example/portal　CVE-2099-0001　dependabot　` + alert + "</span></a>"
+			if !strings.Contains(row, want) {
+				t.Errorf("row %s: want %s", id, want)
+			}
+		}
 	}
 }
 
