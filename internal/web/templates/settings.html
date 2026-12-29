@@ -760,6 +760,12 @@ function initSettings(root, view, signal) {
       select(resultSection, false);
       result.hidden = false;
       result.setAttribute('aria-label', result.textContent);
+      // Firefox can restart Tab at the top after fragment navigation to a
+      // negative tabindex. Keep the result in sequence only until focus leaves.
+      if (resultSection === 'rss-feeds') {
+        result.tabIndex = 0;
+        result.addEventListener('blur', () => { result.tabIndex = -1; }, { once: true });
+      }
       result.focus({ preventScroll: true });
       view.addEventListener('pagehide', () => { result.hidden = true; }, { once: true });
     } else select(resultSection, true).scrollIntoView();

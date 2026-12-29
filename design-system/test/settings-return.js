@@ -129,8 +129,13 @@ try {
     node.name.value === '配信元2「Shared」を停止しました' && node.properties.some(p => p.name === 'focused' && p.value.value)));
   await page.keyboard.press('Enter');
   assert.equal(await focused(), feedResult);
+  const savedFeed = page.locator('#' + feedResult);
+  assert.equal(await savedFeed.evaluate(el => el.tabIndex), 0);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '再開（配信元2「Shared」）');
+  assert.equal(await savedFeed.evaluate(el => el.tabIndex), -1);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'URL');
   await page.locator('#filter-feeds').fill('other');
   await page.locator('#filter-feeds').clear();
   assert.equal(await focused(), 'filter-feeds');
