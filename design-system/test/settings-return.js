@@ -46,8 +46,14 @@ try {
   const focused = () => page.evaluate(() => document.activeElement.id);
   assert.equal(await focused(), result);
   await page.keyboard.press('Enter');
+  assert.equal(await focused(), result);
+  const savedRepo = page.locator('[id="' + result + '"]');
+  assert.equal(await savedRepo.evaluate(el => el.tabIndex), 0);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'include');
+  assert.equal(await savedRepo.evaluate(el => el.tabIndex), -1);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(), 'filter-repos');
   await page.locator('#filter-repos').fill('bravo');
   await page.locator('[role=status][tabindex]').focus();
   await page.evaluate(() => { document.querySelector('#draft').value = 'unsaved'; });

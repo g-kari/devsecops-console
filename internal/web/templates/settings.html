@@ -781,16 +781,14 @@ function initSettings(root, view, signal) {
       }
       result.hidden = false;
       result.setAttribute('aria-label', result.textContent);
+      // A deletion position only describes the unfiltered list.
+      if (result.matches('#list-feeds > li')) {
+        content.querySelector('#filter-feeds').addEventListener('input', () => { result.hidden = true; }, { once: true });
+      }
       // Firefox can restart Tab at the top after fragment navigation to a
       // negative tabindex. Keep the result in sequence only until focus leaves.
-      if (resultSection === 'rss-feeds') {
-        // A deletion position only describes the unfiltered list.
-        if (result.matches('#list-feeds > li')) {
-          content.querySelector('#filter-feeds').addEventListener('input', () => { result.hidden = true; }, { once: true });
-        }
-        result.tabIndex = 0;
-        result.addEventListener('blur', () => { result.tabIndex = -1; }, { once: true });
-      }
+      result.tabIndex = 0;
+      result.addEventListener('blur', () => { result.tabIndex = -1; }, { once: true });
       result.focus({ preventScroll: true });
       view.addEventListener('pagehide', () => { result.hidden = true; }, { once: true });
     } else select(resultSection, true).scrollIntoView();
