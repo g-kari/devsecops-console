@@ -34,7 +34,7 @@ func nativeConsoleRequest(t *testing.T, srv *Server, method, target string, stat
 		return body
 	}
 	if !nativeScriptsAllowed(method, target, status, body) {
-		t.Errorf("%s %s: unexpected native page script or missing ledger helper", method, target)
+		t.Errorf("%s %s: unexpected native page script or missing history helper", method, target)
 	}
 	for _, bad := range []string{"fonts.googleapis.com", "fonts.gstatic.com", "EventSource", `method="post"`, "/approve", "/reject", "#ZgotmplZ"} {
 		if strings.Contains(body, bad) {

@@ -113,21 +113,22 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Prepare synthetic browser tests and Chrome
+      - name: Prepare synthetic browser tests, Chrome and Firefox
         run: |
           npm ci --prefix design-system --ignore-scripts --no-audit
+          design-system/node_modules/.bin/playwright install firefox
           bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
           go test -c -o "$RUNNER_TEMP/web.test" ./internal/web
       - name: Prepare shared CJK font
         timeout-minutes: 3
         run: bash scripts/prepare_ci_cjk_font.sh
-      - name: Require overview, asset and saved search browser tests
+      - name: Require overview, asset, saved search and board browser tests
         shell: bash
         working-directory: internal/web
         run: |
           require_browser_test() {
             local test_name="$1" flag="$2"
-            # Only loopback connects Chrome to the synthetic Go servers.
+            # Only loopback connects browsers to the synthetic Go servers.
             sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
               setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
               env HOME="$HOME" PATH="$PATH" GOPROXY=off "$flag=1" \
@@ -141,6 +142,7 @@ jobs:
           require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestAssetPaginationSpacingBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
+          require_browser_test TestFindingActionHistoryBrowser DEVSECOPS_BOARD_BROWSER
 
   windows-check:
     runs-on: windows-latest
