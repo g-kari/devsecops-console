@@ -9,13 +9,20 @@
       {{with .Detail.Asset.Environment}}<p>検出元の環境　{{.}}</p>{{end}}
     </div>
   </header>
+  {{$removed := false}}
   {{with .Message}}
+    {{$revision := 0}}
+    {{range $.Context.Entries}}{{if eq .Environment $.ConflictEnvironment}}{{$revision = .Revision}}{{end}}{{end}}
+    {{$removed = and (ne $.ConflictEnvironment "") (not $revision)}}
     <p role="alert" class="finding-notice"{{if $.ConflictEnvironment}} tabindex="-1" autofocus{{end}}>
-      {{.}}
-      {{range $.Context.Entries}}{{if eq .Environment $.ConflictEnvironment}}
-        <a href="#version-{{.Revision}}">現在の配備情報を確認<span class="assistive">　{{.Environment}}</span></a>
-      {{end}}{{end}}
+      {{if $removed}}
+        「{{$.ConflictEnvironment}}」の手入力は削除されました。保存していません。
+      {{else}}
+        {{.}}
+        {{if $revision}}<a href="#version-{{$revision}}">現在の配備情報を確認<span class="assistive">　{{$.ConflictEnvironment}}</span></a>{{end}}
+      {{end}}
     </p>
+    {{if $removed}}<a class="btn btn-ghost" href="{{$.BackURL}}">変更せずに戻る</a>{{end}}
   {{end}}
   <p>環境名だけでも保存できます。同じ資産では環境名が候補に出ます。配備版と公開範囲はこの案件だけに保存します。</p>
   {{range .Context.Entries}}
@@ -63,7 +70,7 @@
     </form>
   </section>
   <p class="finding-section-note">検出元の記録や承認・解消の状態は変わりません。秘密情報は入力しないでください。</p>
-  <a class="btn btn-ghost" href="{{.BackURL}}">変更せずに戻る</a>
+  {{if not $removed}}<a class="btn btn-ghost" href="{{.BackURL}}">変更せずに戻る</a>{{end}}
 </div>
 {{end}}
 {{define "exposureOptions"}}
