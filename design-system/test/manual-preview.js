@@ -130,9 +130,25 @@ try {
           await page.keyboard.press('Tab');
           const environment = page.getByLabel('環境名（必須）');
           assert.ok(await environment.evaluate(node => node === document.activeElement), context);
-          const value = '検証用' + i;
-          await environment.fill(value);
+          const version = page.getByLabel('配備版（任意）');
+          const [input, expected] = [
+            [' 　版  1　候補　 ', '版  1　候補'],
+            ['　 ', ''],
+            ['版'.repeat(129), '版'.repeat(128)],
+            [' ' + '版'.repeat(126) + '　', '版'.repeat(126)],
+          ][i % 4];
+          if (i === 0) {
+            await environment.fill(' 　');
+            await page.getByRole('button', { name: '保存して戻る' }).click();
+            assert.ok(await environment.evaluate(node => node.validity.patternMismatch));
+          }
+          const value = i === 0 ? '環'.repeat(64) : '検証用' + i;
+          await environment.fill(i === 0 ? value + '超' : '　' + value + ' ');
+          await version.fill(input);
+          assert.equal(await version.inputValue(), input.slice(0, 128), context);
           await page.getByRole('button', { name: '保存して戻る' }).click();
+          assert.equal(await article.locator('.deployment-manual').textContent(),
+            value + (expected ? ' · ' + expected : '') + '（手入力）', context);
           assert.ok(await link.evaluate(node => node === document.activeElement), context);
           assert.equal(await link.locator('.deployment-label').innerText(), '編集・追加');
           const editName = '編集・追加 ' + asset + ' quartz CVE-2099-0001' + suffix;
@@ -141,6 +157,7 @@ try {
           await page.keyboard.press('Enter');
           await checkHeading(suffix);
           assert.equal(await environment.inputValue(), value);
+          assert.equal(await version.inputValue(), expected, context);
           await environment.fill('入力中');
           await page.keyboard.press('Tab');
           await page.keyboard.press('Shift+Tab');
