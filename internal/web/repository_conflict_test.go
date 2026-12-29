@@ -41,19 +41,51 @@ func TestRepositoryConflictRequiresExplicitRetry(t *testing.T) {
 			}
 			saved := read()
 			form := "owner=" + tc.owner + "&repo=shared&revision="
-			r := httptest.NewRequest(http.MethodPost, base+tc.action, strings.NewReader(form+"0&csrf_token=fixture"))
-			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			r.Header.Set("Accept", "text/html")
-			r.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
-			w := httptest.NewRecorder()
-			s.Handler().ServeHTTP(w, r)
-			if w.Code != http.StatusConflict || !bytes.Equal(saved, read()) {
-				t.Fatalf("stale submission status=%d or changed saved file", w.Code)
-			}
-			for _, want := range []string{`role="alert"`, tc.owner + "/shared", "保存されませんでした", "必要な場合だけ", `href="/settings#observed-repos"`} {
-				if !strings.Contains(w.Body.String(), want) {
-					t.Errorf("missing conflict guidance %q", want)
-				}
+			handler := s.Handler()
+			for _, accept := range []struct {
+				name   string
+				values []string
+				html   bool
+			}{
+				{"html", []string{"text/html"}, true},
+				{"absent", nil, false},
+				{"wildcard", []string{"*/*"}, false},
+				{"json", []string{"application/json"}, false},
+				{"zero", []string{"text/html;q=0, application/json"}, false},
+				{"zero with wildcard", []string{"text/html;Q=0.000, */*"}, false},
+				{"suffix", []string{"text/htmlx"}, false},
+				{"parameter", []string{`application/json;note="a,text/html,b"`}, false},
+				{"uppercase", []string{"TEXT/HTML"}, true},
+				{"browser", []string{"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}, true},
+				{"multiple lines", []string{"application/json", `text/html;profile="a,b";q=0.8`}, true},
+			} {
+				t.Run(accept.name, func(t *testing.T) {
+					r := httptest.NewRequest(http.MethodPost, base+tc.action, strings.NewReader(form+"0&csrf_token=fixture"))
+					r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					for _, value := range accept.values {
+						r.Header.Add("Accept", value)
+					}
+					r.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+					w := httptest.NewRecorder()
+					handler.ServeHTTP(w, r)
+					if w.Code != http.StatusConflict || !bytes.Equal(saved, read()) {
+						t.Fatalf("stale submission status=%d or changed saved file", w.Code)
+					}
+					if !accept.html {
+						if got := w.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" || w.Body.String() != "設定が更新されています\n" {
+							t.Errorf("Accept %q: want unchanged plain conflict, got %q", accept.values, got)
+						}
+						return
+					}
+					if got := w.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+						t.Errorf("Accept %q: want HTML conflict, got %q", accept.values, got)
+					}
+					for _, want := range []string{`role="alert"`, tc.owner + "/shared", "保存されませんでした", "必要な場合だけ", `href="/settings#observed-repos"`} {
+						if !strings.Contains(w.Body.String(), want) {
+							t.Errorf("missing conflict guidance %q", want)
+						}
+					}
+				})
 			}
 			check := func(revision uint64, bravo bool) {
 				t.Helper()

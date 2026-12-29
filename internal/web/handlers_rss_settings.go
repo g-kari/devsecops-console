@@ -15,7 +15,7 @@ import (
 var errRSSConflict = errors.New("RSS設定が更新されています")
 var errRSSInput = errors.New("RSS設定が不正です")
 
-func acceptsRSSConflictHTML(header http.Header) bool {
+func acceptsConflictHTML(header http.Header) bool {
 	for _, line := range header.Values("Accept") {
 		// Commas inside quoted parameters do not start another media range.
 		start, quoted := 0, false
@@ -62,7 +62,7 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
 	if expected != s.cfg.ConfigRevision {
-		if acceptsRSSConflictHTML(r.Header) {
+		if acceptsConflictHTML(r.Header) {
 			s.renderNativeFindings(w, r, http.StatusConflict, "rss_conflict.html", struct{ Title string }{
 				Title: "RSS設定の変更は保存されませんでした",
 			})
