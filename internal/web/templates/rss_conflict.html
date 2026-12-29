@@ -1,0 +1,9 @@
+{{define "content"}}
+<section class="card">
+  <div role="alert" id="rss-conflict">
+    <h1>{{.Title}}</h1>
+    <p>設定が先に更新されました。配信元の番号が変わっている可能性があります。最新の一覧で名前とURL、現在の状態を確認し、必要な場合だけもう一度操作してください。</p>
+  </div>
+  <a class="btn btn-primary interactive-scale" href="/settings#rss-feeds" autofocus aria-describedby="rss-conflict">最新の配信元一覧を開く</a>
+</section>
+{{end}}
