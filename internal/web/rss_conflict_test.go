@@ -14,6 +14,62 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
 
+func TestRSSConflictAccept(t *testing.T) {
+	s, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	s.cfg.ConfigRevision = 1
+	s.cfg.RSS.Feeds = []config.RSSFeed{{Name: "same", URL: "https://example.org/b", Enabled: true}}
+	if err := config.Save(s.cfgPath, s.cfg); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		accept []string
+		html   bool
+	}{
+		{"absent", nil, false},
+		{"wildcard", []string{"*/*"}, false},
+		{"json", []string{"application/json"}, false},
+		{"zero", []string{"text/html;q=0, application/json"}, false},
+		{"zero with wildcard", []string{"text/html;Q=0.000, */*"}, false},
+		{"suffix", []string{"text/htmlx"}, false},
+		{"parameter", []string{`application/json;note="a,text/html,b"`}, false},
+		{"uppercase", []string{"TEXT/HTML"}, true},
+		{"browser", []string{"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}, true},
+		{"multiple lines", []string{"application/json", `text/html;profile="a,b";q=0.8`}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/settings/rss/0/delete", strings.NewReader("revision=0&csrf_token=fixture"))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, value := range tc.accept {
+				r.Header.Add("Accept", value)
+			}
+			r.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, r)
+			after, err := os.ReadFile(s.cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusConflict || !bytes.Equal(saved, after) || s.cfg.ConfigRevision != 1 || len(s.cfg.RSS.Feeds) != 1 {
+				t.Fatalf("Accept %q: want 409 and unchanged config, got %d revision %d feeds %+v", tc.accept, w.Code, s.cfg.ConfigRevision, s.cfg.RSS.Feeds)
+			}
+			wantType, wantBody := "text/plain; charset=utf-8", "RSS設定が更新されています\n"
+			if tc.html {
+				wantType, wantBody = "text/html; charset=utf-8", `href="/settings#rss-feeds"`
+			}
+			if got := w.Header().Get("Content-Type"); got != wantType || !strings.Contains(w.Body.String(), wantBody) {
+				t.Errorf("Accept %q: got %q, want %q with %q", tc.accept, got, wantType, wantBody)
+			}
+		})
+	}
+}
+
 func TestRSSConflictAfterFeedRemoval(t *testing.T) {
 	for _, index := range []string{"1", "2"} {
 		for _, action := range []string{"edit", "toggle", "delete"} {
