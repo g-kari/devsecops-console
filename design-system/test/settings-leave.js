@@ -229,6 +229,34 @@ try {
   await addFeed();
   assert.equal(prompts, beforeReturn + 2);
   assert.deepEqual(posts, ['/settings/rss/add']);
+
+  posts.length = 0;
+  await page.goto('http://localhost/settings');
+  const baseline = requests.length;
+  await page.locator('summary').first().click();
+  await page.locator('summary').nth(1).click();
+  await name.fill('renamed');
+  const longURL = 'https://example.org/' + 'a'.repeat(120) + '/' + 'b'.repeat(120);
+  await url.fill(longURL);
+  await url.press('End');
+  await url.press('Control+ArrowLeft');
+  await page.keyboard.type('z');
+  for (let i = 0; i < 5; i++) await url.press('Shift+ArrowRight');
+  const selection = () => url.evaluate(el => [el.selectionStart, el.selectionEnd, el.scrollLeft]);
+  const [start, end, left] = await selection();
+  assert.equal(end - start, 5);
+  assert.ok(left > await url.evaluate(el => el.clientWidth));
+  const edited = await url.inputValue();
+  await filter.fill('missing');
+  assert.doesNotMatch(await page.locator('#feed-drafts').innerText(), /example\.org/);
+  await cancel(() => page.getByRole('link', { name: 'レポートを見る' }).click());
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await selection(), [start, end, left]);
+  await page.keyboard.type('X');
+  assert.equal(await url.inputValue(), edited.slice(0, start) + 'X' + edited.slice(end));
+  assert.equal(await name.inputValue(), 'renamed');
+  assert.equal(requests.length, baseline);
 } finally {
   await browser.close();
 }

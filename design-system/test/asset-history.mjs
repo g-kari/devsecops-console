@@ -36,6 +36,23 @@ async function check(viewport, forcedColors) {
   await enter();
   await page.goto(page.url() + '&limit=20&offset=0&severity=high&source_status=active&cve=CVE-2099-0001&q=synthetic');
   assert.equal(await next.getAttribute('aria-label'), '次へ、21件目から40件目');
+  if (viewport.width === 360) {
+    const rows = await page.locator('.finding-item').evaluateAll(items => items.map(item => {
+      const row = item.getBoundingClientRect();
+      const parts = [...item.children].map(el => el.getBoundingClientRect());
+      return {
+        ordered: parts.every((part, i) => part.left >= row.left && part.right <= row.right &&
+          (!i || part.top >= parts[i - 1].bottom)),
+        spacing: row.height - parts.reduce((sum, part) => sum + part.height, 0),
+      };
+    }));
+    assert.equal(rows.length, 20);
+    // Measure only gaps and padding so wrapping and local font metrics can vary.
+    for (const [i, row] of rows.entries()) {
+      assert(row.ordered, `finding ${i + 1} must fit in reading order`);
+      assert(row.spacing <= 24, `finding ${i + 1} has ${row.spacing}px of vertical spacing`);
+    }
+  }
   await next.focus();
   await enter();
   await checkFirst(second);
