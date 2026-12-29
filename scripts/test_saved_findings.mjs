@@ -727,17 +727,26 @@ async function openSyntheticTab(server, width) {
   return { page, field, history, selectPrivate, saveLocal, noPreviousData };
 }
 
-for (const kind of ['temporary', 'private']) {
+for (const [kind, phase] of [
+  ['temporary', 'results'], ['private', 'results'],
+  ['temporary', 'pending'], ['private', 'pending'],
+]) {
   for (const action of ['idle', 'focus', 'scroll', 'success']) {
-    test('catalog on tab return after ' + kind + ' results: ' + action, async () => {
-      const server = mockSession();
+    test('catalog on tab return: ' + kind + ' ' + phase + ' ' + action, async () => {
+      const server = phase === 'pending' ? mockSession('severity=high&limit=1') : mockSession();
       const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
-      if (kind === 'temporary') await saveLocal();
-      else {
+      if (phase === 'pending') server.delayedResult = Promise.withResolvers();
+      if (kind === 'private') {
         selectPrivate();
         field('open').click();
         await settle();
-      }
+      } else if (server.delayedResult) {
+        field('name').value = 'local-only-name';
+        field('severity').value = 'high';
+        field('limit').value = '1';
+        field('save').click();
+        await settle();
+      } else await saveLocal();
       const doc = field('document');
       doc.activeElement = doc.body = field('body');
       page.scrollY = 661;
@@ -752,6 +761,11 @@ for (const kind of ['temporary', 'private']) {
       doc.hidden = false;
       doc.visibilitychange();
       delete server.delayed;
+      if (server.delayedResult) {
+        server.delayedResult.resolve({ ok: true, headers: contextHeaders(server.context), text: async () => 'result' });
+        await settle();
+        noPreviousData();
+      }
       if (action === 'focus') field('back').focus();
       if (action === 'scroll') page.scrollY -= 180;
       pending.resolve(action === 'success'
