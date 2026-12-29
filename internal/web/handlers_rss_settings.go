@@ -127,14 +127,14 @@ func (s *Server) updateRSSWithResult(w http.ResponseWriter, r *http.Request, mut
 }
 
 func (s *Server) handleRSSAdd(w http.ResponseWriter, r *http.Request) {
-	s.updateRSS(w, r, func(cfg *config.Config) error {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
 		feed := config.RSSFeed{Enabled: true}
 		if err := applyFeedFields(r, cfg, &feed); err != nil {
-			return err
+			return "", err
 		}
 		cfg.RSS.Feeds = append(cfg.RSS.Feeds, feed)
 		cfg.RSS.Enabled = true
-		return nil
+		return rssResultID("add", cfg.ConfigRevision+1, len(cfg.RSS.Feeds)-1, feed), nil
 	})
 }
 

@@ -38,6 +38,30 @@ function syntheticPage(width = 1366) {
   return { field, page, start };
 }
 
+test('keyboard focus reveals clipped saved finding identifiers without moving visible results', () => {
+  const { field, page, start } = syntheticPage(375);
+  page.innerHeight = 844;
+  start();
+  const scrolls = [];
+  const target = field('detail');
+  target.focus();
+  const focus = (top, bottom, keyboard = true) => {
+    target.matches = selector => keyboard && selector === '.finding-item-main h3 a:focus-visible';
+    target.querySelector = selector => selector === '.finding-subject' && {
+      getBoundingClientRect: () => ({ top, bottom }),
+    };
+    target.scrollIntoView = options => scrolls.push(options.block);
+    field('output').focusin?.({ target });
+    assert.equal(field('document').activeElement, target);
+  };
+  focus(775, 964); // Wrapped package pushes the distinguishing CVE below the viewport.
+  focus(-40, 120);
+  assert.deepEqual(scrolls, ['nearest', 'nearest']);
+  focus(733, 788); // Only guidance is clipped.
+  focus(775, 964, false);
+  assert.equal(scrolls.length, 2);
+});
+
 for (const moveAway of [false, true]) {
   test('pagination respects focus while waiting, moved away: ' + moveAway, async () => {
     const { field, start } = syntheticPage();
