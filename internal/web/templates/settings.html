@@ -237,7 +237,7 @@
     <button class="btn btn-primary" type="submit">RSSフィードを追加</button>
   </form>
   <div class="settings-list-filter" hidden>
-    <label for="filter-feeds">配信元を名前で絞り込む</label>
+    <label for="filter-feeds">配信元を名前またはURL（完全一致）で絞り込む</label>
     <input type="search" id="filter-feeds" autocomplete="off" aria-controls="list-feeds">
     <span role="status"></span>
   </div>
@@ -805,11 +805,16 @@ function initSettings(root, view, signal) {
     let rows;
     filter.hidden = false;
     input.addEventListener('input', () => {
-      rows ??= Array.from(items, row => ({ row, name: normalizedName(row.querySelector('strong').textContent) }));
-      const query = normalizedName(input.value);
+      rows ??= Array.from(items, row => ({
+        row,
+        name: normalizedName(row.querySelector('strong').textContent),
+        url: list.id === 'list-feeds' ? row.querySelector('a[href]')?.textContent : undefined
+      }));
+      const value = input.value.trim();
+      const query = normalizedName(value);
       let visible = 0;
-      for (const { row, name } of rows) {
-        row.hidden = !name.includes(query);
+      for (const { row, name, url } of rows) {
+        row.hidden = !name.includes(query) && url !== value;
         if (!row.hidden) visible++;
       }
       filter.querySelector('[role="status"]').textContent = query ? visible + '件 / ' + rows.length + '件' : '';
