@@ -5,12 +5,20 @@ import { chromium } from 'playwright';
 const template = readFileSync(new URL('../../internal/web/templates/settings.html', import.meta.url), 'utf8');
 const script = template.match(/<script[^>]*id="settings-directory-js">([\s\S]*?)<\/script>/)[1];
 const result = 'observed-repos-1-bravo/shared';
+const feedResult = 'rss-feeds-f123';
 function settings(action) {
   return `<div class="settings-workspace">
     <nav class="settings-directory"><div class="settings-search"><input id="settings-search"><button></button><span role="status"></span></div>
       <div id="settings-links"><a href="#observed-repos">Repos</a></div></nav>
     <div class="settings-content"><form><input id="target-owner"></form>
       <form class="settings-general"><input id="draft"><input name="revision" value="${action === 'include' ? 1 : 2}"><button id="settings-save"></button></form>
+      ${action === 'rss' ? `<section class="card" id="rss-feeds" tabindex="-1">
+        <div class="settings-list-filter" hidden><input id="filter-feeds" aria-controls="list-feeds"><span role="status"></span></div>
+        <ul id="list-feeds"><li class="settings-entry"><strong>Shared</strong><button>停止</button></li>
+          <li class="settings-entry"><strong>Shared</strong><a href="https://example.invalid/">URL</a>
+            <span id="${feedResult}" role="status" tabindex="-1" hidden>配信元2「Shared」を停止しました</span>
+            <button aria-label="再開（配信元2「Shared」）">再開</button></li></ul>
+      </section>` : ''}
       ${action ? `<section class="card" id="observed-repos" tabindex="-1">
         <div class="settings-list-filter" hidden><input id="filter-repos" aria-controls="list-repos"><span role="status"></span></div>
         <ul id="list-repos"><li class="settings-entry"><strong>alpha/shared</strong></li>
@@ -111,6 +119,27 @@ try {
   assert.equal(await page.locator('#draft').inputValue(), 'unsaved');
   assert.equal(await page.locator('.settings-general [name=revision]').inputValue(), '1');
   assert.equal(await page.locator('#filter-repos').inputValue(), 'bravo');
+  action = 'rss';
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#' + feedResult);
+  assert.equal(await focused(), feedResult);
+  assert.equal(new URL(page.url()).hash, '#rss-feeds');
+  const tree = await session.send('Accessibility.getFullAXTree');
+  assert.ok(tree.nodes.some(node => !node.ignored && node.role.value === 'status' &&
+    node.name.value === '配信元2「Shared」を停止しました' && node.properties.some(p => p.name === 'focused' && p.value.value)));
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), feedResult);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '再開（配信元2「Shared」）');
+  await page.locator('#filter-feeds').fill('other');
+  await page.locator('#filter-feeds').clear();
+  assert.equal(await focused(), 'filter-feeds');
+  await page.reload();
+  assert.equal(await page.locator('#' + feedResult).isHidden(), true);
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#rss-feeds-dead');
+  assert.equal(await focused(), 'rss-feeds');
+  assert.equal(await page.locator('#' + feedResult).isHidden(), true);
 } finally {
   await browser.close();
 }

@@ -5,12 +5,79 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/g-kari/dependabot-alert-notice/internal/config"
 )
+
+func TestRSSSettings_ToggleReturnsOnlyToSavedFeed(t *testing.T) {
+	s, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	s.cfg.RSS = config.RSSConfig{
+		RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90,
+		Feeds: []config.RSSFeed{
+			{Name: "Shared", URL: "https://example.org/one"},
+			{Name: "Shared", URL: "https://example.org/two", Enabled: true},
+		},
+	}
+	handler := s.Handler()
+	page := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/settings", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("settings status = %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	resultLocation := regexp.MustCompile(`^/settings#rss-feeds-[0-9a-f]+$`)
+	var previous string
+	for _, tc := range []struct{ revision, state string }{{"0", "停止"}, {"1", "再開"}} {
+		req := httptest.NewRequest(http.MethodPost, "/settings/rss/1/toggle", strings.NewReader("revision="+tc.revision+"&csrf_token=fixture"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		location := w.Header().Get("Location")
+		if w.Code != http.StatusSeeOther || !resultLocation.MatchString(location) {
+			t.Fatalf("%s: want opaque result fragment, got %d %q", tc.state, w.Code, location)
+		}
+		id := `id="` + strings.TrimPrefix(location, "/settings#") + `"`
+		html := page()
+		want := id + ` role="status" tabindex="-1" hidden>配信元2「Shared」を` + tc.state + `しました</span>`
+		if strings.Count(html, want) != 1 || (previous != "" && strings.Contains(html, previous)) {
+			t.Fatalf("%s: missing unique result or stale revision", tc.state)
+		}
+		previous = id
+		saved, err := config.Load(s.cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.ConfigRevision != s.cfg.ConfigRevision || saved.RSS.Feeds[0].Enabled || saved.RSS.Feeds[1].Enabled != (tc.state == "再開") {
+			t.Fatalf("%s: unexpected saved revision or feed state", tc.state)
+		}
+		s.cfg.ConfigRevision++
+		if strings.Contains(page(), id) {
+			t.Fatal("unchanged feeds matched the previous revision")
+		}
+		s.cfg.ConfigRevision--
+		feeds := s.cfg.RSS.Feeds
+		feeds[0], feeds[1] = feeds[1], feeds[0]
+		if strings.Contains(page(), id) {
+			t.Fatal("reordered feeds matched the previous result")
+		}
+		s.cfg.RSS.Feeds = feeds[1:]
+		if strings.Contains(page(), id) {
+			t.Fatal("removed feed matched the previous result")
+		}
+		feeds[0], feeds[1] = feeds[1], feeds[0]
+		s.cfg.RSS.Feeds = feeds
+	}
+}
 
 func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 	srv, db, _ := newTestServer(t)
@@ -125,8 +192,8 @@ func TestRSSSettings_AddToggleDeletePersists(t *testing.T) {
 	if srv.cfg.RSS.Feeds[0].Enabled {
 		t.Fatal("feed should be disabled")
 	}
-	if w := post("/settings/rss/0/delete", url.Values{"revision": {"2"}}); w.Code != http.StatusSeeOther {
-		t.Fatalf("delete status=%d body=%s", w.Code, w.Body.String())
+	if w := post("/settings/rss/0/delete", url.Values{"revision": {"2"}}); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings#rss-feeds" {
+		t.Fatalf("delete status=%d location=%q body=%s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 	loaded, err = config.Load(srv.cfgPath)
 	if err != nil {
