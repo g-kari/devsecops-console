@@ -7,6 +7,14 @@ const headings = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8
   .split(/\r?\n/).filter(line => line.startsWith('## ')).map(line => line.slice(3));
 const stories = Object.values(entries).filter(entry => entry.type === 'story').map(entry => entry.id);
 assert.equal(stories.shift(), 'guide--overview', 'Open the guide first');
+for (const [id, name] of [
+  ['members--approvers', '複数の承認者'],
+  ['members--directory', '設定を探して切り替える'],
+  ['members--rss-drafts', '絞り込みで隠れたRSSの下書きに戻る'],
+]) {
+  assert.equal(entries[id]?.id, id, 'Missing settings story: ' + id);
+  assert.equal(entries[id].name, name, 'Unexpected settings story name: ' + id);
+}
 const targets = [];
 for (const [heading, examples] of Object.entries(links)) {
   assert.equal(headings.filter(title => title === heading).length, 1, 'Missing or duplicate guide section: ' + heading);
