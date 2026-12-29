@@ -21,14 +21,17 @@ const ledgerHistoryScript = `<script id="asset-history" data-cfasync="false">
 
 func nativeScriptsAllowed(method, target string, status int, body string) bool {
 	path, _, _ := strings.Cut(target, "?")
-	if method == http.MethodGet && target == "/security" && status == http.StatusOK &&
-		strings.Contains(body, `<article class="console-severe-item">`) {
-		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), overviewHistoryScript)
-		return found && !strings.Contains(strings.ToLower(before+after), "<script")
+	var expected string
+	switch {
+	case target == "/security" && strings.Contains(body, `<article class="console-severe-item">`):
+		expected = overviewHistoryScript
+	case path == "/assets" && strings.Contains(body, `<a name="asset-first" id="asset-link-`):
+		expected = ledgerHistoryScript
+	case path == "/findings/actions" && strings.Contains(body, `<article class="finding-target" id="action-`):
+		expected = boardHistoryScript
 	}
-	if method == http.MethodGet && path == "/assets" && status == http.StatusOK &&
-		strings.Contains(body, `<a name="asset-first" id="asset-link-`) {
-		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), ledgerHistoryScript)
+	if method == http.MethodGet && status == http.StatusOK && expected != "" {
+		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), expected)
 		if !found {
 			return false
 		}
@@ -37,7 +40,9 @@ func nativeScriptsAllowed(method, target string, status int, body string) bool {
 	return !strings.Contains(strings.ToLower(body), "<script")
 }
 
-func TestNativeScriptsOnlyAllowExactLedgerHelper(t *testing.T) {
+func TestNativeScriptsOnlyAllowExactHistoryHelpers(t *testing.T) {
+	const article = `<article class="finding-target" id="action-example"></article>`
+	const board = article + boardHistoryScript
 	const first = `<a name="asset-first" id="asset-link-example"></a>`
 	const ledger = first + ledgerHistoryScript
 	for _, tc := range []struct {
@@ -45,6 +50,14 @@ func TestNativeScriptsOnlyAllowExactLedgerHelper(t *testing.T) {
 		allowed          bool
 	}{
 		{"ledger", "/assets?offset=20", ledger, true},
+		{"board", "/findings/actions?limit=10", board, true},
+		{"missing board helper", "/findings/actions", article, false},
+		{"empty board with helper", "/findings/actions", boardHistoryScript, false},
+		{"board elsewhere", "/findings/example", board, false},
+		{"board duplicate", "/findings/actions", board + boardHistoryScript, false},
+		{"board extra", "/findings/actions", board + "<ScRiPt>extra()</ScRiPt>", false},
+		{"changed board", "/findings/actions", strings.Replace(board, "preventScroll", "unexpected", 1), false},
+		{"wrong helper", "/findings/actions", article + ledgerHistoryScript, false},
 		{"empty", "/assets", "", true},
 		{"missing", "/assets", first, false},
 		{"empty with script", "/assets", ledgerHistoryScript, false},

@@ -448,6 +448,11 @@ function queue({ view, expanded = false, records = rows } = {}) {
       const pane = openPane(target, 'destination', previewTitles[target.dataset.preview], '対応一覧へ戻る',
         '<p>この見本ではリンク先だけを確認できます。</p>');
       pane.querySelector('.fc-meta').textContent = target.hash.slice(1);
+      if (target.dataset.preview === 'actions') {
+        const guide = document.createElement('p');
+        guide.textContent = '実画面では「詳細」を Enter で開き、ブラウザーで戻ると、元の「詳細」が見えていればそこから操作を続けられます。Tab で「観測の根拠」、Shift+Tab で「出典と根拠」に移ります。';
+        pane.append(guide);
+      }
     } else if (target.hasAttribute('data-status')) {
       event.preventDefault();
       filter.source_status = filter.source_status ? '' : 'active';
