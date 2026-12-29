@@ -579,6 +579,14 @@
     if (!saved.has(picker.value)) return;
     restore(true);
   });
+  output.addEventListener('focusin', ({ target }) => {
+    if (!target.matches('.finding-item-main h3 a:focus-visible')) return;
+    // Firefox can leave the trailing CVE offscreen when the link starts in view.
+    const subject = target.querySelector('.finding-subject').getBoundingClientRect();
+    if (subject.top < 0 || subject.bottom > window.innerHeight) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
   output.addEventListener('click', event => {
     const button = event.target.closest('button[data-offset]');
     if (button) search('page', Number(button.dataset.offset), activeSearch);
