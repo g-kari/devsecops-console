@@ -1,4 +1,4 @@
-{{define "actionLinkContext"}}<span class="assistive">　{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}　{{findingOrUnknown .Source}}</span>{{end}}
+{{define "actionLinkContext"}}<span class="assistive">　{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}　{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}}　{{findingOrUnknown .Source}}{{with overviewAlertNumber .FindingView}}　アラート {{.}}{{end}}</span>{{end}}
 {{define "content"}}
 <header class="finding-page-heading finding-work-heading">
   <h1>{{.Title}}{{with .Query.CVEID}} <span class="finding-count">{{.}}</span>{{end}}</h1>
@@ -32,7 +32,7 @@
   {{range .Rows}}
   <article class="finding-target" id="action-{{.ID}}">
     <h3><a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}{{.AssetID}}{{end}}</a>{{if .AssetEnvironment}} · 検出元の環境 {{.AssetEnvironment}}{{end}}</h3>
-    <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}</p>
+    <p>{{if .VulnerabilityID}}{{.VulnerabilityID}}{{else if .RuleID}}{{.RuleID}}{{else}}{{.Category}}{{end}} · {{template "nativeSourceStatus" .SourceStatus}} · {{findingOrUnknown .Source}}{{with overviewAlertNumber .FindingView}} · アラート {{.}}{{end}}</p>
     <dl class="finding-row-states">
       {{if eq .Category "vulnerability"}}
       <div><dt>検出したパッケージ</dt>
