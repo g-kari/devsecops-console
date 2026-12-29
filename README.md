@@ -731,7 +731,19 @@ PowerShell から次を実行する。Go が未導入の場合、セットアッ
 .\scripts\check.ps1
 ```
 
-`check.ps1` はフォーマット、静的解析、全テスト、ビルドをまとめて検証する。C コンパイラが利用できる環境では race detector も有効にする。Codex 向けの作業規約と構成案内はルートおよび各ディレクトリの `AGENTS.md` を参照する。`CLAUDE.md` は同じ正本を参照する互換用ファイルとして維持している。
+`check.ps1` は `gofmt`、`go vet`、全テスト、ビルドを検証する。C コンパイラと cgo が利用できる環境では race detector も有効にする。Codex 向けの作業規約と構成案内はルートおよび各ディレクトリの `AGENTS.md` を参照する。`CLAUDE.md` は同じ正本を参照する互換用ファイルとして維持している。
+
+**PR 作成前の lint** は `check.ps1` に含まれない。`go vet` だけではテスト中の `defer db.Close()` などの戻り値の見落としを検出できない。Go と [CI の lint ジョブ](.github/workflows/check.yml)と同じ版の golangci-lint を PATH に用意し、リポジトリのルートで次を実行する。
+
+```powershell
+$lintVersion = golangci-lint version --short
+if ($LASTEXITCODE -ne 0) { throw 'golangci-lint の版照会に失敗しました' }
+if ($lintVersion -ne '2.16.0') { throw 'CI と同じ版の golangci-lint が必要です' }
+golangci-lint run ./...
+if ($LASTEXITCODE -ne 0) { throw 'lint に失敗しました' }
+```
+
+[`.golangci.yml`](.golangci.yml) を使い、テストを含む全パッケージを検査する。OS 固有のファイルは実行環境で対象が変わるため、CI と同じ Linux 向けの検査には Ubuntu で `golangci-lint run ./...` を実行する。
 
 ### Devbox
 
@@ -739,7 +751,7 @@ PowerShell から次を実行する。Go が未導入の場合、セットアッ
 eval "$(devbox shellenv)"   # Go環境有効化（devbox必須）
 just build                  # ビルド
 just test                   # テスト（go test ./... -v -race -count=1）
-just lint                   # 静的解析（go vet ./...）
+just lint                   # go vet ./... と golangci-lint run ./...
 just run                    # アプリ起動
 ```
 

@@ -109,6 +109,29 @@
     if (recall) search('recall');
   }
 
+  function holdConflictDraft() {
+    const entries = saved;
+    const writable = personal.writable();
+    const draft = nameInput.value;
+    const filters = Object.fromEntries(keys.map(key => [key, element(key).value]));
+    const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
+    const focused = document.activeElement === nameInput;
+    if (focused) element('access').focus();
+    return ready => {
+      if (ready === undefined) return; // A newer load took over.
+      const refocus = focused && document.activeElement === element('access');
+      // Keep the draft detached from the deleted or updated search. The map
+      // identifies the session. Check changes in both directions for write access.
+      if (!ready || saved !== entries || writable !== personal.writable()) {
+        if (refocus) element('refresh').focus();
+        return;
+      }
+      applyTemporary('', filters, draft);
+      if (refocus) nameInput.focus();
+      nameInput.setSelectionRange(...selection);
+    };
+  }
+
   async function recoverRename(key) {
     // load hides the form and only reattaches saved entries for the same session and rights.
     const draft = nameInput.value;
@@ -175,10 +198,16 @@
     }
     const request = { action, controller: new AbortController() };
     const origin = document.activeElement;
+    function reloadOrigin(stale) {
+      if (action !== 'private') return null;
+      // An empty temporary name has no draft to restore after a conflict.
+      if (stale && !nameInput.value && document.activeElement === nameInput) return nameInput;
+      return element('open');
+    }
     function requireRefresh(message) {
       // The session check may already have blurred the temporarily disabled rerun button.
-      const refocus = action === 'recall' && (origin === element('recall') || origin === document.body)
-        && document.activeElement === origin;
+      const refocus = (action === 'recall' && (origin === element('recall') || origin === document.body)
+        && document.activeElement === origin) || (action === 'private' && document.activeElement === element('q'));
       discard();
       status.textContent = message;
       if (refocus) element('refresh').focus();
@@ -205,10 +234,16 @@
       }
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
-      if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
-        personal.load(null, null, response.status === 400
+      const stale = item && [404, 409].includes(response.status);
+      if (personal && (response.status === 400 || stale)) {
+        const restoreDraft = stale && nameInput.value ? holdConflictDraft() : null;
+        const ready = await personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
-          : '保存内容が変わりました。最新の一覧から選び直してください。');
+          : count => count
+            ? '保存内容が変わりました。最新の一覧から選び直してください。'
+            : '保存内容が変わりました。本人用の検索は 0 件です。「一覧を再取得」で確認できます。',
+          reloadOrigin(stale));
+        restoreDraft?.(ready);
         return;
       }
       if (personal && (!response.ok || !personal.matches(response))) {
@@ -278,6 +313,10 @@
     let transfer;
     let context;
     let held;
+
+    function catalogSummary() {
+      return token ? '本人用の検索は ' + items.size + ' 件です。' : '本人用の検索は閲覧のみです。';
+    }
 
     function buttons() {
       const item = items.get(catalog.value);
@@ -366,16 +405,19 @@
 
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
-    async function load(state = null, command = null, message = '') {
-      // The delete button becomes disabled while the catalog is reloaded.
-      const deleting = command?.get('action') === 'delete' && document.activeElement === element('delete');
+    async function load(state = null, command = null, message = '', origin = null) {
+      // Tab may reach Update or the query before the result arrives.
+      // Move focus before suspend() disables controls and makes the form inert.
+      const active = document.activeElement;
+      const refocus = origin && (active === origin ||
+        (origin === element('open') && (active === element('write') || active === element('q'))));
+      if (refocus) access.focus();
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
-      if (deleting) access.focus();
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -436,7 +478,7 @@
         refreshPicker();
         transfer = null;
         buttons();
-        access.textContent = message || (token ? '本人用の検索は ' + items.size + ' 件です。' : '本人用の検索は閲覧のみです。');
+        access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
@@ -446,7 +488,7 @@
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
       }
-      if (deleting && document.activeElement === access) {
+      if (refocus && document.activeElement === access) {
         (catalog.disabled ? element('refresh') : catalog).focus();
       }
       return !!context;
@@ -480,17 +522,19 @@
         command.set('version', version);
         command.set('name', title.value);
       }
-      load(null, command);
+      load(null, command, '', remove ? element('delete') : item ? element('write') : null);
     }
 
-    catalog.addEventListener('change', () => select(catalog.value));
+    catalog.addEventListener('change', () => {
+      if (select(catalog.value)) access.textContent = catalogSummary();
+    });
     element('open').addEventListener('click', () => {
       const item = select(catalog.value);
       if (item) search('private', 0, item);
     });
     element('write').addEventListener('click', () => change(false));
     element('delete').addEventListener('click', () => change(true));
-    element('refresh').addEventListener('click', () => load());
+    element('refresh').addEventListener('click', () => load(null, null, '', element('refresh')));
     window.addEventListener('popstate', event => load(event.state));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) suspend();
@@ -499,6 +543,7 @@
     return {
       load, forget, deselect, canRestore,
       ready: () => !!context,
+      writable: () => !!token,
       matches: response => !!context && response.headers.get('X-Finding-Context') === context,
     };
   }
@@ -533,6 +578,17 @@
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;
     restore(true);
+  });
+  output.addEventListener('focusin', ({ target }) => {
+    // Firefox can leave an asset suffix or CVE offscreen when the link starts in view.
+    let identifier;
+    if (target.matches('.finding-asset-link:focus-visible')) identifier = target;
+    else if (target.matches('.finding-item-main h3 a:focus-visible')) identifier = target.querySelector('.finding-subject');
+    else return;
+    const rect = identifier.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   });
   output.addEventListener('click', event => {
     const button = event.target.closest('button[data-offset]');

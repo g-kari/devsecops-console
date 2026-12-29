@@ -203,7 +203,9 @@
   <ul class="settings-list" id="list-repos">
     {{range .Repositories}}
     <li class="settings-entry">
-      <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span></div>
+      <div><strong>{{.Owner}}/{{.Repo}}</strong> <span class="field-hint">保存アラート {{.AlertCount}}件</span>
+        {{if .Configured}}<span id="observed-repos-{{$.Revision}}-{{urlquery .Owner}}/{{urlquery .Repo}}" role="status" tabindex="-1" hidden>{{.Owner}}/{{.Repo}} の設定は保存済みです（{{if .Excluded}}対象外{{else}}監視中{{end}}）</span>{{end}}
+      </div>
       <div class="settings-actions">
         {{if not .Configured}}<span>監視設定なし</span><a href="#monitor-targets">監視対象を追加</a>
         {{else if .Excluded}}<span>対象外</span>
@@ -224,6 +226,10 @@
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
   </div>
   <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
+  {{$deleteIDs := rssDeleteIDs .Revision .Config.RSS.Feeds}}
+  {{if not .Config.RSS.Feeds}}
+  <span id="{{index $deleteIDs 0}}" role="status" tabindex="-1" hidden>最後の配信元の登録を解除しました。定期取得は停止しました。</span>
+  {{end}}
   <form method="POST" action="/settings/rss/add" class="form-row">
     <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field"><label for="rss-name">フィード名</label><input id="rss-name" type="text" name="name" placeholder="例: JPCERT/CC" required></div>
@@ -237,21 +243,34 @@
   </div>
   <ul class="settings-list" id="list-feeds">
     {{range $i, $feed := .Config.RSS.Feeds}}
+    {{$target := printf "（配信元%d「%s」）" (oneBased $i) $feed.Name}}
+    {{if eq (oneBased $i) (len $.Config.RSS.Feeds)}}
+    <li id="{{index $deleteIDs (oneBased $i)}}" role="status" tabindex="-1" hidden>解除前の配信元{{oneBased (oneBased $i)}}の登録を解除しました。現在の末尾は{{oneBased $i}}番目です。</li>
+    {{end}}
+    <li id="{{index $deleteIDs $i}}" role="status" tabindex="-1" hidden>解除前の配信元{{oneBased $i}}の登録を解除しました。次の配信元は現在の{{oneBased $i}}番目です。</li>
     <li class="settings-entry">
       <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
+        {{if eq (oneBased $i) (len $.Config.RSS.Feeds)}}
+        <div>
+          <span id="{{rssResultID "add" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」を追加しました</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-rss-next hidden>続けて追加</button>
+        </div>
+        {{end}}
         <a href="{{$feed.URL}}" target="_blank" rel="noopener noreferrer">{{$feed.URL}}</a>
+        <span id="{{rssResultID "toggle" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」を{{if $feed.Enabled}}再開{{else}}停止{{end}}しました</span>
       </div>
       <div class="settings-actions">
-        <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{$feed.Name}} を{{if $feed.Enabled}}停止{{else}}再開{{end}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
-        <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="{{$feed.Name}} の登録解除">登録解除</button></form>
+        <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{if $feed.Enabled}}停止{{else}}再開{{end}}{{$target}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
+        <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="登録解除{{$target}}">登録解除</button></form>
       </div>
+      <span id="{{rssResultID "edit" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」の編集を保存しました</span>
       <details class="settings-editor">
-        <summary aria-label="{{$feed.Name}} の名前・URLを編集">名前・URLを編集</summary>
+        <summary aria-label="名前・URLを編集{{$target}}">名前・URLを編集</summary>
         <form method="POST" action="/settings/rss/{{$i}}/edit" class="form-row">
           <input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" name="name" value="{{$feed.Name}}" required></div>
-          <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" name="url" value="{{$feed.URL}}" required></div>
-          <button type="submit" class="btn btn-primary">編集を保存</button>
+          <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" aria-label="フィード名{{$target}}" name="name" value="{{$feed.Name}}" required></div>
+          <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" aria-label="RSS / Atom URL{{$target}}" name="url" value="{{$feed.URL}}" required></div>
+          <button type="submit" class="btn btn-primary" aria-label="編集を保存{{$target}}">編集を保存</button>
           <button type="reset" class="btn btn-ghost">取り消す</button>
         </form>
       </details>
@@ -741,13 +760,45 @@ function initSettings(root, view, signal) {
   syncDirectoryWidth();
   directory.querySelector('.settings-search').hidden = false;
   directory.classList.add('settings-searchable');
-  fromLocation();
+  // Consume the saved revision once. Enter on the result must not undo the change.
+  const fragment = view?.location.hash.slice(1);
+  const resultSection = ['observed-repos', 'rss-feeds'].find(id => fragment?.startsWith(id + '-'));
+  if (resultSection) {
+    const result = document.getElementById(fragment);
+    // Keep the result fragment through native anchor navigation during load.
+    view.addEventListener('pageshow', () => {
+      if (view.location.hash.slice(1) !== fragment) return;
+      view.history.replaceState(view.history.state, '', '#' + resultSection);
+      if (result && document.activeElement === result) (result.closest('li') || result).scrollIntoView({ block: 'center' });
+    }, { once: true });
+    if (result) {
+      select(resultSection, false);
+      const next = result.nextElementSibling;
+      if (next?.matches('[data-rss-next]')) {
+        next.hidden = false;
+        next.addEventListener('click', () => content.querySelector('#rss-name').focus());
+        view.addEventListener('pagehide', () => { next.hidden = true; }, { once: true });
+      }
+      result.hidden = false;
+      result.setAttribute('aria-label', result.textContent);
+      // A deletion position only describes the unfiltered list.
+      if (result.matches('#list-feeds > li')) {
+        content.querySelector('#filter-feeds').addEventListener('input', () => { result.hidden = true; }, { once: true });
+      }
+      // Firefox can restart Tab at the top after fragment navigation to a
+      // negative tabindex. Keep the result in sequence only until focus leaves.
+      result.tabIndex = 0;
+      result.addEventListener('blur', () => { result.tabIndex = -1; }, { once: true });
+      result.focus({ preventScroll: true });
+      view.addEventListener('pagehide', () => { result.hidden = true; }, { once: true });
+    } else select(resultSection, true).scrollIntoView();
+  } else fromLocation();
 
-  for (const filter of content.querySelectorAll('.settings-list-filter')) {
+  function initListFilter(filter) {
     const input = filter.querySelector('input');
     const list = content.querySelector('#' + input.getAttribute('aria-controls'));
     const items = list.querySelectorAll('.settings-entry');
-    if (items.length < 2) continue;
+    if (items.length < 2) return;
     const normalizedName = value => normalize(value).replace(/\s*\/\s*/g, '/');
     let rows;
     filter.hidden = false;
@@ -761,6 +812,66 @@ function initSettings(root, view, signal) {
       }
       filter.querySelector('[role="status"]').textContent = query ? visible + '件 / ' + rows.length + '件' : '';
     });
+  }
+  content.querySelectorAll('.settings-list-filter').forEach(initListFilter);
+
+  // A cached document retains the old result, form actions and revision.
+  // Refresh only this section so unrelated drafts keep their original revision.
+  const repos = content.querySelector('#observed-repos');
+  if (!view || !repos) return;
+  const progress = repos.ownerDocument.createElement('div');
+  progress.setAttribute('role', 'status');
+  const retry = repos.ownerDocument.createElement('button');
+  retry.type = 'button';
+  retry.className = 'btn btn-ghost btn-sm';
+  retry.textContent = '監視状態を再取得';
+  retry.addEventListener('click', () => {
+    if (!retry.hasAttribute('aria-disabled')) refreshRepos();
+  });
+  let refresh, query;
+  view.addEventListener('pagehide', () => {
+    refresh?.abort();
+    const filter = repos.querySelector('#filter-repos');
+    if (filter) query = filter.value;
+    progress.textContent = '';
+    repos.replaceChildren(progress);
+  });
+  view.addEventListener('pageshow', event => {
+    if (event.persisted) refreshRepos();
+  });
+  async function refreshRepos() {
+    retry.setAttribute('aria-disabled', 'true');
+    refresh?.abort();
+    refresh = new AbortController();
+    const { signal } = refresh;
+    progress.textContent = '監視状態を更新しています…';
+    try {
+      const response = await view.fetch('/settings', { cache: 'no-store', signal });
+      if (!response.ok || response.redirected) throw new Error();
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (signal.aborted) return;
+      if (!page.querySelector('.settings-general')) throw new Error();
+      const latest = page.querySelector('#observed-repos');
+      const returnFocus = repos.ownerDocument.activeElement === retry;
+      if (!latest) {
+        repos.textContent = '取得済みリポジトリはありません。';
+      } else {
+        repos.replaceChildren(...latest.childNodes);
+        repos.querySelectorAll('.settings-list-filter').forEach(initListFilter);
+        const input = repos.querySelector('#filter-repos');
+        if (query && input && !input.closest('.settings-list-filter').hidden) {
+          input.value = query;
+          input.dispatchEvent(new Event('input'));
+        }
+      }
+      if (returnFocus) repos.focus();
+    } catch {
+      if (signal.aborted) return;
+      progress.textContent = '監視状態を取得できませんでした。';
+      if (!retry.isConnected) repos.append(retry);
+    } finally {
+      if (!signal.aborted) retry.removeAttribute('aria-disabled');
+    }
   }
 }
 initSettings(document, window);
@@ -791,20 +902,53 @@ initSettings(document, window);
     if (actions) actions.querySelectorAll('button').forEach(el => el.disabled = dirty || sending);
     if (result) result.textContent = dirty ? '先に変更を保存するか、取り消してください。' : '';
   }
-  general.addEventListener('input', () => { mark(true); preview(); });
-  general.addEventListener('change', () => mark(true));
+  function syncGeneral() {
+    const changed = Array.from(general.querySelectorAll('input, select')).some(field => {
+      if (field.type === 'checkbox') return field.checked !== field.defaultChecked;
+      if (field.type === 'select-one') {
+        const initial = Array.from(field.options).findIndex(option => option.defaultSelected);
+        return field.selectedIndex !== Math.max(0, initial);
+      }
+      return field.value !== field.defaultValue;
+    });
+    mark(changed);
+    preview();
+  }
+  // History traversal can restore controls after pageshow without firing input.
+  window.addEventListener('pageshow', () => setTimeout(syncGeneral, 0));
+  general.addEventListener('input', syncGeneral);
+  general.addEventListener('change', syncGeneral);
   general.addEventListener('click', e => {
-    if (e.target.closest('[data-remove-member]')) mark(true);
+    if (e.target.closest('[data-remove-member]')) syncGeneral();
   });
   general.addEventListener('reset', () => { mark(false); setTimeout(preview, 0); });
+  const owner = document.getElementById('target-owner');
+  const repo = document.getElementById('target-repo');
+  const feedEditors = Array.from(document.querySelectorAll(
+    'form[action="/settings/rss/add"], #list-feeds .settings-editor form'));
+  // Exempt only the submitted form for one navigation. Cancellation or a
+  // history return must leave all drafts protected.
+  let submission;
+  for (const form of [owner.form, ...feedEditors]) {
+    form.addEventListener('submit', e => { submission = e; });
+  }
   general.addEventListener('submit', e => {
     if (failed || pending || saving || sending) {
       e.preventDefault();
       changes.textContent = failed ? '「表示」で保存を再試行してください。' : '表示設定の保存とテスト送信が完了してから保存してください。';
-    } else dirty = false;
+    } else submission = e;
   });
   window.addEventListener('beforeunload', e => {
-    if (dirty || pending || saving || failed) { e.preventDefault(); e.returnValue = true; }
+    const submitted = submission?.defaultPrevented ? null : submission?.target;
+    submission = null;
+    const targetChanged = owner.value !== owner.defaultValue || repo.value !== repo.defaultValue;
+    const feedChanged = feedEditors.some(form => form !== submitted &&
+      [form.elements.name, form.elements.url].some(field => field.value !== field.defaultValue));
+    if (feedChanged || (dirty && submitted !== general) || (targetChanged && submitted !== owner.form) ||
+        pending || saving || failed) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
   });
   if (!window.fetch || !window.URLSearchParams) return;
   async function saveDisplay() {
@@ -885,6 +1029,7 @@ function initMembers(root) {
   const allowAll = group.querySelector('[name="slack_allow_all"]');
   const count = group.querySelector('[data-member-count]');
   const blank = list.lastElementChild.cloneNode(true);
+  blank.querySelector('input').defaultValue = '';
   blank.querySelector('input').value = '';
   const refresh = () => {
     const ids = new Set();

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -330,11 +331,15 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		RepoGroups      []RepoGroup
 		ViewMode        string
 		SearchQuery     string
+		SearchViewLast  bool
 		IsPolling       bool
 		HasEvaluating   bool
 		Pagination      PaginationInfo
 		DisableApproval bool
 	}{
+		// 同じクエリにフラグメントを付けるとページ内移動になるため、
+		// 同条件の再検索でも GET するよう view と q の送信順を入れ替える。
+		SearchViewLast:  strings.HasPrefix(r.URL.RawQuery, "view="+viewMode+"&q="),
 		CVEGroups:       pagedCVE,
 		RepoGroups:      pagedRepo,
 		ViewMode:        viewMode,
@@ -388,7 +393,7 @@ func (s *Server) handlePollRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.repositoryPolicy.WithAllowed(r.Context(), owner, repo, func(config.Snapshot) error {
 		if s.jobQueue != nil {
-			if !s.jobQueue.TryEnqueue(queue.Job{
+			if !s.jobQueue.TryEnqueueOnce(policy.NormalizeRepo(owner, repo), queue.Job{
 				Type:    queue.JobFetchAlerts,
 				Payload: config.Target{Owner: owner, Repo: repo},
 			}) {
@@ -697,6 +702,17 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) repositoryConflict(w http.ResponseWriter, r *http.Request, owner, repo string, exclude bool) {
+	if !acceptsConflictHTML(r.Header) {
+		http.Error(w, "設定が更新されています", http.StatusConflict)
+		return
+	}
+	s.renderNativeFindings(w, r, http.StatusConflict, "repository_conflict.html", struct {
+		Title, Owner, Repo string
+		Exclude            bool
+	}{"監視設定の変更は保存されませんでした", owner, repo, exclude})
+}
+
 func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request, exclude bool) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "フォームパース失敗", http.StatusBadRequest)
@@ -722,7 +738,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 			http.Error(w, "revisionが不正です", http.StatusBadRequest)
 			return
 		} else if revision != currentRevision {
-			http.Error(w, "設定が更新されています", http.StatusConflict)
+			s.repositoryConflict(w, r, owner, repo, exclude)
 			return
 		}
 	}
@@ -751,7 +767,7 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 	s.cfgMu.Lock()
 	if s.cfg.ConfigRevision != currentRevision {
 		s.cfgMu.Unlock()
-		http.Error(w, "設定が更新されています", http.StatusConflict)
+		s.repositoryConflict(w, r, owner, repo, exclude)
 		return
 	}
 	next := *s.cfg
@@ -816,7 +832,11 @@ func (s *Server) updateRepositoryExclude(w http.ResponseWriter, r *http.Request,
 	*s.cfg = next
 	s.settingsAppliedLocked(r.Context())
 	s.cfgMu.Unlock()
-	http.Redirect(w, r, "/settings#observed-repos", http.StatusSeeOther)
+	location := "/settings#observed-repos"
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		location += fmt.Sprintf("-%d-%s/%s", next.ConfigRevision, url.QueryEscape(owner), url.QueryEscape(repo))
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 
 func (s *Server) handleRepositoryExclude(w http.ResponseWriter, r *http.Request) {

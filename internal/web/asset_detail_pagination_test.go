@@ -52,9 +52,40 @@ func TestAssetDetailPaginationNamesMatchFilteredDestinations(t *testing.T) {
 		{1, 0, "prev", "前へ、1件目から2件目"},
 	} {
 		body := nativeConsoleRequest(t, srv, http.MethodGet, path(tc.offset), http.StatusOK)
-		want := fmt.Sprintf(`rel="%s" href="%s" aria-label="%s"`, tc.rel, path(tc.target), tc.label)
+		want := fmt.Sprintf(`rel="%s" href="%s#asset-finding-first" aria-label="%s"`, tc.rel, path(tc.target), tc.label)
 		if !strings.Contains(html.UnescapeString(body), want) {
 			t.Errorf("offset %d: missing %s", tc.offset, want)
+		}
+	}
+}
+
+func TestAssetDetailPaginationTargetsFirstFindingOnly(t *testing.T) {
+	srv, id, _ := mixedAssetDetail(t)
+	for _, offset := range []string{"0", "2"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, "/assets/"+id+"?source=dependabot&limit=2&offset="+offset, http.StatusOK)
+		_, first, ok := strings.Cut(body, `<h3><a href="/findings/`)
+		link, _, closed := strings.Cut(first, "</a>")
+		const target = `id="asset-finding-first"`
+		if !ok || !closed || !strings.Contains(link, target+">") || strings.Count(body, target) != 1 {
+			t.Errorf("offset %s: expected exactly one page target on the first finding link", offset)
+		}
+	}
+}
+
+func TestAssetDetailPaginationFocusRequiresActivatedNavigationWithFetchMetadata(t *testing.T) {
+	srv, id, _ := mixedAssetDetail(t)
+	for _, user := range []string{"?1", ""} {
+		req := httptest.NewRequest(http.MethodGet, "/assets/"+id+"?source=dependabot&limit=1&offset=1", nil)
+		req.Header.Set("Sec-Fetch-Mode", "navigate")
+		if user != "" {
+			req.Header.Set("Sec-Fetch-User", user)
+		}
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || strings.Count(body, `#asset-finding-first" aria-label=`) != 2 ||
+			strings.Contains(body, `id="asset-finding-first"`) != (user == "?1") {
+			t.Errorf("Sec-Fetch-User %q: expected both page links and a focus target only on activation", user)
 		}
 	}
 }

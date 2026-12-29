@@ -1,12 +1,142 @@
+{{define "restoreFragment"}}
+<script id="dashboard-fragment">
+// 本文が途中で途切れても、次の再読込で本文へのスキップ位置を保つ。
+(function() {
+  var nav = window.navigation;
+  var activation = nav?.activation;
+  if (!activation?.from || location.href.includes('#')) return;
+  try {
+    var target = JSON.parse(sessionStorage.getItem('dashboardRefreshLink'));
+    if (!target?.key || target.key !== nav.currentEntry.key ||
+        !target.page.includes('#') || target.page.split('#')[0] !== location.href) return;
+    // head より前で途切れたときも、同じ履歴位置の再読込にはハッシュだけを戻す。
+    var refresh = activation.navigationType === 'replace' &&
+      target.from === activation.from.id && target.page === activation.from.url;
+    var retry = activation.navigationType === 'reload' && target.from !== activation.from.id;
+    if (retry || (refresh && target.page === location.href + '#main-content')) {
+      history.replaceState(history.state, '', target.page);
+      return;
+    }
+    // 明示更新中は #alert-search などへの自動フォーカスを避ける。
+    if (refresh) window.addEventListener('pageshow', function() {
+      if (location.href === target.page.split('#')[0]) history.replaceState(history.state, '', target.page);
+    }, {once: true});
+  } catch(e) {}
+})();
+</script>
+{{end}}
 {{define "content"}}
 <script id="dashboard-script">
 // details 展開状態を sessionStorage で保持する
 (function() {
   function getOpenKeys() {
-    try { return JSON.parse(sessionStorage.getItem('openDetails') || '[]'); } catch(e) { return []; }
+    try {
+      var keys = JSON.parse(sessionStorage.getItem('openDetails') || '[]');
+      return Array.isArray(keys) ? keys : [];
+    } catch(e) { return []; }
   }
   function saveOpenKeys(keys) {
     try { sessionStorage.setItem('openDetails', JSON.stringify(keys)); } catch(e) {}
+  }
+  function openKey(details) {
+    // 識別子なしのグループは1件ずつ。CSV通知用の旧キーでは同名パッケージを区別できない。
+    if (details.dataset.key.startsWith('cve::')) {
+      return 'alert:' + details.querySelector('a.repo-link').getAttribute('href');
+    }
+    return details.dataset.key;
+  }
+
+  // 通常の再読込と区別できるよう、明示更新は履歴を増やさず同じページへ遷移する。
+  var refreshSignal;
+  var syncOpenGroups = [];
+  var focusKey = 'dashboardRefreshLink';
+  var returnKey = 'dashboardReturnLink';
+  function trackRefresh(event) {
+    refreshSignal = event.navigationType === 'replace' ? event.signal : null;
+  }
+  window.addEventListener('pagehide', function() {
+    // 履歴移動が非同期の toggle より先に来ても、最後の開閉を保存する。
+    syncOpenGroups.forEach(function(sync) { sync(); });
+    var signal = refreshSignal;
+    refreshSignal = null;
+    var active = document.activeElement;
+    try {
+      sessionStorage.removeItem(returnKey);
+      if (!signal && active.matches('a.repo-link') && window.navigation?.currentEntry) {
+        sessionStorage.setItem(returnKey, JSON.stringify({
+          key: window.navigation.currentEntry.key, link: active.getAttribute('href')
+        }));
+      }
+    } catch(e) {}
+    if (!signal || signal.aborted) return;
+    try {
+      sessionStorage.setItem(focusKey, JSON.stringify({
+        page: location.href, from: window.navigation.currentEntry.id, key: window.navigation.currentEntry.key,
+        link: active.matches('a.repo-link') ? active.getAttribute('href') : null,
+        x: window.scrollX, y: window.scrollY
+      }));
+    } catch(e) {}
+  });
+
+  // 詳細からの通常復帰だけを補い、BFCache と履歴のスクロール復元はブラウザーに任せる。
+  window.addEventListener('pageshow', function(event) {
+    try {
+      var saved = sessionStorage.getItem(returnKey);
+      sessionStorage.removeItem(returnKey);
+      var nav = window.navigation;
+      if (!saved || event?.persisted || nav?.activation?.navigationType !== 'traverse') return;
+      var target = JSON.parse(saved);
+      if (!target?.key || target.key !== nav.currentEntry.key ||
+          new URL(target.link, location.href).href !== nav.activation.from?.url) return;
+    } catch(e) { return; }
+    if (document.activeElement !== document.body) return;
+    focusDetail(target.link, true);
+  });
+
+  function restoreDetailFocus() {
+    try {
+      var saved = sessionStorage.getItem(focusKey);
+      sessionStorage.removeItem(focusKey);
+      var activation = window.navigation?.activation;
+      if (!saved || activation?.navigationType !== 'replace') return;
+      var target = JSON.parse(saved);
+    } catch(e) { return; }
+    // 途中までしか届かなかった文書の次の遷移では、更新元の履歴 ID が一致しない。
+    if (!target?.from || target.from !== activation.from?.id ||
+        target.page !== activation.from.url || target.page !== location.href) return;
+    if (document.activeElement !== document.body) return;
+    window.scrollTo(target.x, target.y);
+    if (target.link) focusDetail(target.link, false);
+  }
+
+  function focusDetail(href, preserveScroll) {
+    var links = document.querySelectorAll('details.cve-group[open] a.repo-link');
+    for (var link of links) {
+      if (link.getAttribute('href') === href) {
+        // ブラウザーが以前のスクロール位置を復元した後で表示する。
+        requestAnimationFrame(function() {
+          if (document.activeElement !== document.body) return;
+          if (preserveScroll) {
+            if (!link.isConnected || link.getAttribute('href') !== href ||
+                !link.closest('details.cve-group[open]')) return;
+            for (var rect of link.getClientRects()) {
+              var left = Math.max(0, rect.left), right = Math.min(window.innerWidth, rect.right);
+              var top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
+              if (right <= left || bottom <= top) continue;
+              var hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+              if (hit && link.contains(hit)) {
+                link.focus({preventScroll: true});
+                return;
+              }
+            }
+            return;
+          }
+          link.focus();
+          if (document.activeElement === link) link.scrollIntoView({block: 'center', inline: 'nearest'});
+        });
+        return;
+      }
+    }
   }
 
   // ページロード時に状態を復元
@@ -19,24 +149,82 @@
       history.replaceState(history.state, '', url);
     }
 
+    for (var local of document.querySelectorAll('.repo-poll-warning')) {
+      var button = local.parentElement.querySelector('form[action="/api/poll/repo"] button');
+      button.setAttribute('aria-describedby', local.id);
+    }
+
     var openKeys = getOpenKeys();
     document.querySelectorAll('details.cve-group[data-key]').forEach(function(d) {
-      if (openKeys.indexOf(d.dataset.key) !== -1) d.open = true;
-      d.addEventListener('toggle', function() {
-        var keys = [];
-        document.querySelectorAll('details.cve-group[data-key]').forEach(function(el) {
-          if (el.open) keys.push(el.dataset.key);
-        });
-        saveOpenKeys(keys);
-      });
+      var key = openKey(d);
+      if (openKeys.includes(key)) d.open = true;
+      var lastOpen = d.open;
+      function syncOpen() {
+        if (lastOpen === d.open) return;
+        lastOpen = d.open;
+        // 復元時にも toggle が発生する。別ページの行を残し、操作した行だけ更新する。
+        var keys = new Set(getOpenKeys());
+        if (keys.has(key) === d.open) return;
+        if (d.open) keys.add(key);
+        else keys.delete(key);
+        // 従来の1ページ分（dashboardPageSize）を上限に、古いものから外す。
+        saveOpenKeys(Array.from(keys).slice(-25));
+      }
+      d.addEventListener('toggle', syncOpen);
+      syncOpenGroups.push(syncOpen);
     });
+  });
+  window.addEventListener('pageshow', restoreDetailFocus, {once: true});
+
+  function updateSearchWarnings() {
+    var warning = document.getElementById('poll-warning');
+    var search = document.getElementById('alert-search');
+    var edited = search.value !== search.defaultValue;
+    var message = !edited ? '' :
+      '「今すぐ取得」を押すと、未送信の変更は引き継がれず、検索条件がリセットされます。';
+    if (warning && warning.textContent !== message) warning.textContent = message;
+    var hint = edited ? '取得すると未送信の変更は破棄され、検索条件がリセットされます。' : '';
+    for (var local of document.querySelectorAll('.repo-poll-warning')) {
+      if (local.textContent !== hint) local.textContent = hint;
+    }
+    updateLinkWarning('dashboard-view-warning', '.view-tabs a', edited);
+    updateLinkWarning('dashboard-page-warning', 'nav.pagination a', edited);
+  }
+  function updateLinkWarning(id, selector, edited) {
+    var warning = document.getElementById(id);
+    if (!warning) return;
+    warning.hidden = !edited;
+    for (var link of document.querySelectorAll(selector)) {
+      if (edited) link.setAttribute('aria-describedby', id);
+      else link.removeAttribute('aria-describedby');
+    }
+  }
+  document.addEventListener('input', function(event) {
+    if (event.target === document.getElementById('alert-search')) updateSearchWarnings();
+  });
+  window.addEventListener('pageshow', function() {
+    updateSearchWarnings();
+    // 履歴移動では pageshow の後に入力値が復元されることがある。
+    setTimeout(updateSearchWarnings, 0);
   });
 
   // 通知の更新ボタンは共通レイアウトの onclick より先に判定する。
   document.addEventListener('click', function(event) {
     if (!event.target.closest('#dashboard-refresh, #toast-container button.toast-btn')) return;
     var search = document.getElementById('alert-search');
-    if (search.value === search.defaultValue) return;
+    if (search.value === search.defaultValue) {
+      if (!window.navigation?.activation) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.navigation.addEventListener('navigate', trackRefresh, {once: true});
+      try {
+        // フラグメントだけの遷移を避け、更新後に元のフラグメントを戻す。
+        location.replace(location.href.split('#')[0]);
+      } finally {
+        window.navigation.removeEventListener('navigate', trackRefresh);
+      }
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     document.getElementById('alert-search-status').textContent =
@@ -103,63 +291,141 @@ window.__copyGroupCSV = function(btn) {
   });
 
   var csv = [headers.join(',')].concat(csvRows).join('\n');
-  navigator.clipboard.writeText(csv).then(function() {
-    var orig = btn.textContent;
-    btn.textContent = 'コピー済み';
-    setTimeout(function() { btn.textContent = orig; }, 1500);
-  });
+  return writeGroupCSV(btn, details, csv);
 };
+
+async function writeGroupCSV(btn, details, csv) {
+  // 同じボタンで再試行したら、以前の復帰タイマーと遅れて届く結果を無効にする。
+  const previous = btn.csvCopy;
+  if (previous) clearTimeout(previous.timer);
+  const attempt = { original: previous ? previous.original : btn.textContent };
+  btn.csvCopy = attempt;
+  const status = details.querySelector('.csv-status');
+  status.textContent = '';
+  btn.textContent = 'コピー中';
+  let result;
+  try {
+    await navigator.clipboard.writeText(csv);
+    result = 'コピー済み';
+  } catch {
+    result = 'コピー失敗';
+  }
+  if (btn.csvCopy !== attempt) return;
+  btn.textContent = result;
+  const target = details.querySelector('.csv-alert-target')?.textContent || details.dataset.key;
+  status.textContent = target + ' CSV' + result;
+  attempt.timer = setTimeout(function() {
+    btn.textContent = attempt.original;
+    status.textContent = '';
+    delete btn.csvCopy;
+  }, 1500);
+}
 </script>
 <div class="dashboard-header">
   <h1>Dependabot アラート一覧</h1>
   <div class="dashboard-actions">
     {{if .IsPolling}}
-    <span class="badge badge-pending polling-badge">取得中…</span>
-    <span class="btn btn-ghost btn-disabled">更新</span>
+    <span class="badge badge-pending polling-badge">取得依頼を受け付けました</span>
     {{else}}
     <form method="POST" action="/api/poll" class="inline-form">
-      <button type="submit" class="btn btn-primary">今すぐ取得</button>
+      <button type="submit" class="btn btn-primary" aria-describedby="poll-warning">今すぐ取得</button>
     </form>
-    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
     {{end}}
+    <button type="button" id="dashboard-refresh" class="btn btn-ghost" onclick="location.reload()">更新</button>
   </div>
 </div>
 
+{{if not .IsPolling}}<div id="poll-warning" role="status" class="field-hint"></div>{{end}}
+<div id="repo-poll-status" role="status" aria-atomic="true"></div>
+<script id="repo-poll-script">
+(() => {
+  const nav = window.navigation;
+  if (!nav?.activation) return;
+  const status = document.getElementById('repo-poll-status');
+  const key = 'dashboardRepoPoll';
+  let pending;
+  function clear() {
+    status.textContent = '';
+    status.className = '';
+  }
+  nav.addEventListener('navigate', event => {
+    pending = null;
+    if (!event.formData) return;
+    clear();
+    if (event.destination.url !== location.origin + '/api/poll/repo') return;
+    const owner = event.formData.get('owner');
+    const repo = event.formData.get('repo');
+    if (!owner || !repo) return;
+    pending = { signal: event.signal, receipt: { from: nav.currentEntry.id, owner, repo } };
+  });
+  // 離脱時だけタブ内で引き継ぎ、履歴復元時には以前の受付を残さない。
+  window.addEventListener('pagehide', () => {
+    clear();
+    try {
+      sessionStorage.removeItem(key);
+      if (pending && !pending.signal.aborted) sessionStorage.setItem(key, JSON.stringify(pending.receipt));
+    } catch {}
+    pending = null;
+  });
+  window.addEventListener('pageshow', () => {
+    let receipt;
+    try {
+      const saved = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      receipt = JSON.parse(saved);
+    } catch { return; }
+    // 個別 POST の成功時だけ 303 でこの URL に戻る。送信だけでは受付とみなさない。
+    if (!receipt?.owner || !receipt.repo || receipt.from !== nav.activation.from?.id ||
+        nav.activation.navigationType !== 'push' || location.href !== location.origin + '/?view=repo' ||
+        performance.getEntriesByType('navigation')[0]?.redirectCount !== 1) return;
+    status.className = 'msg msg-success';
+    status.textContent = receipt.owner + '/' + receipt.repo + ' の取得依頼を受け付けました';
+  }, { once: true });
+})();
+</script>
 <div class="view-tabs">
-  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
-  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
+  <a href="/?view=cve{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}{{if ne .ViewMode "cve"}}#dashboard-view{{end}}" class="view-tab{{if eq .ViewMode "cve"}} view-tab-active{{end}}"{{if eq .ViewMode "cve"}} aria-current="page"{{end}}>CVE別</a>
+  <a href="/?view=repo{{if .SearchQuery}}&amp;q={{.SearchQuery}}{{end}}{{if ne .ViewMode "repo"}}#dashboard-view{{end}}" class="view-tab{{if eq .ViewMode "repo"}} view-tab-active{{end}}"{{if eq .ViewMode "repo"}} aria-current="page"{{end}}>リポジトリ別</a>
 </div>
 
-<form method="GET" action="/" class="search-form field" data-page="{{.Pagination.Page}}">
-  <input type="hidden" name="view" value="{{.ViewMode}}">
+<p id="dashboard-view-warning" class="field-hint" hidden>表示を切り替えると未送信の検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
+{{/* 切替後の次の Tab は先頭行へ。0件なら検索条件を修正できるようにする。 */}}
+<form{{if not .Pagination.TotalItems}} id="dashboard-view"{{end}} method="GET" action="/#dashboard-view" class="search-form field" data-page="{{.Pagination.Page}}">
+  {{if not .SearchViewLast}}<input type="hidden" name="view" value="{{.ViewMode}}">{{end}}
   <label for="alert-search">アラートを検索</label>
   <div class="search-bar">
     <input type="text" id="alert-search" name="q" value="{{.SearchQuery}}" aria-describedby="alert-search-hint" class="search-input">
+    {{if .SearchViewLast}}<input type="hidden" name="view" value="{{.ViewMode}}">{{end}}
     <button type="submit" class="btn btn-primary btn-sm">検索</button>
-    {{if .SearchQuery}}<a href="/?view={{.ViewMode}}" class="btn btn-ghost btn-sm">クリア</a>{{end}}
+    {{if .SearchQuery}}<a href="/?view={{.ViewMode}}#dashboard-view" class="btn btn-ghost btn-sm">クリア</a>{{end}}
   </div>
   <p class="field-hint" id="alert-search-hint">リポジトリ名、所有者、パッケージ名、CVE、GHSA、概要の一部で検索できます。</p>
   <div id="alert-search-status" role="status"></div>
 </form>
 
 {{if gt .Pagination.TotalItems 0}}
-<div class="pagination-info" style="text-align:right;margin-bottom:4px;">
-  全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ
+<div id="dashboard-results" class="pagination-info" style="text-align:right;margin-bottom:4px;">
+  <span id="dashboard-view">全 {{.Pagination.TotalItems}} {{if eq .ViewMode "repo"}}リポジトリ{{else}}グループ{{end}} / {{.Pagination.TotalPages}} ページ</span>
 </div>
 {{if eq .ViewMode "cve"}}
 <div class="cve-list">
-  {{range .CVEGroups}}
+  {{range $index, $group := .CVEGroups}}
   <details class="cve-group" data-key="cve:{{if .CVEID}}{{.CVEID}}{{else}}{{.GHSAID}}{{end}}:{{.PackageName}}">
     <summary class="cve-summary">
+      <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
         <span class="cve-pkg">{{.PackageName}}</span>
-        {{if .CVEID}}<span class="cve-id">{{.CVEID}}</span>{{else if .GHSAID}}<span class="cve-id">{{.GHSAID}}</span>{{end}}
+        {{with or .CVEID .GHSAID}}
+        <span id="cve-csv-target-{{$index}}" class="cve-id">{{.}}</span>
+        {{else}}
+        <span id="cve-csv-target-{{$index}}" class="csv-alert-target" hidden>{{template "dashboardAlertTarget" (index .Records 0).Alert}}</span>
+        {{end}}
         {{if .Summary}}<span class="cve-desc">{{.Summary}}</span>{{end}}
       </div>
       <div class="cve-summary-meta">
         <span class="badge badge-info">{{len .Records}} リポジトリ</span>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー">CSVコピー</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー" id="cve-csv-{{$index}}" aria-labelledby="cve-csv-{{$index}} cve-csv-target-{{$index}}">CSVコピー</button>
       </div>
     </summary>
     <div class="cve-repos-wrap">
@@ -222,15 +488,16 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
+{{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="CVE別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=cve&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=cve&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
@@ -239,17 +506,19 @@ window.__copyGroupCSV = function(btn) {
 {{else}}
 
 <div class="cve-list">
-  {{range .RepoGroups}}
+  {{range $index, $group := .RepoGroups}}
   <details class="cve-group" data-key="repo:{{.Owner}}/{{.Repo}}">
     <summary class="cve-summary">
+      <span class="assistive csv-status" role="status" aria-atomic="true"></span>
       <div class="cve-summary-main">
         <span class="badge badge-{{.MaxSeverity}}">{{.MaxSeverity}}</span>
-        <span class="cve-pkg">{{.Owner}}/{{.Repo}}</span>
+        <span id="repo-csv-target-{{$index}}" class="cve-pkg">{{.Owner}}/{{.Repo}}</span>
         {{if .DefaultBranch}}<code class="branch-badge">{{.DefaultBranch}}</code>{{end}}
       </div>
       <div class="cve-summary-meta">
+        <span id="repo-poll-warning-{{$index}}" class="field-hint repo-poll-warning"></span>
         <span class="badge badge-info">{{len .Records}} アラート</span>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー">CSVコピー</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="__copyGroupCSV(this)" title="CSVコピー" id="repo-csv-{{$index}}" aria-labelledby="repo-csv-{{$index}} repo-csv-target-{{$index}}">CSVコピー</button>
         <form method="POST" action="/api/poll/repo" class="inline-form" onclick="event.stopPropagation()">
           <input type="hidden" name="owner" value="{{.Owner}}">
           <input type="hidden" name="repo" value="{{.Repo}}">
@@ -327,15 +596,16 @@ window.__copyGroupCSV = function(btn) {
   {{end}}
 </div>
 {{if gt .Pagination.TotalPages 1}}
+{{template "dashboardPageWarning"}}
 <nav class="pagination" aria-label="リポジトリ別のページ移動">
   {{if .Pagination.HasPrev}}
-  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
+  <a href="/?view=repo&page={{.Pagination.Prev}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="prev" aria-label="前へ、{{.Pagination.Prev}}ページ目" class="btn btn-ghost btn-sm">← 前へ</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">← 前へ</span>
   {{end}}
   <span class="pagination-info">{{.Pagination.Page}} / {{.Pagination.TotalPages}} ページ</span>
   {{if .Pagination.HasNext}}
-  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
+  <a href="/?view=repo&page={{.Pagination.Next}}{{if .SearchQuery}}&q={{.SearchQuery}}{{end}}#dashboard-results" rel="next" aria-label="次へ、{{.Pagination.Next}}ページ目" class="btn btn-ghost btn-sm">次へ →</a>
   {{else}}
   <span class="btn btn-ghost btn-sm btn-disabled">次へ →</span>
   {{end}}
@@ -347,6 +617,10 @@ window.__copyGroupCSV = function(btn) {
   <p class="empty-msg">{{if .SearchQuery}}検索条件に一致するアラートはありません{{else}}アラートなし{{end}}</p>
 </div>
 {{end}}
+{{end}}
+
+{{define "dashboardPageWarning"}}
+<p id="dashboard-page-warning" class="dashboard-page-warning" hidden>ページを移動すると検索語の変更は失われます。変更を反映するには「検索」を押してください。</p>
 {{end}}
 
 {{define "dashboardAlertSuffix"}}{{with or .CVEID .GHSAID}}、{{.}}{{end}}、アラート #{{.Number}}{{end}}

@@ -21,7 +21,7 @@ try {
       }
     });
     for (const id of ['controls--keyboard', 'findings--queue', 'findings--columns',
-      'findings--deployment-entry', 'members--approvers', 'members--directory']) {
+      'findings--deployment-entry', 'findings--deployment-links', 'members--approvers', 'members--directory']) {
       const url = new URL('iframe.html?id=' + id + '&viewMode=story', server.resolvedUrls.local[0]);
       for (const automated of [false, true]) {
         if (automated) url.searchParams.set('runInteractions', '1');
@@ -32,7 +32,72 @@ try {
         else assert.deepEqual(events, [], id);
       }
     }
-    console.log('Verified manual previews and explicit interactions for six stories');
+    const session = await page.context().newCDPSession(page);
+    async function checkHeading(suffix) {
+      const expected = '環境と配備情報' + suffix;
+      const heading = page.locator('#heading-deployment');
+      assert.ok(await heading.evaluate(node => node === document.activeElement));
+      assert.equal((await heading.innerText()).replace(/\s+/g, ' '), expected);
+      const { nodes } = await session.send('Accessibility.getFullAXTree');
+      const focused = nodes.filter(node => node.role.value === 'heading' &&
+        node.properties?.some(p => p.name === 'focused' && p.value.value));
+      assert.deepEqual(focused.map(node => node.name.value), [expected]);
+    }
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 720 });
+      for (const theme of ['light', 'dark']) {
+        const url = new URL('iframe.html?id=findings--deployment-links&viewMode=story', server.resolvedUrls.local[0]);
+        url.searchParams.set('globals', 'theme:' + theme);
+        await page.goto(url.href);
+        await page.locator('[data-interaction-ready="findings--deployment-links"]').waitFor();
+        assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+        const links = page.locator('.deployment-edit');
+        assert.equal(await links.count(), 12);
+        for (const [i, link] of (await links.all()).entries()) {
+          const label = ['＋ 環境を入力', '配備情報を入力', '編集・追加'][Math.floor(i / 4)];
+          assert.equal(await link.locator('.deployment-label').innerText(), label);
+          assert.ok(await link.locator('.assistive').evaluateAll(nodes =>
+            nodes.every(node => node.getBoundingClientRect().width <= 1)));
+          const article = page.getByRole('article').nth(i);
+          const asset = ['demo/worker', 'demo/worker', 'demo/legacy', 'demo/checkout'][i % 4];
+          const suffix = [' 種別 filesystem', ' 種別 container_image', '', ''][i % 4];
+          const name = label.replace('＋ ', '') + ' ' + asset + ' quartz CVE-2099-0001' + suffix;
+          assert.equal(await article.getByRole('link', { name, exact: true }).count(), 1);
+          await article.getByRole('link', { name: asset + suffix, exact: true }).focus();
+          await page.keyboard.press('Tab');
+          const context = [width, theme, i].join(' ');
+          assert.ok(await link.evaluate(node => node.matches(':focus-visible')), context);
+          // Focus changes synchronously, but Chrome may still be scrolling the page.
+          await page.waitForFunction(node => {
+            const box = node.getBoundingClientRect();
+            return node.matches(':focus-visible') && box.left >= 0 && box.right <= innerWidth &&
+              box.top >= 0 && box.bottom <= innerHeight;
+          }, await link.elementHandle());
+
+          await page.keyboard.press('Enter');
+          await checkHeading(suffix);
+          await page.keyboard.press('Tab');
+          const environment = page.getByLabel('環境名（必須）');
+          assert.ok(await environment.evaluate(node => node === document.activeElement), context);
+          const value = '検証用' + i;
+          await environment.fill(value);
+          await page.getByRole('button', { name: '保存して戻る' }).click();
+          assert.ok(await link.evaluate(node => node === document.activeElement), context);
+          assert.equal(await link.locator('.deployment-label').innerText(), '編集・追加');
+          await page.keyboard.press('Enter');
+          await checkHeading(suffix);
+          assert.equal(await environment.inputValue(), value);
+          await environment.fill('入力中');
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+          assert.equal(await environment.inputValue(), '入力中');
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), context);
+          await page.getByRole('link', { name: '対応一覧へ戻る' }).click();
+          assert.ok(await link.evaluate(node => node === document.activeElement), context);
+        }
+      }
+    }
+    console.log('Verified manual previews and explicit interactions for seven stories');
   } finally {
     await browser.close();
   }
