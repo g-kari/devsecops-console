@@ -23,15 +23,6 @@ func TestToastFixture(t *testing.T) {
 		}
 	})
 	srv.jobQueue = queue.New(50, 1)
-	for i := 1; i <= 18; i++ {
-		alert := model.Alert{
-			Number: i, Owner: "testorg", Repo: fmt.Sprintf("sample-%02d", i),
-			PackageName: "demo", Severity: model.SeverityHigh, CreatedAt: time.Now(),
-		}
-		if !db.Save(&model.AlertRecord{Alert: alert, State: model.AlertStatePending}) {
-			t.Fatalf("save row %d", i)
-		}
-	}
 	pages := make(map[string]string)
 	render := func(path string) {
 		t.Helper()
@@ -41,6 +32,17 @@ func TestToastFixture(t *testing.T) {
 			t.Fatalf("GET %s: %d", path, w.Code)
 		}
 		pages[path] = w.Body.String()
+	}
+	render("/?view=repo&q=")
+	render("/?view=cve&q=")
+	for i := 1; i <= 18; i++ {
+		alert := model.Alert{
+			Number: i, Owner: "testorg", Repo: fmt.Sprintf("sample-%02d", i),
+			PackageName: "demo", Severity: model.SeverityHigh, CreatedAt: time.Now(),
+		}
+		if !db.Save(&model.AlertRecord{Alert: alert, State: model.AlertStatePending}) {
+			t.Fatalf("save row %d", i)
+		}
 	}
 	render("/?view=repo")
 	render("/?view=cve")
