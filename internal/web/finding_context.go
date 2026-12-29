@@ -136,12 +136,13 @@ func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
 }
 
 type findingContextPage struct {
-	Title   string
-	Detail  store.FindingDetail
-	Context deploymentView
-	BackURL string
-	CSRF    string
-	Message string
+	Title               string
+	Detail              store.FindingDetail
+	Context             deploymentView
+	BackURL             string
+	CSRF                string
+	Message             string
+	ConflictEnvironment string
 }
 
 func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +173,7 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 		s.nativeFindingsError(w, r, http.StatusBadRequest)
 		return
 	}
-	var message string
+	var message, conflictEnvironment string
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		err = s.submitFindingContext(r, id)
@@ -188,7 +189,8 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 			message = "環境名は1〜64文字、配備版は128文字以内で入力し、公開範囲を選択してください。"
 		case errors.Is(err, store.ErrFindingContextConflict):
 			status = http.StatusConflict
-			message = "同じ環境が登録済みか、他の画面で変更されました。保存していません。現在の内容を確認してください。"
+			conflictEnvironment = strings.TrimSpace(r.PostForm.Get("environment"))
+			message = "「" + conflictEnvironment + "」は登録済みか、他の画面で変更されました。保存していません。"
 		default:
 			s.nativeFindingReadError(w, r, "save_context", err)
 			return
@@ -200,12 +202,13 @@ func (s *Server) handleFindingContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := findingContextPage{
-		Title:   "環境と配備情報",
-		Detail:  detail,
-		BackURL: back,
-		Context: newDeploymentView(id, detail.Asset.Environment, contexts[id], "", ""),
-		CSRF:    issueCSRF(w, r),
-		Message: message,
+		Title:               "環境と配備情報",
+		Detail:              detail,
+		BackURL:             back,
+		Context:             newDeploymentView(id, detail.Asset.Environment, contexts[id], "", ""),
+		CSRF:                issueCSRF(w, r),
+		Message:             message,
+		ConflictEnvironment: conflictEnvironment,
 	}
 	s.renderNativeFindings(w, r, status, "finding_context.html", data)
 }
