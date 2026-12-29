@@ -151,6 +151,18 @@ func TestVulnerabilityReportPaginationAndFilters(t *testing.T) {
 		return w.Body.String()
 	}
 	body := request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345")
+	if !strings.Contains(body, `<form id="report-filters" method="GET" action="/reports/vulnerabilities#report-results"`) {
+		t.Error("search should navigate to the results summary like pagination")
+	}
+	const firstPage = `<input type="hidden" name="page" value="1">`
+	for _, suffix := range []string{"", "&page=1", "&page=2"} {
+		result := request("/reports/vulnerabilities?days=30&feed=example.com&cve=CVE-2026-12345&repo=" + suffix)
+		_, form, _ := strings.Cut(result, `id="report-filters"`)
+		form, _, _ = strings.Cut(form, "</form>")
+		if strings.Contains(form, firstPage) != (suffix == "") {
+			t.Errorf("search must change the query even with unchanged filters, current page suffix %q", suffix)
+		}
+	}
 	for _, want := range []string{
 		`id="report-days-help" class="text-muted"><noscript>期間は1〜90の整数`,
 		`「10.0」や「1e1」は7日間で検索されるため、10日間なら「10」と入力してください。</noscript>`,

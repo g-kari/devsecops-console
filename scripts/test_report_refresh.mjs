@@ -37,12 +37,45 @@ function fixture() {
 test('refresh guidance offers manual search until the auto-refresh script runs', () => {
   const manual = html.match(/<p id="report-refresh-status" role="status"[^>]*>([^<]+)<\/p>/);
   assert.ok(manual);
+  assert.equal(html.match(/id="report-refresh-status"/g).length, 1);
+  assert.ok(manual.index > html.indexOf('id="report-results"') && manual.index < html.indexOf('<article'));
+  assert.match(manual[1], /RSSを更新中/);
   assert.match(manual[1], /「検索」.*最新/);
   assert.doesNotMatch(manual[1], /自動更新/);
 
   const { status, window } = fixture();
   assert.equal(typeof window.next, 'function');
   assert.match(status.textContent, /フォーカス.*自動更新.*再開/);
+  assert.match(status.textContent, /RSSを更新中.*「検索」/);
+});
+
+test('reload restores the Tab starting point only for visible, unattended report results', () => {
+  const script = html.match(/<script id="report-results-script">([\s\S]*?)<\/script>/);
+  assert.ok(script);
+  for (const scenario of ['reload', 'back_forward', 'navigate', 'focused', 'selected', 'offscreen', 'no hash', 'persisted']) {
+    const calls = [];
+    const results = {
+      getBoundingClientRect: () => ({ top: 0, bottom: scenario === 'offscreen' ? -1 : 40 }),
+      focus(options) { assert.equal(this.tabIndex, -1); assert.equal(options.preventScroll, true); calls.push('focus'); },
+      blur() { calls.push('blur'); },
+      removeAttribute(name) { calls.push(name); },
+    };
+    const body = {};
+    const document = {
+      body, activeElement: scenario === 'focused' ? {} : body,
+      getElementById(id) { assert.equal(id, 'report-results'); return results; },
+    };
+    const window = {
+      innerHeight: 640,
+      location: { hash: scenario === 'no hash' ? '' : '#report-results' },
+      performance: { getEntriesByType: () => [{ type: ['navigate', 'back_forward'].includes(scenario) ? scenario : 'reload' }] },
+      getSelection: () => ({ rangeCount: scenario === 'selected' ? 1 : 0 }),
+      addEventListener(type, fn) { assert.equal(type, 'pageshow'); this.show = fn; },
+    };
+    runInNewContext(script[1], { document, window });
+    window.show({ persisted: scenario === 'persisted' });
+    assert.deepEqual(calls, scenario === 'reload' ? ['focus', 'blur', 'tabindex'] : [], scenario);
+  }
 });
 
 test('history restoration without an input event preserves unsent filters after blur', () => {
@@ -103,6 +136,7 @@ test('editing stops the display timer even after leaving the field', () => {
   assert.equal(window.next, null);
   assert.equal(window.loads, 0);
   assert.match(status.textContent, /「検索」/);
+  assert.match(status.textContent, /更新中.*自動更新を停止/);
 });
 
 function reportDaysFixture() {
