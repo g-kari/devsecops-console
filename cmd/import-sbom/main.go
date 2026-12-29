@@ -60,10 +60,17 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 	if _, err := req.Target.Scope(); err != nil {
 		return err
 	}
+	// An explicitly supplied empty value or zero still selects an operation's
+	// option. Check presence instead of allowing conflicting controls to vanish.
+	supplied := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { supplied[f.Name] = true })
 	read := *current || *history
-	if (*current && *history) || (*offset != 0 && !*history) || (*dry && (read || *path != "")) ||
-		(read && (req.Kind != "" || req.Status != "" || *clock != "")) {
+	if (*current && *history) || (supplied["offset"] && !*history) || (*dry && (read || supplied["db"])) ||
+		(read && (supplied["kind"] || supplied["status"] || supplied["observed-at"])) {
 		return errors.New("select exactly one operation, see --help")
+	}
+	if !*dry && strings.TrimSpace(*path) == "" {
+		return errors.New("--db requires an explicit local SQLite file path unless --dry-run is used")
 	}
 	var raw []byte
 	if !read {
@@ -87,7 +94,11 @@ func execute(args []string, in io.Reader, out io.Writer) error {
 	}
 	db, err := openLocal(*path, read)
 	if err != nil {
-		return databaseError("cannot open explicitly selected local database", err)
+		message := "cannot open explicitly selected local database"
+		if stage := store.SchemaMigrationStage(err); stage != "" {
+			message += " (" + stage + ")"
+		}
+		return databaseError(message, err)
 	}
 	var result any
 	ctx := context.Background()
@@ -136,5 +147,9 @@ func openLocal(path string, read bool) (*store.Store, error) {
 	// Wait only for transient SQLite contention. Reserve the writer before
 	// reading the prior receipt so concurrent imports cannot both decide to
 	// insert it. The timeout is local to this connection, in milliseconds.
-	return store.NewWithPath(absolute + "?_busy_timeout=2000&_txlock=immediate")
+	return store.NewWithPath(localWriterDSN(absolute))
+}
+
+func localWriterDSN(absolute string) string {
+	return absolute + "?_busy_timeout=2000&_txlock=immediate"
 }

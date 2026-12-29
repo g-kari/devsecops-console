@@ -36,6 +36,8 @@ type reportData struct {
 	CVEFilter  string
 	RepoFilter string
 	FirstURL   string
+	PrevPage   int
+	NextPage   int
 	PrevURL    string
 	NextURL    string
 	RSSEnabled bool
@@ -48,8 +50,41 @@ type reportFeed struct {
 }
 
 type reportItem struct {
-	Item   feed.Item
-	Alerts []reportAlert
+	Item        feed.Item
+	Alerts      []reportAlert
+	LinkContext string
+}
+
+func setReportLinkContexts(rows []reportItem) {
+	titles := make(map[string]int)
+	for i := range rows {
+		if rows[i].Item.Link != "" {
+			title := strings.Join(strings.Fields(rows[i].Item.Title), " ")
+			rows[i].LinkContext = title
+			titles[title]++
+		}
+	}
+	groups := make(map[string][]int)
+	for i, row := range rows {
+		if row.Item.Link == "" {
+			continue
+		}
+		label := row.LinkContext
+		if label == "" {
+			label = "配信元 " + row.Item.FeedURL
+		} else if titles[label] > 1 {
+			label += "、配信元 " + row.Item.FeedURL
+		}
+		rows[i].LinkContext = label
+		groups[label] = append(groups[label], i)
+	}
+	for _, indices := range groups {
+		if len(indices) > 1 {
+			for n, i := range indices {
+				rows[i].LinkContext += fmt.Sprintf("、%d件目", n+1)
+			}
+		}
+	}
 }
 
 type reportAlert struct {
@@ -152,6 +187,7 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		}
 		view = append(view, reportItem{Item: item, Alerts: alerts})
 	}
+	setReportLinkContexts(view)
 	statuses, err := s.store.ListFeedStatuses(r.Context())
 	if err != nil {
 		slog.Error("レポートフィード状態取得失敗", "error", err)
@@ -195,19 +231,21 @@ func (s *Server) handleVulnerabilityReport(w http.ResponseWriter, r *http.Reques
 		return "/reports/vulnerabilities?" + q.Encode()
 	}
 	firstURL, prevURL, nextURL := "", "", ""
+	prevPage, nextPage := page-1, page+1
 	if page > 1 && result.Total > 0 && len(result.Rows) == 0 {
 		firstURL = pageURL(1)
 	} else if page > 1 && len(result.Rows) > 0 {
-		prevURL = pageURL(page - 1)
+		prevURL = pageURL(prevPage)
 	}
 	if page*pageSize < result.Total {
-		nextURL = pageURL(page + 1)
+		nextURL = pageURL(nextPage)
 	}
 	s.render(w, r, "vulnerability_report.html", reportData{
 		OutOfScope: excluded, Items: view, Feeds: feeds, Refreshing: refreshing, RSSEnabled: cfg.RSS.Enabled,
 		Error: warning, Days: days, Page: page, Total: result.Total, CVECount: result.CVECount,
 		FeedFilter: filter.Feed, CVEFilter: filter.CVE, RepoFilter: filter.Repo,
-		FirstURL: firstURL, PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
+		FirstURL: firstURL, PrevPage: prevPage, NextPage: nextPage,
+		PrevURL: prevURL, NextURL: nextURL, CSRFToken: issueCSRF(w, r),
 	})
 }
 

@@ -5,7 +5,7 @@
   <div class="fc-pane fc-queue">{{template "nativeQueue" .Queue}}</div>
   <section class="fc-pane fc-decision" id="decision" aria-label="対応判断" tabindex="-1">
     <div class="fc-tools">
-      {{if .Position}}<a href="{{.BackURL}}#row-{{.Detail.Finding.ID}}">対応一覧へ戻る</a>{{else}}<a href="{{.BackURL}}">対応一覧へ戻る</a>{{end}}
+      <a href="{{.BackURL}}{{if .Position}}#row-{{.Detail.Finding.ID}}{{end}}" aria-describedby="queue-return-hint">対応一覧へ戻る</a>
       {{if .Position}}
       <span>
         {{if .PrevItem}}<a href="{{.PrevItem}}">前の案件</a>{{end}}
@@ -14,6 +14,7 @@
       </span>
       {{end}}
     </div>
+    <p class="fc-meta" id="queue-return-hint">{{template "queueReturnHint"}}</p>
     {{if not .Position}}<p class="finding-notice">この案件は一覧の現在のページにはありません。</p>{{end}}
     {{template "fcIdentity" .}}
     <h2>{{.Step.Task}}</h2>
@@ -104,7 +105,7 @@
 {{end}}
 
 {{define "fcIdentity"}}
-{{template "findingSubject" .Detail.Finding}}
+{{template "findingDetailSubject" .Detail.Finding}}
 <p class="fc-meta">{{with .Context.Names}}{{.}} ／ {{end}} <a href="/assets/{{.Detail.Asset.ID}}">{{if .Detail.Asset.NativeID}}{{.Detail.Asset.NativeID}}{{else}}{{.Detail.Asset.ID}}{{end}}</a></p>{{end}}
 {{define "fcVersionLabel"}}{{if .Detail.Finding.PackageName}}配備記録{{else}}対象の記録{{end}}{{end}}
 

@@ -4,8 +4,11 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/g-kari/dependabot-alert-notice/internal/store"
 )
 
 func TestFindingLinkContextDistinguishesAssets(t *testing.T) {
@@ -26,6 +29,48 @@ func TestFindingLinkContextDistinguishesAssets(t *testing.T) {
 			if start < 0 || !strings.HasPrefix(strings.TrimSpace(after), "</a></h3>") ||
 				strings.Contains(before[start:], "</a>") || !strings.Contains(before[start:], "CVE-2099-0001") {
 				t.Errorf("%s context for %s outside finding link", route, repo)
+			}
+		}
+	}
+}
+
+func TestOverviewLinksDistinguishDependabotAlertsOnSameAsset(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := map[int]string{}
+	for _, n := range []int{42, 44} {
+		ids[n] = seedConsoleDependabot(t, db, "service", n, "CVE-2099-0001")
+	}
+	body := nativeConsoleRequest(t, srv, http.MethodGet, "/security", http.StatusOK)
+	for n, id := range ids {
+		_, tail, found := strings.Cut(body, `<h3><a href="/findings/`+id+`">`)
+		link, _, closed := strings.Cut(tail, "</a>")
+		number := `<span class="assistive">　アラート ` + strconv.Itoa(n) + "</span>"
+		if !found || !closed || !strings.Contains(link, number) || strings.Count(link, "アラート ") != 1 ||
+			!strings.Contains(link, "資産 example/service　検出元 dependabot") {
+			t.Errorf("overview link for %s should identify alert #%d once, got %q", id, n, link)
+		}
+	}
+}
+
+func TestFindingLinkContextDistinguishesTrivyAssetTypes(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	ids := sameNativeAssets(t, db)
+	page, err := db.QueryFindingsPage(t.Context(), store.FindingQuery{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("expected two Trivy findings, got %d: %v", len(page.Items), err)
+	}
+	for _, route := range []string{"/security", "/findings", "/findings?view=cve"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, route, http.StatusOK)
+		for _, row := range page.Items {
+			_, rest, found := strings.Cut(body, `<h3><a href="/findings/`+row.ID)
+			link, _, closed := strings.Cut(rest, "</a>")
+			if !found || !closed || row.AssetID != ids[row.AssetType] {
+				t.Fatalf("%s: missing finding link for %s (%s)", route, row.ID, row.AssetType)
+			}
+			context := "資産 " + row.AssetNativeID + "　検出元 trivy"
+			kind := `<span class="assistive">　種別 ` + row.AssetType + "</span>"
+			if !strings.Contains(link, context) || strings.Count(link, kind) != 1 {
+				t.Errorf("%s: link for %s should identify %s once", route, row.ID, row.AssetType)
 			}
 		}
 	}

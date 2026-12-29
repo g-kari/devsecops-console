@@ -138,6 +138,50 @@ func TestConsoleAssetsEmptyPageRecovery(t *testing.T) {
 	}
 }
 
+func TestConsoleAssetsPaginationNamesMatchDestinations(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i := 1; i <= 5; i++ {
+		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
+	}
+	for _, tc := range []struct {
+		offset, target int
+		rel, label     string
+	}{
+		{1, 0, "prev", "前へ、1件目から2件目"},
+		{1, 3, "next", "次へ、4件目から5件目"},
+		{2, 4, "next", "次へ、5件目"},
+		{6, 4, "prev", "前へ、5件目"},
+	} {
+		path := fmt.Sprintf("/assets?provider=github&q=service&limit=2&offset=%d", tc.offset)
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
+		want := fmt.Sprintf(`rel="%s" href="/assets?limit=2&offset=%d&provider=github&q=service#asset-first" aria-label="%s"`, tc.rel, tc.target, tc.label)
+		if !strings.Contains(html.UnescapeString(body), want) {
+			t.Errorf("%s: missing %s", path, want)
+		}
+	}
+}
+
+func TestConsoleAssetsPaginationTargetsOnlyFirstAssetLink(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	for i := 1; i <= 3; i++ {
+		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
+	}
+	for _, offset := range []int{0, 2, 4} {
+		path := fmt.Sprintf("/assets?q=service&limit=2&offset=%d", offset)
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
+		const target = `name="asset-first"`
+		if offset == 4 {
+			if strings.Contains(body, target) {
+				t.Errorf("%s: empty page has a first asset target", path)
+			}
+			continue
+		}
+		if strings.Count(body, target) != 1 || !strings.Contains(body, `<tbody><tr><td><a name="asset-first" id="asset-link-`) {
+			t.Errorf("%s: expected a single pagination target on the first asset detail link", path)
+		}
+	}
+}
+
 func TestConsoleAssetsPreviousPageRequiresResults(t *testing.T) {
 	srv, db := newFindingsAPITestServer(t)
 	seedConsoleDependabot(t, db, "service", 1, "CVE-2099-0001")
@@ -156,7 +200,7 @@ func TestConsoleAssetsPreviousPageRequiresResults(t *testing.T) {
 			if strings.Contains(body, `rel="prev"`) {
 				t.Errorf("%s: previous page has no results but a link was shown", tc.query)
 			}
-		} else if !strings.Contains(html.UnescapeString(body), `rel="prev" href="/assets?`+tc.previous+`"`) {
+		} else if !strings.Contains(html.UnescapeString(body), `rel="prev" href="/assets?`+tc.previous+`#asset-first"`) {
 			t.Errorf("%s: missing previous link for %q", tc.query, tc.previous)
 		}
 	}
@@ -173,7 +217,7 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 	before := nativeSnapshot(t, db)
 	body := nativeConsoleRequest(t, srv, http.MethodGet, "/assets?provider=github&limit=1", http.StatusOK)
-	for _, want := range []string{`rel="next" href="/assets?limit=1&amp;offset=1&amp;provider=github"`, "assets_query=", "Account", "未管理・未検査"} {
+	for _, want := range []string{`rel="next" href="/assets?limit=1&amp;offset=1&amp;provider=github#asset-first"`, "assets_query=", "Account", "未管理・未検査"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("assets missing %q", want)
 		}
@@ -186,6 +230,10 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 		}
 	}
 	nativeConsoleRequest(t, srv, http.MethodHead, target, http.StatusOK)
+	direct := nativeConsoleRequest(t, srv, http.MethodGet, "/assets/"+detail.Asset.ID, http.StatusOK)
+	if !strings.Contains(direct, `href="/assets">← Assets</a>`) {
+		t.Fatal("direct detail visit should return to the unfiltered ledger without a fragment")
+	}
 	for _, path := range []string{"/assets?limit=201", "/assets?q=x&q=y", "/assets?provider=%00", "/assets/" + detail.Asset.ID + "?assets_query=" + url.QueryEscape("https://evil.test")} {
 		nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusBadRequest)
 	}
@@ -194,6 +242,46 @@ func TestConsoleAssetsFiltersLinksAndNoMutation(t *testing.T) {
 	}
 	if after := nativeSnapshot(t, db); after != before {
 		t.Fatal("asset reads changed persisted records")
+	}
+}
+
+func TestRecordedIntegrationsCorrectInvalidEvaluationTime(t *testing.T) {
+	srv, db := newFindingsAPITestServer(t)
+	at := time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)
+	const scope = "example/<scope>&identity"
+	for _, pair := range [][2]string{{"trivy", scope}, {"trivy", "other-scope"}, {"dependabot", scope}} {
+		if _, err := db.StartIngestRun(t.Context(), pair[0], pair[1], at.Add(-time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := "/integrations?source=trivy&scope=" + url.QueryEscape(scope) + "&as_of="
+	for _, input := range []string{"2026-02-30T12:00:00Z", "2026-02-28T12:00:00+24:00", `"><bad>`} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, target+url.QueryEscape(input), http.StatusBadRequest)
+		for _, want := range []string{
+			`value="` + strings.ReplaceAll(html.EscapeString(input), "+", "&#43;") + `"`,
+			`aria-invalid="true" autofocus`,
+			`aria-describedby="collection-clock-error collection-clock-note"`,
+			`id="collection-clock-error"`, "実在する日時", `value="trivy" selected`,
+			`value="` + html.EscapeString(scope) + `"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("as_of=%q: missing %q", input, want)
+			}
+		}
+		if strings.Contains(body, "一致 ") || strings.Contains(body, "<bad>") || strings.Contains(body, "評価時点を指定してください") {
+			t.Errorf("as_of=%q: misleading results or unescaped input", input)
+		}
+	}
+	for _, invalid := range []string{"bad&source=trivy", "bad&limit=201", "bad%0A", strings.Repeat("x", 36)} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, target+invalid, http.StatusBadRequest)
+		if strings.Contains(body, "collection-as-of") {
+			t.Errorf("unexpected editable form for invalid query %q", invalid)
+		}
+	}
+	nativeConsoleRequest(t, srv, http.MethodHead, target+"bad", http.StatusBadRequest)
+	body := nativeConsoleRequest(t, srv, http.MethodGet, target+at.Format(time.RFC3339), http.StatusOK)
+	if !strings.Contains(body, "一致 1 組") || strings.Contains(body, "other-scope") || strings.Contains(body, "collection-clock-error") {
+		t.Error("corrected clock should show only the matching pair and clear the error")
 	}
 }
 
@@ -346,6 +434,15 @@ func TestNativeConsoleShowsEveryActualFindingSourceAndAssetIdentity(t *testing.T
 			}
 		}
 		body = nativeConsoleRequest(t, srv, http.MethodGet, "/assets?source="+source, http.StatusOK)
+		for _, want := range []string{
+			`id="asset-source" aria-describedby="asset-finding-scope"`,
+			`id="asset-finding-scope">検出元の条件は資産の絞り込みにだけ使います。Finding 件数・最終観測・件数リンク先には、同じ資産の他の検出元も含みます。監視対象外の Dependabot は除きます。</span>`,
+			`href="/findings?asset_id=` + page.Items[0].AssetID + `" aria-describedby="asset-finding-scope">全 `,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing asset scope guidance %q", source, want)
+			}
+		}
 		assetLink := consoleTemplateFuncs("assets.html")["consoleAssetURL"].(func(string, store.ConsoleAssetQuery) string)(page.Items[0].AssetID, store.ConsoleAssetQuery{Source: source, Limit: 50})
 		linked, err := url.Parse(assetLink)
 		if err != nil || linked.Query().Get("source") != source {
@@ -387,7 +484,7 @@ func TestConsoleAssetGeneratedLongQueriesReachDetailAndBack(t *testing.T) {
 		}
 		body := nativeConsoleRequest(t, srv, http.MethodGet, link, http.StatusOK)
 		back := "/assets?" + consoleAssetValues(query).Encode()
-		if !strings.Contains(body, `href="`+html.EscapeString(back)+`"`) || !strings.Contains(body, id) {
+		if !strings.Contains(body, `href="`+html.EscapeString(back)+`#asset-link-`+detail.Asset.ID+`"`) || !strings.Contains(body, id) {
 			t.Fatal("generated detail/Back round trip lost canonical filters or Finding")
 		}
 		nativeConsoleRequest(t, srv, http.MethodGet, back, http.StatusOK)

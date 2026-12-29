@@ -46,6 +46,7 @@ type FindingView struct {
 	Source          string `json:"source,omitempty"`
 	SourceFindingID string `json:"source_finding_id,omitempty"`
 	// Display-only labels, read in the same snapshot as the source record.
+	AssetType        string             `json:"-"`
 	AssetNativeID    string             `json:"-"`
 	AssetEnvironment string             `json:"-"`
 	Assignment       *FindingAssignment `json:"-"`
@@ -346,7 +347,7 @@ func projectFinding(ctx context.Context, tx *sql.Tx, finding model.Finding, sour
 	view := FindingView{Finding: finding}
 	// The source condition belongs in the join: an asset can have a
 	// retained finding with no observations. Never drop its display labels.
-	query := `SELECT COALESCE(o.source,''),COALESCE(o.source_finding_id,''),a.native_id,a.environment
+	query := `SELECT COALESCE(o.source,''),COALESCE(o.source_finding_id,''),a.type,a.native_id,a.environment
 		FROM assets a LEFT JOIN observations o ON o.finding_id=?`
 	args := []any{finding.ID}
 	if source != "" {
@@ -355,7 +356,7 @@ func projectFinding(ctx context.Context, tx *sql.Tx, finding model.Finding, sour
 	}
 	query += " WHERE a.id=? ORDER BY " + securityTimeDescending("o.observed_at") + ", o.id DESC LIMIT 1"
 	args = append(args, finding.AssetID)
-	err := tx.QueryRowContext(ctx, query, args...).Scan(&view.Source, &view.SourceFindingID, &view.AssetNativeID, &view.AssetEnvironment)
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&view.Source, &view.SourceFindingID, &view.AssetType, &view.AssetNativeID, &view.AssetEnvironment)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return FindingView{}, fmt.Errorf("read finding provenance: %w", err)
 	}

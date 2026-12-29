@@ -42,18 +42,20 @@ func TestUIGalleryUsesImmutableEventRevision(t *testing.T) {
 		name                      string
 		actual, event, base, head int
 		want                      bool
-		release                   string
+		release, diagnostic       string
 	}{
-		{"exact", 3, 3, 0, 1, true, ""},
-		{"moving merge ref", 4, 3, 0, 1, false, ""},
-		{"same parents wrong merge SHA", 5, 3, 0, 1, false, ""},
-		{"wrong event base", 3, 3, 2, 1, false, ""},
-		{"wrong event head", 3, 3, 0, 2, false, ""},
-		{"no merge commit", 1, 1, 0, 1, false, ""},
-		{"lightweight release", 1, 1, 0, 1, true, "v0.2.0"},
-		{"annotated release", 1, 1, 0, 1, true, "v0.2.1"},
-		{"older release manual repair", 6, 6, 0, 1, true, "dispatch"},
-		{"wrong release event SHA", 6, 1, 0, 1, false, "v0.2.0"},
+		{"exact", 3, 3, 0, 1, true, "", ""},
+		{"moving merge ref", 4, 3, 0, 1, false, "", "checkout HEAD expected=MERGE actual=MOVED"},
+		{"same parents wrong merge SHA", 5, 3, 0, 1, false, "", "checkout HEAD expected=MERGE actual=DIFFERENT"},
+		{"wrong event base", 3, 3, 2, 1, false, "", "base HEAD^1 expected=ADVANCED actual=BASE"},
+		{"wrong event head", 3, 3, 0, 2, false, "", "head HEAD^2 expected=ADVANCED actual=HEAD_ID"},
+		{"no merge commit", 1, 1, 0, 1, false, "", "head HEAD^2 expected=HEAD_ID actual=unavailable"},
+		{"missing first parent", 0, 0, 0, 1, false, "", "base HEAD^1 expected=BASE actual=unavailable"},
+		{"invalid base", 3, 3, 7, 1, false, "", "base HEAD^1 expected=invalid actual=BASE"},
+		{"lightweight release", 1, 1, 0, 1, true, "v0.2.0", ""},
+		{"annotated release", 1, 1, 0, 1, true, "v0.2.1", ""},
+		{"older release manual repair", 6, 6, 0, 1, true, "dispatch", ""},
+		{"wrong release event SHA", 6, 1, 0, 1, false, "v0.2.0", "checkout HEAD expected=HEAD_ID actual=LATER"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -100,7 +102,7 @@ func TestUIGalleryUsesImmutableEventRevision(t *testing.T) {
 			moved := git("commit-tree", tree, "-p", movedBase, "-p", head, "-m", "new merge")
 			different := git("commit-tree", tree, "-p", base, "-p", head, "-m", "different merge")
 			laterMain := git("commit-tree", tree, "-p", head, "-m", "later main")
-			revs := []string{base, head, movedBase, merge, moved, different, laterMain}
+			revs := []string{base, head, movedBase, merge, moved, different, laterMain, base + "\n::warning::fixture"}
 			git("checkout", "-q", "--detach", revs[tc.actual])
 			cmd := exec.Command("bash", "-c", script)
 			cmd.Dir = after
@@ -139,6 +141,17 @@ func TestUIGalleryUsesImmutableEventRevision(t *testing.T) {
 					t.Fatalf("before: %s %v", b, e)
 				}
 			} else {
+				if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+					t.Fatalf("expected exit code 1, got %v", err)
+				}
+				want := strings.NewReplacer("MERGE", merge, "MOVED", moved, "DIFFERENT", different,
+					"ADVANCED", movedBase, "BASE", base, "HEAD_ID", head, "LATER", laterMain).Replace(tc.diagnostic)
+				if string(out) != "UI gallery mismatch: "+want+"\n" {
+					t.Fatalf("unexpected diagnostic %q, want %q", out, want)
+				}
+				if got := git("rev-parse", "HEAD"); got != revs[tc.actual] {
+					t.Fatal("incorrect event must not switch revisions")
+				}
 				if _, err := os.Stat(before); !os.IsNotExist(err) {
 					t.Fatal("incorrect event must not create a before worktree")
 				}
