@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const [origin, second, third] = process.argv.slice(2);
+const [origin, second, third, mode = 'history'] = process.argv.slice(2);
+assert(mode === 'history' || mode === 'spacing', 'unknown asset browser test mode');
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   ignoreDefaultArgs: ['--disable-back-forward-cache'],
@@ -41,6 +42,8 @@ async function check(viewport, forcedColors) {
       const row = item.getBoundingClientRect();
       const parts = [...item.children].map(el => el.getBoundingClientRect());
       return {
+        visible: row.width > 0 && row.height > 0 && parts.length >= 4 &&
+          parts.every(part => part.width > 0 && part.height > 0),
         ordered: parts.every((part, i) => part.left >= row.left && part.right <= row.right &&
           (!i || part.top >= parts[i - 1].bottom)),
         spacing: row.height - parts.reduce((sum, part) => sum + part.height, 0),
@@ -49,8 +52,19 @@ async function check(viewport, forcedColors) {
     assert.equal(rows.length, 20);
     // Measure only gaps and padding so wrapping and local font metrics can vary.
     for (const [i, row] of rows.entries()) {
+      if (mode === 'spacing') {
+        assert(row.visible, `finding ${i + 1} and its sections must be visible`);
+        assert(Number.isFinite(row.spacing) && row.spacing >= -0.5,
+          `finding ${i + 1} has invalid vertical spacing`);
+      }
       assert(row.ordered, `finding ${i + 1} must fit in reading order`);
       assert(row.spacing <= 24, `finding ${i + 1} has ${row.spacing}px of vertical spacing`);
+    }
+    if (mode === 'spacing') {
+      console.log('asset spacing', viewport.width, forcedColors, rows.length,
+        'maximum vertical spacing', Math.max(...rows.map(row => row.spacing)));
+      await page.close();
+      return;
     }
   }
   await next.focus();
@@ -112,7 +126,9 @@ async function check(viewport, forcedColors) {
 }
 
 try {
-  for (const viewport of [{ width: 360, height: 640 }, { width: 1440, height: 900 }]) {
+  const viewports = [{ width: 360, height: 640 }];
+  if (mode === 'history') viewports.push({ width: 1440, height: 900 });
+  for (const viewport of viewports) {
     for (const colors of ['none', 'active']) await check(viewport, colors);
   }
 } finally {

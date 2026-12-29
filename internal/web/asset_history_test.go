@@ -11,6 +11,17 @@ import (
 // Run with DEVSECOPS_ASSET_BROWSER=1 after installing design-system dependencies.
 // CHROME_PATH optionally selects a local Chromium executable.
 func TestAssetPaginationBrowser(t *testing.T) {
+	runAssetPaginationBrowser(t, "history")
+}
+
+// TestAssetPaginationSpacingBrowser isolates the 20-row layout assertion from
+// history restoration so CI can require the spacing regression independently.
+func TestAssetPaginationSpacingBrowser(t *testing.T) {
+	runAssetPaginationBrowser(t, "spacing")
+}
+
+func runAssetPaginationBrowser(t *testing.T, mode string) {
+	t.Helper()
 	if os.Getenv("DEVSECOPS_ASSET_BROWSER") != "1" {
 		t.Skip("asset browser test not requested")
 	}
@@ -31,7 +42,7 @@ func TestAssetPaginationBrowser(t *testing.T) {
 	server, audit := browserQAServer(t, srv, false)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/asset-history.mjs", server.URL, second, third)
+	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/asset-history.mjs", server.URL, second, third, mode)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("asset history: %v\n%s", err, out)
 	} else {
