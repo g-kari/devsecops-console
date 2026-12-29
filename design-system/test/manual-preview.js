@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { checkRssDrafts } from './rss-drafts.js';
 import { preview } from 'vite';
 
 const server = await preview({
@@ -21,7 +22,7 @@ try {
       }
     });
     for (const id of ['controls--keyboard', 'findings--queue', 'findings--columns',
-      'findings--deployment-entry', 'findings--deployment-links', 'members--approvers', 'members--directory']) {
+      'findings--deployment-entry', 'findings--deployment-links', 'members--approvers', 'members--directory', 'members--rss-drafts']) {
       const url = new URL('iframe.html?id=' + id + '&viewMode=story', server.resolvedUrls.local[0]);
       for (const automated of [false, true]) {
         if (automated) url.searchParams.set('runInteractions', '1');
@@ -46,6 +47,7 @@ try {
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 720 });
       for (const theme of ['light', 'dark']) {
+        await checkRssDrafts(page, server.resolvedUrls.local[0], theme, checkShortcutFocus);
         const queue = new URL('iframe.html?id=findings--queue&viewMode=story', server.resolvedUrls.local[0]);
         queue.searchParams.set('globals', 'theme:' + theme);
         await page.goto(queue.href);
@@ -147,7 +149,7 @@ try {
         }
       }
     }
-    console.log('Verified manual previews and explicit interactions for seven stories');
+    console.log('Verified manual previews and explicit interactions for eight stories');
   } finally {
     await browser.close();
   }
