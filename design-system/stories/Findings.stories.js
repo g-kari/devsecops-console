@@ -174,6 +174,8 @@ function matches(row, filter) {
 const empty = '一致する Finding がありません';
 const retry = '検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。';
 
+const previewTitles = { actions: '修正候補', saved: '保存検索' };
+
 function results(mode, filtered, start, limit, status) {
   const items = filtered.slice(start, start + limit);
   const group = groups[mode];
@@ -185,8 +187,8 @@ function results(mode, filtered, start, limit, status) {
   return `<div class="section-heading finding-list-header">
       <h2 id="findings-heading" tabindex="-1">${heading}</h2>
       <div class="page-actions">
-        <a id="queue-actions" data-preview>修正候補</a>
-        <a id="queue-saved" href="#/findings/saved" data-preview>保存検索</a>
+        <a id="queue-actions" data-preview="actions">${previewTitles.actions}</a>
+        <a id="queue-saved" href="#/findings/saved" data-preview="saved">${previewTitles.saved}</a>
         <a data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
       </div>
     </div>
@@ -440,9 +442,9 @@ function queue({ view, expanded = false, records = rows } = {}) {
     const target = event.target.closest('a, button');
     if (!target) return;
     const { step, record, asset, reset } = target.dataset;
-    if (target.hasAttribute('data-preview')) {
+    if (Object.hasOwn(previewTitles, target.dataset.preview)) {
       event.preventDefault();
-      const pane = openPane(target, 'destination', target.textContent, '対応一覧へ戻る',
+      const pane = openPane(target, 'destination', previewTitles[target.dataset.preview], '対応一覧へ戻る',
         '<p>この見本ではリンク先だけを確認できます。</p>');
       pane.querySelector('.fc-meta').textContent = target.hash.slice(1);
     } else if (target.hasAttribute('data-status')) {
