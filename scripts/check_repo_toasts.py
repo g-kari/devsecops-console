@@ -491,6 +491,48 @@ def check_cve_end(page, width, height, count, notify, keyboard):
     page.wait_for_url(ORIGIN + f"/alerts/{18 + count}")
 
 
+def check_search_toasts(page, view, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    url = f"{ORIGIN}/?view={view}"
+    search = page.locator("#alert-search")
+    for query in ("absent", "", "sample-01"):
+        for clear in ([False, True] if query else [False]):
+            for keyboard in (False, True):
+                page.goto(f"{url}&q={query}")
+                expect(page.locator(".cve-group")).to_have_count(int(query == "sample-01"))
+                draft = "private-draft" if clear else "absent"
+                search.fill(draft)
+                target = page.locator(".search-form a" if clear else ".search-form button")
+                if keyboard:
+                    search.evaluate("el => el.scrollIntoView({block:'center'})")
+                    page.keyboard.press("Tab")
+                    if clear:
+                        page.keyboard.press("Tab")
+                    expect(target).to_be_focused()
+                else:
+                    target.evaluate("el => { el.scrollIntoView({block:'end'}); scrollBy(0, 8) }")
+                before = target.evaluate_all(CENTERS)
+                assert before and before[0][2], (view, width, height, query, clear, keyboard, before)
+                page.evaluate("""stream.ready();
+                  for (let i=0; i<2; i++) stream.onmessage({data:JSON.stringify({
+                    message:'Synthetic log '.repeat(110)
+                  })})""")
+                expect(page.locator(".toast")).to_have_count(2)
+                page.evaluate("Promise.all(document.querySelector('#toast-container').getAnimations({subtree:true}).map(a => a.finished))")
+                expect(search).to_have_value(draft)
+                after = target.evaluate_all(CENTERS)
+                with page.expect_navigation() as navigation:
+                    if keyboard:
+                        expect(target).to_be_focused()
+                        page.keyboard.press("Enter")
+                    else:
+                        page.mouse.click(*before[0][:2])
+                assert after == before, (view, width, height, query, clear, keyboard, before, after)
+                expected = url if clear else f"{ORIGIN}/?q=absent&view={view}"
+                assert navigation.value.request.method == "GET" and navigation.value.request.url == expected
+                expect(search).to_have_value("" if clear else draft)
+
+
 def main():
     pages = dashboard()
     posts = []
@@ -528,6 +570,9 @@ def main():
           addEventListener(name, fn) {this[name]=fn}
           close() {}
         }""")
+        for view in ("repo", "cve"):
+            for width, height in [(320, 200), (360, 740), (1366, 768)]:
+                check_search_toasts(page, view, width, height)
         check_history(page)
         check_draft_history(page)
         for w, h in [(320, 200), (360, 740), (1366, 768)]:

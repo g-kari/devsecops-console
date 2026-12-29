@@ -517,19 +517,19 @@
       animation: toast-in 0.25s var(--ease);
     }
     /* Reserve a separate scrollable notification strip before any log arrives.
-       In particular, a late reload button must never take a pending row click. */
+       Keep search and clear usable even when there are no dashboard rows. */
     @media screen {
       /* Keep native history/reload restoration on the document scrollport. */
-      html:has(.cve-group) {
+      html:has(#alert-search) {
         --log-strip: 48px;
         scroll-padding-bottom: var(--log-strip);
       }
       /* Restoring a draft expands the warnings. Keep the native history offset
          instead of anchoring it to a different repository during that reflow. */
       .cve-list:has(.repo-poll-warning) { overflow-anchor: none; }
-      body:has(.cve-group) { padding-bottom: var(--log-strip); }
-      body:has(.cve-group) .finding-sidebar { bottom: var(--log-strip); }
-      body:has(.cve-group) #toast-container {
+      body:has(#alert-search) { padding-bottom: var(--log-strip); }
+      body:has(#alert-search) .finding-sidebar { bottom: var(--log-strip); }
+      body:has(#alert-search) #toast-container {
         inset: auto 0 0;
         background: var(--color-bg);
         height: var(--log-strip);
@@ -540,7 +540,7 @@
         flex-direction: row;
         scroll-snap-type: x mandatory;
       }
-      body:has(.cve-group) .toast {
+      body:has(#alert-search) .toast {
         flex: 1 0 min(100%, 24rem);
         min-width: 0;
         height: 100%;
@@ -548,7 +548,7 @@
         padding: 2px 8px;
         scroll-snap-align: start;
       }
-      body:has(.cve-group) .toast-msg { max-height: 100%; }
+      body:has(#alert-search) .toast-msg { max-height: 100%; }
     }
     .toast-msg { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; max-height: 26vh; overflow: auto; }
     .toast .toast-btn { color: inherit; min-height: 40px; background: transparent; }
