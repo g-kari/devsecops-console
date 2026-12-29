@@ -405,7 +405,7 @@
 
     // Serialize a write and the following catalog read so the next operation
     // always uses a fresh one-use token and the committed revision.
-    async function load(state = null, command = null, message = '', origin = null) {
+    async function load(state = null, command = null, message = '', origin = null, returningFromResults = false) {
       // Tab may reach Update or the query before the result arrives.
       // Move focus before suspend() disables controls and makes the form inert.
       const active = document.activeElement;
@@ -418,6 +418,9 @@
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      // Both notices can shift the scroll anchor. Compare while the same one is visible.
+      const watch = returningFromResults && active === document.body;
+      const top = watch && window.scrollY;
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -485,8 +488,16 @@
         }
       } catch {
         if (transfer !== request) return;
+        const recover = watch && !document.hidden && document.activeElement === document.body && window.scrollY === top;
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
+        if (recover) {
+          const refresh = element('refresh');
+          refresh.focus({ preventScroll: true });
+          if (refresh.getBoundingClientRect().top < 0 || access.getBoundingClientRect().bottom > window.innerHeight) {
+            refresh.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
+        }
       }
       if (refocus && document.activeElement === access) {
         (catalog.disabled ? element('refresh') : catalog).focus();
@@ -536,9 +547,15 @@
     element('delete').addEventListener('click', () => change(true));
     element('refresh').addEventListener('click', () => load(null, null, '', element('refresh')));
     window.addEventListener('popstate', event => load(event.state));
+    let leftResults = false;
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) suspend();
-      else load();
+      if (document.hidden) {
+        leftResults = !!output.lastElementChild;
+        suspend();
+        return;
+      }
+      load(null, null, '', null, leftResults);
+      leftResults = false;
     });
     return {
       load, forget, deselect, canRestore,
