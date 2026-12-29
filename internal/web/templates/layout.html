@@ -415,6 +415,40 @@
     .action-cell { white-space: nowrap; }
     .action-cell form + form { margin-left: 4px; }
 
+    /* CVE別だけ、対象と判断に必要な情報を操作と同じ幅に収める。 */
+    @media (max-width: 760px) {
+      .cve-repos:not(.cve-repos-repo) { display: block; }
+      .cve-repos:not(.cve-repos-repo) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .cve-repos:not(.cve-repos-repo) tbody { display: block; }
+      .cve-repos:not(.cve-repos-repo) tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 10px;
+        border-bottom: 1px solid var(--color-border);
+      }
+      .cve-repos:not(.cve-repos-repo) tbody td {
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .cve-repos:not(.cve-repos-repo) td:is(:nth-child(3), :nth-child(4), .action-cell) { grid-column: 1 / -1; }
+      .cve-repos:not(.cve-repos-repo) td:nth-child(3)::before { content: "ブランチ " / ""; color: var(--color-muted); }
+      .cve-repos:not(.cve-repos-repo) td:nth-child(4)::before { content: "コントリビューター " / ""; color: var(--color-muted); }
+      .cve-repos:not(.cve-repos-repo) .action-cell { display: flex; flex-wrap: wrap; gap: 8px; }
+    }
+
     /* --- ボタン小サイズ・無効 --- */
     .btn-sm { min-height: 32px; padding: 4px 12px; font-size: 0.8rem; }
     .btn-disabled { cursor: default; pointer-events: none; }
