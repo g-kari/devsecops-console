@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isIP } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { createStartupDiagnostics, startupObserve, fitStartupDiagnosticBudget } from './browser_startup_diagnostics.mjs';
@@ -44,7 +45,7 @@ function argumentsMap(args) {
   for(const key of ['--fixture', '--chrome', '--profile', '--out'])assert(r[key], `missing ${key}`);
   return r;
 }
-class CDP {
+export class CDP {
   constructor(input, output, startupDiagnostics) {
     this.input=input;
     this.output=output;
@@ -2667,5 +2668,7 @@ async function main() {
   console.log(`PASS automated real Chrome checks; ${manifest.images.length} runtime PNGs saved. Download/materialization/visual review remain pending.`);
   streamFailure.emitted();
 }
-if(process.argv.slice(2).length===1&&process.argv[2]==='--self-test')await selfTest();
-else await main();
+if(import.meta.url===pathToFileURL(process.argv[1]).href) {
+  if(process.argv.slice(2).length===1&&process.argv[2]==='--self-test')await selfTest();
+  else await main();
+}
