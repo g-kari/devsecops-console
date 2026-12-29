@@ -39,6 +39,14 @@ async function check(browser, width, cached, mode = 'normal') {
       await page.keyboard.press('Tab');
       assert.ok(await focused(detail));
       if (mode === 'pointer') await detail.scrollIntoViewIfNeeded();
+      // Tab can focus an offscreen link before smooth scrolling starts.
+      // Measure the position the user sees when the link has stopped moving.
+      const link = await detail.elementHandle();
+      await link.waitForElementState('stable');
+      assert.ok(await link.evaluate(a => {
+        const { x, y, width, height } = a.getBoundingClientRect();
+        return a.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), 'detail link must be visible before departure');
       const before = await page.evaluate(() => scrollY);
       if (mode === 'pointer') await detail.click();
       else await page.keyboard.press('Enter');
