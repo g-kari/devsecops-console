@@ -158,7 +158,7 @@ function settingsPage(withFeeds) {
 }
 
 export const Directory = {
-  name: '???????????',
+  name: '設定を探して切り替える',
   render: settingsPage(false),
   play: interaction(async ({ canvas, userEvent }) => {
     const search = canvas.getByRole('searchbox', { name: '設定を探す' });
