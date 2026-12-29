@@ -8,7 +8,8 @@ const directory = template.match(/<script[^>]*id="settings-directory-js">[\s\S]*
 const editor = template.match(/<details class="settings-editor">[\s\S]*?<\/details>/)[0];
 const newFeed = template.match(/<form method="POST" action="\/settings\/rss\/add"[\s\S]*?<\/form>/)[0];
 const feeds = ['Twin', 'Twin', 'Other'].map((name, i) =>
-  `<li class="settings-entry"><strong>${name}</strong>${editor
+  `<li class="settings-entry"><strong>${name}</strong>
+    <a href="https://example.org/${i}">https://example.org/${i}</a>${editor
     .replaceAll('{{$i}}', String(i)).replaceAll('{{$feed.Name}}', name)
     .replaceAll('{{$feed.URL}}', 'https://example.org/' + i)}</li>`).join('');
 const target = template.match(/<form method="POST" action="\/settings\/targets\/add"[\s\S]*?<\/form>/)[0]
@@ -56,7 +57,7 @@ try {
   const interval = page.locator('[name=notification_interval]');
   const add = page.locator('form[action="/settings/targets/add"] button');
   const button = name => page.getByRole('button', { name, exact: true });
-  const leave = () => page.locator('a').click();
+  const leave = () => page.locator('a[href="/next"]').click();
   await page.goto('http://localhost/settings');
   await owner.click(); // Native leave prompts require user activation.
   await owner.fill('draft');
@@ -109,6 +110,15 @@ try {
   await filter.fill('');
   assert.equal(await name.inputValue(), 'draft');
   await url.fill('https://example.org/new');
+  await filter.fill('https://example.org/new');
+  assert.equal(await page.locator('#list-feeds li:visible').count(), 0);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/next');
+  await filter.fill('https://example.org/0');
+  assert.equal(await page.locator('#list-feeds li:visible').count(), 1);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), 'https://example.org/0');
+  await filter.clear();
   await cancel(() => save(0));
   await cancel(() => save(1));
   assert.equal(await url.inputValue(), 'https://example.org/new');
