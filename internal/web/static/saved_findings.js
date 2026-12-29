@@ -550,7 +550,8 @@
     let leftResults = false;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
-        leftResults = !!output.lastElementChild;
+        // Leaving during a search also clears the controls near the reader.
+        leftResults = !!pending || !!output.lastElementChild;
         suspend();
         return;
       }
