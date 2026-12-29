@@ -38,6 +38,27 @@ function syntheticPage(width = 1366) {
   return { field, page, start };
 }
 
+test('Tab reveals the distinguishing suffix of a wrapped saved asset link', () => {
+  const { field, page, start } = syntheticPage(1440);
+  page.innerHeight = 900;
+  start();
+  const target = field('asset');
+  target.focus();
+  const scrolls = [];
+  target.scrollIntoView = options => scrolls.push([options.block, options.inline]);
+  const focus = (top, bottom, keyboard = true) => {
+    target.matches = selector => keyboard && selector === '.finding-asset-link:focus-visible';
+    target.getBoundingClientRect = () => ({ top, bottom });
+    field('output').focusin({ target });
+    assert.equal(field('document').activeElement, target);
+  };
+  focus(847, 996); // Firefox leaves the last line below the viewport.
+  assert.deepEqual(scrolls, [['nearest', 'nearest']]);
+  focus(600, 749);
+  focus(847, 996, false);
+  assert.equal(scrolls.length, 1);
+});
+
 test('keyboard focus reveals clipped saved finding identifiers without moving visible results', () => {
   const { field, page, start } = syntheticPage(375);
   page.innerHeight = 844;
