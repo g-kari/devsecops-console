@@ -46,6 +46,49 @@ try {
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 720 });
       for (const theme of ['light', 'dark']) {
+        const queue = new URL('iframe.html?id=findings--queue&viewMode=story', server.resolvedUrls.local[0]);
+        queue.searchParams.set('globals', 'theme:' + theme);
+        await page.goto(queue.href);
+        await page.locator('[data-interaction-ready="findings--queue"]').waitFor();
+        assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
+        const shortcuts = page.locator('.finding-list-header a');
+        assert.deepEqual(await shortcuts.allTextContents(), ['修正候補', '保存検索', '検出中のみ']);
+        async function checkShortcutFocus(link) {
+          await page.waitForFunction(node => {
+            const box = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            const end = text.getBoundingClientRect();
+            return node.matches(':focus-visible') && style.outlineStyle !== 'none' && ring > 0 &&
+              box.left >= ring && box.right + ring <= innerWidth &&
+              box.top >= ring && box.bottom + ring <= innerHeight &&
+              end.left >= box.left && end.right <= box.right && end.top >= box.top && end.bottom <= box.bottom;
+          }, await link.elementHandle());
+        }
+        await page.locator('.finding-more-filters summary').focus();
+        for (const [step, index] of [0, 1, 2, 1, 0].entries()) {
+          await page.keyboard.press(step < 3 ? 'Tab' : 'Shift+Tab');
+          const link = shortcuts.nth(index);
+          await checkShortcutFocus(link);
+          if (step < 2) {
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator('.fc-destination .fc-meta').innerText(),
+              (await link.getAttribute('href')).slice(1));
+            await page.getByRole('link', { name: '対応一覧へ戻る' }).click();
+            assert.ok(await link.evaluate(node => node === document.activeElement));
+          } else if (index === 2) {
+            await page.keyboard.press('Enter');
+            assert.equal(await link.innerText(), '全状態を表示');
+            await checkShortcutFocus(link);
+            await page.keyboard.press('Enter');
+            assert.equal(await link.innerText(), '検出中のみ');
+            await checkShortcutFocus(link);
+          }
+        }
+        assert.equal(page.url(), queue.href);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const url = new URL('iframe.html?id=findings--deployment-links&viewMode=story', server.resolvedUrls.local[0]);
         url.searchParams.set('globals', 'theme:' + theme);
         await page.goto(url.href);
