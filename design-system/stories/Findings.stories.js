@@ -743,7 +743,7 @@ export const SameNativeID = {
   }),
 };
 
-// Compare the same four identities before input, with an asset environment and after manual entry.
+// Keep Dependabot targets distinct when all three actions become 編集・追加.
 const deploymentCases = [
   { ...rows[1], id: 'D1', assetType: 'filesystem' },
   { ...rows[1], id: 'D2' },
@@ -754,9 +754,14 @@ const deploymentCases = [
 export const DeploymentLinks = {
   name: '通常一覧の環境入力と編集',
   render: () => {
-    const states = [{}, { environment: '検証' }, { manual: { env: '本番' } }];
-    const records = states.flatMap((state, index) => deploymentCases.map(row => ({
-      ...row, id: row.id + '-' + index, environment: '', editable: true, ...state,
+    const states = [
+      { alert: {}, state: {} },
+      { alert: { alertNumber: 42 }, state: { environment: '検証' } },
+      { alert: { asset: 'other/checkout' }, state: { manual: { env: '本番' } } },
+    ];
+    const records = states.flatMap(({ alert, state }, index) => deploymentCases.map(row => ({
+      ...row, ...(row.source === 'dependabot' ? alert : {}),
+      id: row.id + '-' + index, environment: '', editable: true, ...state,
     })));
     return queue({ records });
   },
@@ -764,13 +769,15 @@ export const DeploymentLinks = {
     const articles = canvas.getAllByRole('article');
     await expect(articles).toHaveLength(12);
     const actions = ['環境を入力', '配備情報を入力', '編集・追加'];
+    const alerts = [['demo/checkout', 41], ['demo/checkout', 42], ['other/checkout', 41]];
     const suffixes = [' 種別 filesystem', ' 種別 container_image', '', ''];
     for (const [i, article] of articles.entries()) {
       const [asset, edit, detail] = article.querySelectorAll('a');
       const action = actions[Math.floor(i / 4)];
       const assetSuffix = suffixes[i % 4];
-      const actionSuffix = i % 4 === 3 ? ' アラート 41' : assetSuffix;
-      const nativeID = deploymentCases[i % 4].asset;
+      const [repo, number] = alerts[Math.floor(i / 4)];
+      const actionSuffix = i % 4 === 3 ? ' アラート ' + number : assetSuffix;
+      const nativeID = i % 4 === 3 ? repo : deploymentCases[i % 4].asset;
       await expect(asset).toHaveAccessibleName(nativeID + assetSuffix);
       await expect(edit).toBeVisible();
       await expect(edit).toHaveAccessibleName(action + ' ' + nativeID + ' quartz CVE-2099-0001' + actionSuffix);
@@ -787,10 +794,31 @@ export const DeploymentLinks = {
     for (const mode of ['cve', 'asset', 'list']) {
       await userEvent.selectOptions(view, mode);
       await userEvent.click(canvas.getByRole('button', { name: '切り替え' }));
-      for (const action of actions) {
-        const name = action + ' demo/checkout quartz CVE-2099-0001' + (mode === 'asset' ? '' : ' アラート 41');
+      for (const [i, action] of actions.entries()) {
+        const [repo, number] = alerts[i];
+        const name = action + ' ' + repo + ' quartz CVE-2099-0001' + (mode === 'asset' ? '' : ' アラート ' + number);
         await expect(canvas.getByRole('link', { name })).toBeVisible();
       }
+    }
+    const link = (action, repo, number) => canvas.getByRole('link', {
+      name: action + ' ' + repo + ' quartz CVE-2099-0001 アラート ' + number, exact: true,
+    });
+    for (const [i, [repo, number]] of alerts.entries()) {
+      await userEvent.click(link(actions[i], repo, number));
+      await userEvent.type(canvas.getByLabelText('配備版（任意）'), 'v' + i);
+      const env = canvas.getByLabelText('環境名（必須）');
+      await userEvent.clear(env);
+      await userEvent.type(env, ' 検証' + i + ' ');
+      await userEvent.click(canvas.getByRole('button', { name: '保存して戻る' }));
+      await expect(link('編集・追加', repo, number)).toHaveFocus();
+    }
+    for (const [i, [repo, number]] of alerts.entries()) {
+      await userEvent.click(link('編集・追加', repo, number));
+      await expect(canvas.getByRole('heading', { name: '環境と配備情報 アラート ' + number })).toHaveFocus();
+      await expect(canvas.getByText(repo + ' · dependabot')).toBeVisible();
+      await expect(canvas.getByLabelText('環境名（必須）')).toHaveValue('検証' + i);
+      await expect(canvas.getByLabelText('配備版（任意）')).toHaveValue('v' + i);
+      await userEvent.click(canvas.getByRole('link', { name: '対応一覧へ戻る' }));
     }
   }),
 };

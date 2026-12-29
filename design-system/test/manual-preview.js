@@ -104,9 +104,9 @@ try {
           assert.ok(await link.locator('.assistive').evaluateAll(nodes =>
             nodes.every(node => node.getBoundingClientRect().width <= 1)));
           const article = page.getByRole('article').nth(i);
-          const asset = ['demo/worker', 'demo/worker', 'demo/legacy', 'demo/checkout'][i % 4];
+          const asset = ['demo/worker', 'demo/worker', 'demo/legacy', i === 11 ? 'other/checkout' : 'demo/checkout'][i % 4];
           const assetSuffix = [' 種別 filesystem', ' 種別 container_image', '', ''][i % 4];
-          const suffix = i % 4 === 3 ? ' アラート 41' : assetSuffix;
+          const suffix = i % 4 === 3 ? ' アラート ' + (i === 7 ? 42 : 41) : assetSuffix;
           const name = label.replace('＋ ', '') + ' ' + asset + ' quartz CVE-2099-0001' + suffix;
           assert.equal(await article.getByRole('link', { name, exact: true }).count(), 1);
           await article.getByRole('link', { name: asset + assetSuffix, exact: true }).focus();
@@ -126,6 +126,7 @@ try {
           assert.deepEqual(focusedLinks.map(node => node.name.value.replace(/\s+/g, ' ')), [name]);
           await page.keyboard.press('Enter');
           await checkHeading(suffix);
+          if (i % 4 === 3) assert.equal(await page.locator('.fc-deployment .fc-meta').innerText(), asset + ' · dependabot');
           await page.keyboard.press('Tab');
           const environment = page.getByLabel('環境名（必須）');
           assert.ok(await environment.evaluate(node => node === document.activeElement), context);
@@ -136,6 +137,7 @@ try {
           assert.equal(await link.locator('.deployment-label').innerText(), '編集・追加');
           const editName = '編集・追加 ' + asset + ' quartz CVE-2099-0001' + suffix;
           assert.equal(await article.getByRole('link', { name: editName, exact: true }).count(), 1);
+          if (i % 4 === 3) assert.equal(await page.getByRole('link', { name: editName, exact: true }).count(), 1);
           await page.keyboard.press('Enter');
           await checkHeading(suffix);
           assert.equal(await environment.inputValue(), value);
