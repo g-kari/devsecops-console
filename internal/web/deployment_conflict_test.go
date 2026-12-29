@@ -69,4 +69,11 @@ func TestDeploymentConflictIdentifiesCurrentEnvironment(t *testing.T) {
 	if !ok || !end || !strings.Contains(notice, b) || strings.Contains(notice, "href=") {
 		t.Fatalf("wrong notice for removed environment: %s", notice)
 	}
+	_, after, _ := strings.Cut(rest, "</p>")
+	back := `href="/findings/` + id + `#deployment">変更せずに戻る</a>`
+	beforeEntry, _, found := strings.Cut(after, `<section class="deployment-entry"`)
+	if !strings.Contains(notice, "削除") || !strings.Contains(notice, "保存していません") ||
+		!found || !strings.Contains(beforeEntry, back) || strings.Count(after, back) != 1 {
+		t.Fatalf("expected deletion notice and return before other environments: %s %s", notice, beforeEntry)
+	}
 }
