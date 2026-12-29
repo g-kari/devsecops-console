@@ -802,6 +802,14 @@ function initSettings(root, view, signal) {
     if (items.length < 2) return;
     const normalizedName = value => normalize(value).replace(/\s*\/\s*/g, '/');
     const drafts = list.id === 'list-feeds' && content.querySelector('#feed-drafts');
+    // Chromium resets horizontal scroll on blur but retains the selected text.
+    const selections = new WeakMap();
+    if (drafts) list.addEventListener('blur', ({ target }) => {
+      if (!target.matches('.settings-editor input:is([name=name], [name=url])')) return;
+      const { selectionStart: start, selectionEnd: end, scrollLeft: left } = target;
+      if (start !== end && left) selections.set(target, { start, end, left });
+      else selections.delete(target);
+    }, true);
     let rows;
     filter.hidden = false;
     function applyFilter() {
@@ -833,6 +841,10 @@ function initSettings(root, view, signal) {
             applyFilter();
             field.closest('details').open = true;
             field.focus();
+            const saved = selections.get(field);
+            if (saved && !field.scrollLeft && field.selectionStart === saved.start && field.selectionEnd === saved.end) {
+              field.scrollLeft = saved.left;
+            }
           });
           buttons.push(button);
         }
