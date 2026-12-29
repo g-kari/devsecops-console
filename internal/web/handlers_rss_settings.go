@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,40 @@ import (
 
 var errRSSConflict = errors.New("RSS設定が更新されています")
 var errRSSInput = errors.New("RSS設定が不正です")
+
+func acceptsRSSConflictHTML(header http.Header) bool {
+	for _, line := range header.Values("Accept") {
+		// Commas inside quoted parameters do not start another media range.
+		start, quoted := 0, false
+		for i := 0; i <= len(line); i++ {
+			if i < len(line) {
+				switch {
+				case quoted && line[i] == '\\':
+					i++
+					continue
+				case line[i] == '"':
+					quoted = !quoted
+					continue
+				case quoted || line[i] != ',':
+					continue
+				}
+			}
+			media, params, err := mime.ParseMediaType(line[start:i])
+			start = i + 1
+			if err != nil || media != "text/html" {
+				continue
+			}
+			raw, ok := params["q"]
+			if !ok {
+				return true
+			}
+			if q, err := strconv.ParseFloat(raw, 64); err == nil && q > 0 && q <= 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*config.Config) error) {
 	if err := r.ParseForm(); err != nil {
@@ -27,6 +62,12 @@ func (s *Server) updateRSS(w http.ResponseWriter, r *http.Request, mutate func(*
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
 	if expected != s.cfg.ConfigRevision {
+		if acceptsRSSConflictHTML(r.Header) {
+			s.renderNativeFindings(w, r, http.StatusConflict, "rss_conflict.html", struct{ Title string }{
+				Title: "RSS設定の変更は保存されませんでした",
+			})
+			return
+		}
 		http.Error(w, errRSSConflict.Error(), http.StatusConflict)
 		return
 	}
