@@ -108,6 +108,7 @@ var templateFuncs = template.FuncMap{
 	"sub":           func(a, b int) int { return a - b },
 	"oneBased":      func(index int) int { return index + 1 },
 	"rssResultID":   rssResultID,
+	"rssDeleteIDs":  rssDeleteIDs,
 	// joinStrings はスライスをセパレータで結合する
 	"joinStrings":       strings.Join,
 	"riskPriorityLabel": riskPriorityLabel,

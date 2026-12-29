@@ -226,6 +226,10 @@
     <a class="btn btn-ghost" href="/reports/vulnerabilities">レポートを見る</a>
   </div>
   <p class="field-hint">配信元を追加すると定期取得が有効になります。登録済みの配信元は、状態を保ったまま編集できます。</p>
+  {{$deleteIDs := rssDeleteIDs .Revision .Config.RSS.Feeds}}
+  {{if not .Config.RSS.Feeds}}
+  <span id="{{index $deleteIDs 0}}" role="status" tabindex="-1" hidden>最後の配信元の登録を解除しました。定期取得は停止しました。</span>
+  {{end}}
   <form method="POST" action="/settings/rss/add" class="form-row">
     <input type="hidden" name="revision" value="{{.Revision}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="field"><label for="rss-name">フィード名</label><input id="rss-name" type="text" name="name" placeholder="例: JPCERT/CC" required></div>
@@ -240,6 +244,10 @@
   <ul class="settings-list" id="list-feeds">
     {{range $i, $feed := .Config.RSS.Feeds}}
     {{$target := printf "（配信元%d「%s」）" (oneBased $i) $feed.Name}}
+    {{if eq (oneBased $i) (len $.Config.RSS.Feeds)}}
+    <li id="{{index $deleteIDs (oneBased $i)}}" role="status" tabindex="-1" hidden>解除前の配信元{{oneBased (oneBased $i)}}の登録を解除しました。現在の末尾は{{oneBased $i}}番目です。</li>
+    {{end}}
+    <li id="{{index $deleteIDs $i}}" role="status" tabindex="-1" hidden>解除前の配信元{{oneBased $i}}の登録を解除しました。次の配信元は現在の{{oneBased $i}}番目です。</li>
     <li class="settings-entry">
       <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
         {{if eq (oneBased $i) (len $.Config.RSS.Feeds)}}
@@ -761,7 +769,7 @@ function initSettings(root, view, signal) {
     view.addEventListener('pageshow', () => {
       if (view.location.hash.slice(1) !== fragment) return;
       view.history.replaceState(view.history.state, '', '#' + resultSection);
-      if (result && document.activeElement === result) result.closest('li').scrollIntoView({ block: 'center' });
+      if (result && document.activeElement === result) (result.closest('li') || result).scrollIntoView({ block: 'center' });
     }, { once: true });
     if (result) {
       select(resultSection, false);
@@ -776,6 +784,10 @@ function initSettings(root, view, signal) {
       // Firefox can restart Tab at the top after fragment navigation to a
       // negative tabindex. Keep the result in sequence only until focus leaves.
       if (resultSection === 'rss-feeds') {
+        // A deletion position only describes the unfiltered list.
+        if (result.matches('#list-feeds > li')) {
+          content.querySelector('#filter-feeds').addEventListener('input', () => { result.hidden = true; }, { once: true });
+        }
         result.tabIndex = 0;
         result.addEventListener('blur', () => { result.tabIndex = -1; }, { once: true });
       }
