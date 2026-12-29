@@ -705,6 +705,8 @@
     .asset-search-row input { min-width: 0; width: 100%; }
     .asset-panel .asset-options { overflow-wrap: anywhere; }
     .asset-options summary { padding-block: var(--space-2); }
+    .asset-applied { display: block; }
+    .asset-options:not([open]) .asset-applied { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .asset-ledger .ledger-label { display: none; }
     @media (max-width: 960px) {
       .asset-ledger table, .asset-ledger tbody { display: block; min-width: 0; }
@@ -718,6 +720,7 @@
       }
       main .table-wrap.asset-ledger tbody tr td { max-width: none; padding: 0; border: 0; }
       main .table-wrap.asset-ledger tbody tr :is(td, .finding-caption) { font-size: .875rem; line-height: 1.3; }
+      .asset-ledger .asset-long-account { order: 1; }
       .asset-ledger td br { display: none; }
       .asset-ledger .ledger-label { display: inline; color: var(--color-muted); }
       .asset-ledger td:nth-child(4) a + .finding-caption { display: inline; margin-inline-start: var(--space-2); }
