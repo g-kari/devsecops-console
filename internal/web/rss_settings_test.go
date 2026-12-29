@@ -79,6 +79,63 @@ func TestRSSSettings_ToggleReturnsOnlyToSavedFeed(t *testing.T) {
 	}
 }
 
+func TestRSSSettings_EditReturnsOnlyToSavedFeed(t *testing.T) {
+	s, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	first := config.RSSFeed{Name: "Shared", URL: "https://example.org/one", Enabled: true}
+	s.cfg.RSS = config.RSSConfig{
+		RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90,
+		Feeds: []config.RSSFeed{first, {Name: "Before", URL: "https://example.org/two"}},
+	}
+	handler := s.Handler()
+	edited := config.RSSFeed{Name: "Shared", URL: "https://example.org/private/new"}
+	values := url.Values{"name": {edited.Name}, "url": {edited.URL}, "revision": {"0"}, "csrf_token": {"fixture"}}
+	req := httptest.NewRequest(http.MethodPost, "/settings/rss/1/edit", strings.NewReader(values.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	location := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !regexp.MustCompile(`^/settings#rss-feeds-[0-9a-f]+$`).MatchString(location) {
+		t.Fatalf("want opaque edit result, got %d %q", w.Code, location)
+	}
+	saved, err := config.Load(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ConfigRevision != 1 || len(saved.RSS.Feeds) != 2 || saved.RSS.Feeds[0] != first || saved.RSS.Feeds[1] != edited {
+		t.Fatal("unexpected saved revision, target or paused state")
+	}
+	page := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/settings", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("settings status = %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	id := `id="` + strings.TrimPrefix(location, "/settings#") + `"`
+	want := id + ` role="status" tabindex="-1" hidden>配信元2「Shared」の編集を保存しました</span>`
+	if html := page(); strings.Count(html, id) != 1 || !strings.Contains(html, want) {
+		t.Fatal("missing unique edit result for the saved row")
+	}
+	s.cfg.ConfigRevision++
+	if strings.Contains(page(), id) {
+		t.Fatal("stale result after revision change")
+	}
+	s.cfg.ConfigRevision--
+	s.cfg.RSS.Feeds = []config.RSSFeed{edited, first}
+	if strings.Contains(page(), id) {
+		t.Fatal("stale result after reordering same-name feeds")
+	}
+	s.cfg.RSS.Feeds = []config.RSSFeed{first}
+	if strings.Contains(page(), id) {
+		t.Fatal("stale result after removal")
+	}
+}
+
 func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 	srv, db, _ := newTestServer(t)
 	t.Cleanup(func() { _ = db.Close() })

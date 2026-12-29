@@ -54,12 +54,13 @@ func acceptsConflictHTML(header http.Header) bool {
 // reload reuses the same revision and row number for a different feed.
 var rssResultSeed = maphash.MakeSeed()
 
-func rssResultID(revision uint64, index int, feed config.RSSFeed) string {
+func rssResultID(action string, revision uint64, index int, feed config.RSSFeed) string {
 	key := struct {
+		Action   string
 		Revision uint64
 		Index    int
 		Feed     config.RSSFeed
-	}{revision, index, feed}
+	}{action, revision, index, feed}
 	return fmt.Sprintf("rss-feeds-%x", maphash.Comparable(rssResultSeed, key))
 }
 
@@ -138,12 +139,15 @@ func (s *Server) handleRSSAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRSSEdit(w http.ResponseWriter, r *http.Request) {
-	s.updateRSS(w, r, func(cfg *config.Config) error {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
 		i, err := s.rssIndex(r, cfg)
 		if err != nil {
-			return err
+			return "", err
 		}
-		return applyFeedFields(r, cfg, &cfg.RSS.Feeds[i])
+		if err := applyFeedFields(r, cfg, &cfg.RSS.Feeds[i]); err != nil {
+			return "", err
+		}
+		return rssResultID("edit", cfg.ConfigRevision+1, i, cfg.RSS.Feeds[i]), nil
 	})
 }
 
@@ -201,7 +205,7 @@ func (s *Server) handleRSSToggle(w http.ResponseWriter, r *http.Request) {
 			return "", err
 		}
 		cfg.RSS.Feeds[i].Enabled = !cfg.RSS.Feeds[i].Enabled
-		return rssResultID(cfg.ConfigRevision+1, i, cfg.RSS.Feeds[i]), nil
+		return rssResultID("toggle", cfg.ConfigRevision+1, i, cfg.RSS.Feeds[i]), nil
 	})
 }
 
