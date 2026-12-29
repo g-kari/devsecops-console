@@ -32,6 +32,7 @@
     {{block "findingAssetContext" .}}{{end}}
   {{- end -}}
 {{end}}
+{{define "queueReturnHint"}}適用済みの条件で戻ります。未適用の変更は失われます。{{end}}
 {{define "nativeFindingRows"}}
 <ul class="finding-list">
 {{range .}}
@@ -59,6 +60,7 @@
       </span>
       {{with .QueueAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}{{template "findingLinkContext" .}}{{with .SavedAlertNumber}}<span class="assistive">　アラート {{.}}</span>{{end}}
     </a></h3>
+    {{if .QueueReturnURL}}<a class="finding-skip" href="{{.QueueReturnURL}}#row-{{.ID}}" aria-describedby="queue-return-hint">対応一覧へ戻る<span aria-hidden="true">{{template "queueReturnHint"}}</span></a>{{end}}
   </div>
   <div class="finding-status">
     <span class="badge {{findingSeverityClass .Severity}}"><span class="assistive">深刻度 </span>{{if eq .Severity "critical"}}重大{{else if eq .Severity "high"}}高{{else if eq .Severity "medium"}}中{{else if eq .Severity "low"}}低{{else if .Severity}}{{.Severity}}{{else}}不明{{end}}</span>

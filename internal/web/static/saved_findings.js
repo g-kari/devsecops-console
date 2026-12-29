@@ -111,6 +111,7 @@
 
   function holdConflictDraft() {
     const entries = saved;
+    const writable = personal.writable();
     const draft = nameInput.value;
     const filters = Object.fromEntries(keys.map(key => [key, element(key).value]));
     const selection = [nameInput.selectionStart, nameInput.selectionEnd, nameInput.selectionDirection];
@@ -119,9 +120,9 @@
     return ready => {
       if (ready === undefined) return; // A newer load took over.
       const refocus = focused && document.activeElement === element('access');
-      // Only the same session and permissions reattach this map. Keep the
-      // original filters as a new draft, detached from the updated revision.
-      if (!ready || saved !== entries) {
+      // Keep the draft detached from the deleted or updated search. The map
+      // identifies the session. Check changes in both directions for write access.
+      if (!ready || saved !== entries || writable !== personal.writable()) {
         if (refocus) element('refresh').focus();
         return;
       }
@@ -197,10 +198,10 @@
     }
     const request = { action, controller: new AbortController() };
     const origin = document.activeElement;
-    function reloadOrigin(statusCode) {
+    function reloadOrigin(stale) {
       if (action !== 'private') return null;
       // An empty temporary name has no draft to restore after a conflict.
-      if (statusCode === 409 && !nameInput.value && document.activeElement === nameInput) return nameInput;
+      if (stale && !nameInput.value && document.activeElement === nameInput) return nameInput;
       return element('open');
     }
     function requireRefresh(message) {
@@ -233,14 +234,15 @@
       }
       if (previous && response.status >= 500) throw new Error();
       retryable = false;
-      if (personal && (response.status === 400 || (item && [404, 409].includes(response.status)))) {
-        const restoreDraft = response.status === 409 && nameInput.value ? holdConflictDraft() : null;
+      const stale = item && [404, 409].includes(response.status);
+      if (personal && (response.status === 400 || stale)) {
+        const restoreDraft = stale && nameInput.value ? holdConflictDraft() : null;
         const ready = await personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
           : count => count
             ? '保存内容が変わりました。最新の一覧から選び直してください。'
             : '保存内容が変わりました。本人用の検索は 0 件です。「一覧を再取得」で確認できます。',
-          reloadOrigin(response.status));
+          reloadOrigin(stale));
         restoreDraft?.(ready);
         return;
       }
@@ -541,6 +543,7 @@
     return {
       load, forget, deselect, canRestore,
       ready: () => !!context,
+      writable: () => !!token,
       matches: response => !!context && response.headers.get('X-Finding-Context') === context,
     };
   }
@@ -575,6 +578,17 @@
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;
     restore(true);
+  });
+  output.addEventListener('focusin', ({ target }) => {
+    // Firefox can leave an asset suffix or CVE offscreen when the link starts in view.
+    let identifier;
+    if (target.matches('.finding-asset-link:focus-visible')) identifier = target;
+    else if (target.matches('.finding-item-main h3 a:focus-visible')) identifier = target.querySelector('.finding-subject');
+    else return;
+    const rect = identifier.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   });
   output.addEventListener('click', event => {
     const button = event.target.closest('button[data-offset]');

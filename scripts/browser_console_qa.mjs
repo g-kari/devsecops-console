@@ -2076,6 +2076,33 @@ async function main() {
       tab:['saved-title',true],selected:'A',writes:[['update','A','1']],items:[['A',2,'high'],['B',1,'medium']]})));
     checks.flows.push({check:'private update then Tab and Enter',observations});
   }
+  async function checkQueueReturn(session, selector, hintSelector, label) {
+    const hint='適用済みの条件で戻ります。未適用の変更は失われます。';
+    const {result}=await client.call('Runtime.evaluate', {
+      expression:`document.querySelector(${JSON.stringify(selector)})`
+    }, session);
+    assert(result.objectId, label+' missing return link');
+    const {objectId}=result;
+    try {
+      const state=await ev(session, `(async()=>{
+        const link=document.querySelector(${JSON.stringify(selector)});
+        link.focus();
+        // The shortcut transitions into the viewport on focus.
+        await Promise.all(link.getAnimations().map(animation=>animation.finished));
+        const el=document.querySelector(${JSON.stringify(hintSelector)});
+        const r=el.getBoundingClientRect();
+        return {focused:document.activeElement===link, text:el.innerText,
+          visible:el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+            r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight};
+      })()`);
+      assert(state.focused && state.visible, label+' return hint not visible');
+      assert.equal(state.text, hint, label);
+      const {nodes}=await client.call('Accessibility.getPartialAXTree', {objectId,fetchRelatives:false}, session);
+      assert.equal(nodes[0]?.description?.value, hint, label+' return link description');
+    } finally {
+      await client.call('Runtime.releaseObject', {objectId}, session);
+    }
+  }
   async function flows(session, viewport) {
     const base=fixture.origins.primary;
     await navigate(session, base+'/assets');
@@ -2204,6 +2231,14 @@ async function main() {
     assert.equal(queueReturn.hash, '#'+row);
     assert(await ev(session, "!!document.querySelector('.fc-queue h3 a:target')"), 'return missed selected row');
     checks.flows.push({check:'finding columns, keyboard and grouped queue return',viewport:viewport.name,passed:true});
+    for(const query of ['limit=5','limit=5&view=cve']) {
+      await navigate(session, base+'/findings?'+query);
+      await follow(session, '.fc-queue .finding-item-main h3 a');
+      const label=viewport.name+' '+query;
+      await checkQueueReturn(session, '#decision .fc-tools a', '#queue-return-hint', label+' decision');
+      // The narrow layout hides the queue while the decision pane is open.
+      if(!viewport.mobile)await checkQueueReturn(session, '.fc-queue h3 + .finding-skip', '.fc-queue .finding-skip > span', label+' shortcut');
+    }
     for(const view of ['owner','due']) {
       await navigate(session, base+'/findings?view='+view);
       assert.equal(await ev(session, "document.querySelector('.finding-item-main h3 a')?.id"), 'row-'+fixture.anchor_id);

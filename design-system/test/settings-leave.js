@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const template = readFileSync(new URL('../../internal/web/templates/settings.html', import.meta.url), 'utf8');
+const feedback = template.match(/<script[^>]*id="settings-feedback-js">[\s\S]*?<\/script>/)[0];
+const directory = template.match(/<script[^>]*id="settings-directory-js">[\s\S]*?<\/script>/)[0];
+const editor = template.match(/<details class="settings-editor">[\s\S]*?<\/details>/)[0];
+const newFeed = template.match(/<form method="POST" action="\/settings\/rss\/add"[\s\S]*?<\/form>/)[0];
+const feeds = ['Twin', 'Twin', 'Other'].map((name, i) =>
+  `<li class="settings-entry"><strong>${name}</strong>${editor
+    .replaceAll('{{$i}}', String(i)).replaceAll('{{$feed.Name}}', name)
+    .replaceAll('{{$feed.URL}}', 'https://example.org/' + i)}</li>`).join('');
+const target = template.match(/<form method="POST" action="\/settings\/targets\/add"[\s\S]*?<\/form>/)[0]
+  .replace(/{{if [^}]+}} required{{end}}/, '');
+const body = `<div class="settings-workspace">
+  <nav class="settings-directory"><div class="settings-search"><input id="settings-search">
+    <button></button><span role="status"></span></div><div id="settings-links"></div></nav>
+  <div class="settings-content">
+  <form class="appearance-form"><input name="csrf_token"></form>
+  <span id="display-status"></span><span id="general-status"></span><span id="notice-example"></span>
+  <form class="settings-general" method="post" action="/settings">
+    <input name="notify_min_severity"><input name="notification_interval">
+    <button id="settings-save">Save</button><button type="reset">Reset</button>
+  </form>${target}${newFeed}
+  <form method="post" action="/other"><button>Other</button></form>
+  <div class="settings-list-filter" hidden><input id="filter-feeds" aria-controls="list-feeds"><span role="status"></span></div>
+  <ul id="list-feeds">${feeds}</ul>
+  <a href="/next">Next</a></div></div>${directory}${feedback}`;
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const posts = [];
+  await page.route('**/*', route => {
+    const request = route.request();
+    if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+  });
+  let prompts = 0, accept = false;
+  page.on('dialog', async dialog => {
+    assert.equal(dialog.type(), 'beforeunload');
+    prompts++;
+    if (accept) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  const cancel = async action => {
+    const before = prompts;
+    await action();
+    assert.equal(prompts, before + 1);
+    assert.deepEqual(posts, []);
+  };
+  const owner = page.locator('#target-owner');
+  const repo = page.locator('#target-repo');
+  const interval = page.locator('[name=notification_interval]');
+  const add = page.locator('form[action="/settings/targets/add"] button');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const leave = () => page.locator('a').click();
+  await page.goto('http://localhost/settings');
+  await owner.click(); // Native leave prompts require user activation.
+  await owner.fill('draft');
+  await cancel(leave);
+  const reload = async () => {
+    const prompt = page.waitForEvent('dialog');
+    await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+    await prompt;
+  };
+  await cancel(reload);
+  assert.equal(await owner.inputValue(), 'draft');
+  await cancel(() => button('Other').click());
+  await interval.fill('17m');
+  await cancel(() => add.click());
+  await cancel(() => button('Save').click());
+  await owner.fill('');
+  await cancel(leave);
+  assert.equal(await interval.inputValue(), '17m');
+  await button('Reset').click();
+  await repo.fill('project');
+  await cancel(leave);
+  await repo.fill('');
+  const before = prompts;
+  await page.reload();
+  await owner.click();
+  await owner.fill('explicit');
+  await add.click();
+  await interval.click();
+  await interval.fill('17m');
+  await button('Save').click();
+  assert.equal(prompts, before);
+  assert.deepEqual(posts, ['/settings/targets/add', '/settings']);
+
+  posts.length = 0;
+  await page.goto('http://localhost/settings');
+  const name = page.locator('#feed-name-1');
+  const url = page.locator('#feed-url-0');
+  const filter = page.locator('#filter-feeds');
+  const save = i => page.locator(`form[action="/settings/rss/${i}/edit"] button[type=submit]`).click();
+  for (const summary of await page.locator('summary').all()) await summary.click();
+  await name.fill('draft');
+  await cancel(leave);
+  await filter.fill('Other');
+  assert.equal(await page.locator('#list-feeds li:visible').count(), 1);
+  await cancel(() => save(2));
+  await filter.fill('missing');
+  assert.equal(await page.locator('#list-feeds li:visible').count(), 0);
+  await cancel(reload);
+  await cancel(() => button('Other').click());
+  await filter.fill('');
+  assert.equal(await name.inputValue(), 'draft');
+  await url.fill('https://example.org/new');
+  await cancel(() => save(0));
+  await cancel(() => save(1));
+  assert.equal(await url.inputValue(), 'https://example.org/new');
+  await page.locator('#list-feeds button[type=reset]').first().click();
+  await owner.fill('owner');
+  await cancel(() => add.click());
+  await cancel(() => save(1));
+  await owner.fill('');
+  await interval.fill('17m');
+  await cancel(() => button('Save').click());
+  await cancel(() => save(1));
+  await interval.fill('');
+  const prior = prompts;
+  accept = true;
+  await leave();
+  await page.waitForURL('**/next');
+  accept = false;
+  await page.goBack();
+  await owner.click();
+  assert.equal(prompts, prior + 1);
+  assert.equal(await name.inputValue(), 'draft');
+  await cancel(leave);
+  if (!await name.isVisible()) await page.locator('summary').nth(1).click();
+  await name.fill('Twin');
+  await page.reload();
+  await page.locator('summary').nth(1).click();
+  await name.fill('renamed');
+  await save(1);
+  assert.equal(prompts, prior + 2);
+  assert.deepEqual(posts, ['/settings/rss/1/edit']);
+
+  posts.length = 0;
+  await page.goto('http://localhost/settings');
+  const newName = page.locator('#rss-name');
+  const newURL = page.locator('#rss-url');
+  const addFeed = () => page.locator('form[action="/settings/rss/add"] button').click();
+  await newName.click();
+  await newName.fill('New');
+  await cancel(reload);
+  assert.equal(await newName.inputValue(), 'New');
+  await newName.fill('');
+  await newURL.fill('https://example.org/new');
+  await cancel(leave);
+  await cancel(() => button('Other').click());
+  await newName.fill('New');
+  await page.locator('summary').nth(1).click();
+  await name.fill('edited');
+  await cancel(addFeed);
+  await cancel(() => save(1));
+  assert.equal(await name.inputValue(), 'edited');
+  await name.fill('Twin');
+  accept = true;
+  const beforeReturn = prompts;
+  await leave();
+  await page.waitForURL('**/next');
+  accept = false;
+  await page.goBack();
+  await newName.click();
+  assert.equal(prompts, beforeReturn + 1);
+  await cancel(leave);
+  assert.equal(await newName.inputValue(), 'New');
+  assert.equal(await newURL.inputValue(), 'https://example.org/new');
+  await newName.fill('');
+  await newURL.fill('');
+  await page.reload();
+  await newName.click();
+  await newName.fill('New');
+  await newURL.fill('https://example.org/new');
+  await addFeed();
+  assert.equal(prompts, beforeReturn + 2);
+  assert.deepEqual(posts, ['/settings/rss/add']);
+} finally {
+  await browser.close();
+}

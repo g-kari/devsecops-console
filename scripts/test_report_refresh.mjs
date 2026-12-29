@@ -162,3 +162,72 @@ test('report search submits integer days after correcting number input without c
     }, raw);
   }
 });
+
+function checkFilterWarnings({ pagination, enabled }) {
+  const script = html.match(/<script id="report-page-script">([\s\S]*?)<\/script>/);
+  assert.ok(script);
+  assert.match(html, /id="report-page-warning" hidden>[^<]*ページ[^<]*失われます[^<]*「検索」/);
+  assert.match(html, /<nav id="report-pages" aria-label="記事のページ送り"/);
+  const fields = ['30', 'example.invalid', 'CVE-2026-12345', 'org/demo'].map(defaultValue => ({ defaultValue, value: defaultValue }));
+  const links = [{}, {}].map(link => ({
+    setAttribute(name, value) { link[name] = value; },
+    removeAttribute(name) { delete link[name]; },
+    attributes: link,
+  }));
+  const form = {
+    querySelectorAll(selector) { assert.equal(selector, 'input'); return fields; },
+    addEventListener(type, handler) { this[type] = handler; },
+  };
+  const warning = pagination ? { hidden: true, id: 'report-page-warning' } : null;
+  const manual = { hidden: true, id: 'report-manual-warning' };
+  const button = {
+    disabled: !enabled,
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+  };
+  const document = {
+    getElementById(id) {
+      return { 'report-filters': form, 'report-page-warning': warning,
+        'report-manual-warning': manual, 'report-manual-refresh': button }[id];
+    },
+    querySelectorAll(selector) { assert.equal(selector, '#report-pages a'); return pagination ? links : []; },
+  };
+  const window = {
+    addEventListener(type, handler) { this[type] = handler; },
+    setTimeout(handler) { this.pending = handler; },
+  };
+  runInNewContext(script[1], { document, window });
+  function check(dirty) {
+    assert.equal(manual.hidden, !(dirty && enabled));
+    assert.equal(button['aria-describedby'], dirty && enabled ? manual.id : undefined);
+    if (!pagination) return;
+    assert.equal(warning.hidden, !dirty);
+    for (const link of links) assert.equal(link.attributes['aria-describedby'], dirty ? warning.id : undefined);
+  }
+  check(false);
+  for (const field of fields) {
+    for (const value of ['', '14', field.defaultValue]) {
+      field.value = value;
+      form.input();
+      check(value !== field.defaultValue);
+    }
+  }
+  window.pageshow();
+  fields[1].value = '';
+  window.pending();
+  check(true);
+  fields[1].value = fields[1].defaultValue;
+  form.input();
+  check(false);
+}
+
+test('pagination warns only for unsent edits, including cleared and history-restored filters', () => {
+  checkFilterWarnings({ pagination: true, enabled: true });
+  checkFilterWarnings({ pagination: true, enabled: false });
+});
+
+test('manual feed refresh warns about unsent filters even without pagination', () => {
+  checkFilterWarnings({ pagination: false, enabled: true });
+  assert.match(html, /<button id="report-manual-refresh" type="submit"/);
+  assert.match(html, /id="report-manual-warning" hidden>[^<]*フィード[^<]*先頭[^<]*失われます[^<]*「検索」/);
+});

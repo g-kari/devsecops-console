@@ -21,13 +21,34 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     focus() { document.activeElement = this; },
   };
   const status = {};
+  const warning = { textContent: '' };
+  const links = (options.links ?? []).map((link, index) => ({
+    ...link,
+    get ownerDocument() { return document; },
+    getBoundingClientRect: () => (options.wrapped && index === 1
+      ? { left: 10, top: 50, width: 80, height: 30 } : { left: 10, top: index * 50, width: 80, height: 20 }),
+    getClientRects: () => options.rects && index === 1 ? options.rects : options.wrapped && index === 1
+      ? [{left:10,right:80,top:50,bottom:60},{left:10,right:60,top:70,bottom:80}]
+      : [{ left:10, right:90, top:index*50, bottom:index*50+20 }],
+    isConnected: !options.removed,
+    closest: selector => options.closed ? null : { open:true },
+    contains(hit) { return hit === this; },
+  }));
   const document = {
     body: { matches: () => false },
+    elementFromPoint: (x, y) => options.covered ? null : links.find(link => {
+      return link.getClientRects().some(({left,right,top,bottom}) =>
+        x >= left && x < right && y >= top && y < bottom);
+    }),
     querySelectorAll(selector) {
+      if (selector === '.repo-poll-warning') return options.repoWarnings ?? [];
+      if (selector === 'details.cve-group[data-key]') return options.groups ?? [];
       if (!selector.includes('.repo-link')) return [];
-      return (options.links ?? []).map(link => ({ ...link, ownerDocument: this }));
+      return links;
     },
-    getElementById(id) { return { 'alert-search': input, 'alert-search-status': status }[id]; },
+    getElementById(id) {
+      return { 'alert-search': input, 'alert-search-status': status, 'poll-warning': options.polling ? null : warning }[id];
+    },
     addEventListener(type, fn, capture) {
       if (type === 'click') assert.equal(capture, true);
       this[type] = fn;
@@ -56,7 +77,7 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
   const scrolls = [];
   const pageshow = [];
   const window = {
-    navigation, scrollX: 0, scrollY: 250,
+    navigation, scrollX: 0, scrollY: 250, innerWidth: 390, innerHeight: 740,
     scrollTo(x, y) { scrolls.push([x, y]); },
     addEventListener(type, fn) {
       if (type === 'pageshow') pageshow.push(fn);
@@ -91,7 +112,7 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     setTimeout: fn => timers.push(fn), requestAnimationFrame: fn => frames.push(fn),
   });
   document.DOMContentLoaded();
-  pageshow.forEach(fn => fn());
+  pageshow.forEach(fn => fn({ persisted: options.persisted ?? false }));
   if (options.lateFocus) document.activeElement = options.lateFocus;
   frames.forEach(fn => fn());
   function click(selector, nextSignal = {}) {
@@ -109,10 +130,158 @@ function fixture(value, defaultValue, href = 'https://example.test/', page = '1'
     timers.splice(0).forEach(fn => fn());
     return Boolean(event.stopped && !replaced);
   }
-  return { document, input, status, click, replacements, scrolls, window };
+  return { document, input, status, click, replacements, scrolls, window, warning };
 }
 
+test('each repository poll describes the reset locally, even during global polling', () => {
+  assert.match(html, /id="repo-poll-warning-{{\$index}}" class="field-hint repo-poll-warning"><\/span>(?:(?!<\/div>)[\s\S])*?<form method="POST" action="\/api\/poll\/repo"/);
+  for (const polling of [false, true]) {
+    for (const edit of ['draft', '']) {
+      const repoWarnings = [0, 1].map(i => ({
+        id: 'repo-poll-warning-' + i, textContent: '',
+        button: { setAttribute(name, value) { this[name] = value; } },
+        parentElement: { querySelector: selector => {
+          assert.equal(selector, 'form[action="/api/poll/repo"] button');
+          return repoWarnings[i].button;
+        } },
+      }));
+      const { document, input } = fixture('demo', 'demo', undefined, '1', { repoWarnings, polling });
+      for (const hint of repoWarnings) assert.equal(hint.textContent, '');
+      input.value = edit;
+      document.input({ target: input });
+      for (const hint of repoWarnings) {
+        assert.equal(hint.button['aria-describedby'], hint.id);
+        assert.match(hint.textContent, /取得.*未送信.*検索.*リセット/);
+        assert.ok(!hint.textContent.includes('draft'));
+      }
+      input.value = 'demo';
+      document.input({ target: input });
+      for (const hint of repoWarnings) assert.equal(hint.textContent, '');
+      fixture(edit, 'demo', undefined, '1', { repoWarnings, polling });
+      for (const hint of repoWarnings) assert.match(hint.textContent, /リセット/);
+    }
+  }
+});
+
+test('global poll warns before leaving edited searches without blocking submission', () => {
+  assert.match(html, /<form method="POST" action="\/api\/poll"[^>]*>\s*<button[^>]*aria-describedby="poll-warning"/);
+  assert.match(html, /id="poll-warning" role="status"/);
+  for (const [original, edit] of [['', 'new'], ['demo', 'draft'], ['demo', '']]) {
+    const { document, input, warning, click } = fixture(original, original);
+    assert.equal(warning.textContent, '');
+    input.value = edit;
+    document.input({ target: input });
+    assert.match(warning.textContent, /今すぐ取得.*未送信.*検索.*リセット/);
+    assert.equal(click('button[type=submit]'), false);
+    assert.equal(input.value, edit);
+    assert.equal(document.activeElement, document.body);
+    assert.equal(fixture(edit, original).warning.textContent, warning.textContent, 'history restoration');
+    input.value = original;
+    document.input({ target: input });
+    assert.equal(warning.textContent, '');
+  }
+});
+
+test('dashboard toggles preserve other pages and views within the 25-group limit', () => {
+  const saved = new Map();
+  const storage = {
+    getItem: key => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key),
+  };
+  function load(view, page) {
+    const key = view === 'repo' ? 'repo:org/r' + page : 'cve:CVE-2026-100' + page + ':pkg';
+    const group = {
+      dataset: { key }, open: false,
+      addEventListener(type, fn) { this[type] = fn; },
+    };
+    const { window } = fixture('', '', 'https://example.test/?view=' + view + '&page=' + page, String(page),
+      { storage, groups: [group] });
+    group.leave = () => window.pagehide();
+    if (group.open) group.toggle(); // Native details queues toggle on restoration.
+    return group;
+  }
+  function change(group, open) {
+    group.open = open;
+    group.toggle();
+  }
+  for (const view of ['cve', 'repo']) {
+    change(load(view, 1), true);
+    assert.equal(load(view, 2).open, false);
+    assert.equal(load(view, 1).open, true);
+    change(load(view, 2), true);
+    assert.equal(load(view, 1).open, true, view + ' after opening another page');
+    assert.equal(load(view, 2).open, true, view + ' after automatic restoration');
+    change(load(view, 2), false);
+    assert.equal(load(view, 2).open, false);
+    assert.equal(load(view, 1).open, true, view + ' after closing another page');
+    // History navigation can hide the document before the queued toggle is delivered.
+    const pending = load(view, 2);
+    pending.open = true;
+    pending.leave();
+    const restored = load(view, 2);
+    assert.equal(restored.open, true, view + ' pending open on departure');
+    restored.open = false;
+    restored.leave();
+    assert.equal(load(view, 2).open, false, view + ' pending close on departure');
+    assert.equal(load(view, 1).open, true, view + ' other page survives departure');
+  }
+  assert.equal(load('cve', 1).open, true, 'switching back from repository view');
+  saved.clear();
+  for (let i = 1; i <= 25; i++) change(load('repo', i), true);
+  const beforeRestore = saved.get('openDetails');
+  assert.equal(load('repo', 1).open, true);
+  assert.equal(saved.get('openDetails'), beforeRestore, 'restoration preserves opening order');
+  change(load('repo', 26), true);
+  assert.equal(JSON.parse(saved.get('openDetails')).length, 25);
+  assert.equal(load('repo', 1).open, false);
+  assert.equal(load('repo', 26).open, true);
+});
+
 for (const view of ['cve', 'repo']) {
+  test(view + ' back from detail resumes on the visible alert without changing history scroll', () => {
+    const url = 'https://example.test/?view=' + view;
+    const data = new Map();
+    const storage = {
+      setItem: (k, v) => data.set(k, v),
+      getItem: k => data.get(k),
+      removeItem: k => data.delete(k),
+    };
+    const focused = [];
+    const link = id => ({
+      matches: selector => selector === 'a.repo-link',
+      getAttribute: () => '/alerts/' + id,
+      focus(options) { focused.push([id, options?.preventScroll]); },
+    });
+    const back = { storage, type: 'traverse', fromURL: 'https://example.test/alerts/7', links: [link(8), link(7)] };
+    function visit(options) {
+      focused.length = 0;
+      fixture('draft', '', url, '1', { storage, focus: link(7) }).window.pagehide();
+      assert.ok(!JSON.stringify([...data]).includes('draft'));
+      const restored = fixture('', '', url, '1', { ...back, ...options });
+      assert.deepEqual(restored.scrolls, []);
+    }
+    visit();
+    assert.deepEqual(focused, [[7, true]]);
+    fixture('', '', url, '1', back);
+    assert.equal(focused.length, 1, 'consume once');
+    visit({wrapped:true});
+    assert.deepEqual(focused, [[7,true]], 'line fragment centers, not the gap');
+    visit({rects:[{left:-12,right:10,top:50,bottom:60}]});
+    assert.deepEqual(focused, [[7,true]], 'visible portion of clipped line');
+    for (const options of [{closed:true}, {removed:true}, {rects:[{left:-20,right:-10,top:50,bottom:60}]},
+      {rects:[{left:10,right:10,top:50,bottom:60}]}]) {
+      visit(options);
+      assert.deepEqual(focused, []);
+    }
+    for (const options of [{ links: [link(8)] }, { focus: {} }, { lateFocus: {} },
+      { covered: true }, { persisted: true }, { key: 'other' }, { type: 'reload' },
+      { fromURL: 'https://example.test/alerts/8' }]) {
+      visit(options);
+      assert.deepEqual(focused, []);
+    }
+  });
+
   test(view + ' refresh restores the detail selected at pagehide after reordering', () => {
     const url = 'https://example.test/?view=' + view;
     const focused = [];
@@ -251,4 +420,35 @@ test('refresh follows the displayed page through shrinkage and regrowth', () => 
       href = replacements[0] ?? href;
     }
   }
+});
+
+test('same-package groups without advisory IDs restore only the selected alert', () => {
+  const saved = new Map([['openDetails', JSON.stringify(['cve::shared'])]]);
+  const storage = {
+    getItem: key => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: key => saved.delete(key),
+  };
+  function load(...ids) {
+    const groups = ids.map(id => ({
+      dataset: { key: 'cve::shared' }, open: false,
+      querySelector(selector) {
+        assert.equal(selector, 'a.repo-link');
+        return { getAttribute: name => name === 'href' ? `/alerts/${id}` : null };
+      },
+      addEventListener(type, fn) { this[type] = fn; },
+    }));
+    fixture('', '', undefined, '1', { storage, groups });
+    return groups;
+  }
+  const [first, second] = load(1, 2);
+  assert.equal(first.open || second.open, false, 'ignore ambiguous legacy key');
+  first.open = true;
+  first.toggle();
+  assert.equal(load(2)[0].open, false);
+  const reordered = load(2, 1);
+  assert.deepEqual(reordered.map(group => group.open), [false, true]);
+  reordered[1].open = false;
+  reordered[1].toggle();
+  assert.deepEqual(load(1, 2).map(group => group.open), [false, false]);
 });

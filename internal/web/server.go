@@ -106,6 +106,9 @@ var templateFuncs = template.FuncMap{
 	"slackManifest": func() string { return slackAppManifest },
 	"mul100":        func(v float64) float64 { return v * 100 },
 	"sub":           func(a, b int) int { return a - b },
+	"oneBased":      func(index int) int { return index + 1 },
+	"rssResultID":   rssResultID,
+	"rssDeleteIDs":  rssDeleteIDs,
 	// joinStrings はスライスをセパレータで結合する
 	"joinStrings":       strings.Join,
 	"riskPriorityLabel": riskPriorityLabel,
