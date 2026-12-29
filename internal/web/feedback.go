@@ -43,7 +43,18 @@ type feedbackState struct {
 	generation  uint64
 	localOnly   bool
 }
+
+const (
+	feedbackConnectionNotChecked = "not_checked"
+	feedbackConnectionChecked    = "checked"
+	feedbackConnectionFailed     = "failed"
+	feedbackConnectionRegistered = "registered"
+	feedbackConnectionUncertain  = "uncertain"
+)
+
 type feedbackPage struct {
+	Configured  bool
+	Connection  string
 	CSRF        string
 	Destination string
 	Enabled     bool
@@ -72,7 +83,7 @@ func (s *Server) registerFeedback(mux *http.ServeMux) {
 
 func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	page := feedbackPage{}
+	page := feedbackPage{Connection: feedbackConnectionNotChecked}
 	s.feedback.mu.Lock()
 	for id, draft := range s.feedback.drafts {
 		if !time.Now().Before(draft.expires) {
@@ -80,7 +91,8 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page.Destination = s.feedback.destination
-	page.Enabled = s.feedback.sender != nil && page.Destination != ""
+	page.Configured = s.feedback.sender != nil && page.Destination != ""
+	page.Enabled = page.Configured
 	generation := s.feedback.generation
 	provider := s.feedback.sender
 	localOnly := s.feedback.localOnly
@@ -133,6 +145,8 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		ref, err := sender.SubmitFeedback(ctx, draft.data)
 		if errors.Is(err, errSeederCapability) {
+			page.Connection = feedbackConnectionFailed
+			page.Enabled = false
 			page.Message = "送信直前の接続確認で依頼受付を確認できませんでした。送信していません。"
 			render(503)
 			return
@@ -140,10 +154,12 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		if err != nil || strings.TrimSpace(ref) == "" || utf8.RuneCountInString(ref) > 128 {
 			page.Message = "登録結果を確認できませんでした。二重登録を防ぐため自動再送しません。Seederの登録状況を確認してください。"
 			page.Uncertain = true
+			page.Connection = feedbackConnectionUncertain
 			render(502)
 			return
 		}
 		page.Received = ref
+		page.Connection = feedbackConnectionRegistered
 		page.Data = FeedbackSubmission{}
 		render(200)
 		return
@@ -173,9 +189,15 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		if err != nil {
 			page.Enabled = false
+			page.Connection = feedbackConnectionFailed
 			page.Message = "Seederの依頼受付に接続できません。権限・create-request対応を確認してください。送信していません。"
 			render(503)
 			return
+		}
+		// Some authorized sender adapters accept preview without implementing
+		// a live capability check. Do not present that as verified access.
+		if support, ok := provider.(interface{ feedbackCapabilityCheckSupported() bool }); !ok || support.feedbackCapabilityCheckSupported() {
+			page.Connection = feedbackConnectionChecked
 		}
 	}
 	var b [16]byte
@@ -191,6 +213,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	if s.feedback.generation != generation || s.feedback.destination != page.Destination || s.feedback.sender == nil {
 		s.feedback.mu.Unlock()
 		page.Message = "送信先が変更されました。再度内容を確認してください。"
+		page.Connection = feedbackConnectionNotChecked
 		page.Preview = false
 		render(409)
 		return
