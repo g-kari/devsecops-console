@@ -703,7 +703,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) repositoryConflict(w http.ResponseWriter, r *http.Request, owner, repo string, exclude bool) {
-	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+	if !acceptsConflictHTML(r.Header) {
 		http.Error(w, "設定が更新されています", http.StatusConflict)
 		return
 	}
