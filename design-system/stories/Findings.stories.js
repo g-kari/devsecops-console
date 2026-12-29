@@ -174,6 +174,8 @@ function matches(row, filter) {
 const empty = '一致する Finding がありません';
 const retry = '検索条件を減らすか、先頭ページから確認してください。未収集のデータは表示されません。';
 
+const previewTitles = { actions: '修正候補', saved: '保存検索' };
+
 function results(mode, filtered, start, limit, status) {
   const items = filtered.slice(start, start + limit);
   const group = groups[mode];
@@ -184,7 +186,11 @@ function results(mode, filtered, start, limit, status) {
   const count = status => items.filter(row => row.status === status).length;
   return `<div class="section-heading finding-list-header">
       <h2 id="findings-heading" tabindex="-1">${heading}</h2>
-      <a href="#findings-heading" data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
+      <div class="page-actions">
+        <a id="queue-actions" data-preview="actions">${previewTitles.actions}</a>
+        <a id="queue-saved" href="#/findings/saved" data-preview="saved">${previewTitles.saved}</a>
+        <a data-status>${status ? '全状態を表示' : '検出中のみ'}</a>
+      </div>
     </div>
     ${group && items.length ? '<p class="finding-section-note">このページの記録を分類しています。</p>' : ''}
     ${!items.length ? `<div class="finding-empty"><h3>${empty}</h3><p>${retry}</p><a class="btn btn-ghost" data-reset href="#finding-q">すべての Findings を見る</a></div>` :
@@ -392,6 +398,18 @@ function queue({ view, expanded = false, records = rows } = {}) {
     const filtered = records.filter(row => matches(row, filter));
     list.querySelector('.finding-count').textContent = filtered.length + '件';
     list.querySelector('.finding-results').innerHTML = results(mode, filtered, start, limit(), filter.source_status);
+    // Mirror the queue routes as fragments so the preview never requests a console page.
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value));
+    if (mode !== 'list') query.set('view', mode);
+    query.set('offset', '0');
+    const actions = new URLSearchParams(query);
+    if (start) actions.set('queue_offset', start);
+    actions.sort();
+    list.querySelector('#queue-actions').href = '#/findings/actions?' + actions;
+    if (filter.source_status) query.delete('source_status');
+    else query.set('source_status', 'active');
+    query.sort();
+    list.querySelector('[data-status]').href = '#/findings?' + query;
     more.open = false;
     const labels = { q: '検索', source: '検出元', severity: '深刻度', source_status: '状態', asset_id: '資産', cve: 'CVE' };
     const keys = Object.keys(labels).filter(key => filter[key]);
@@ -424,7 +442,12 @@ function queue({ view, expanded = false, records = rows } = {}) {
     const target = event.target.closest('a, button');
     if (!target) return;
     const { step, record, asset, reset } = target.dataset;
-    if (target.hasAttribute('data-status')) {
+    if (Object.hasOwn(previewTitles, target.dataset.preview)) {
+      event.preventDefault();
+      const pane = openPane(target, 'destination', previewTitles[target.dataset.preview], '対応一覧へ戻る',
+        '<p>この見本ではリンク先だけを確認できます。</p>');
+      pane.querySelector('.fc-meta').textContent = target.hash.slice(1);
+    } else if (target.hasAttribute('data-status')) {
       event.preventDefault();
       filter.source_status = filter.source_status ? '' : 'active';
       form.elements.source_status.value = filter.source_status;
@@ -465,8 +488,22 @@ export const Queue = {
     const view = canvas.getByRole('combobox', { name: '観点' });
     const change = canvas.getByRole('button', { name: '切り替え' });
     const initial = view.value;
+    const checkLinks = async (query, status, offset = '') => {
+      const links = canvasElement.querySelectorAll('.finding-list-header a');
+      await expect(links).toHaveLength(3);
+      await expect(links[0]).toHaveAccessibleName('修正候補');
+      await expect(links[0]).toHaveAttribute('href', '#/findings/actions?limit=50&offset=0' + offset + query);
+      await expect(links[1]).toHaveAccessibleName('保存検索');
+      await expect(links[1]).toHaveAttribute('href', '#/findings/saved');
+      await expect(links[2]).toHaveAccessibleName(status ? '全状態を表示' : '検出中のみ');
+      await expect(links[2]).toHaveAttribute('href', '#/findings?limit=50&offset=0' +
+        (status ? query.replace('&source_status=active', '') : '&source_status=active' + query));
+    };
+    const viewQuery = initial === 'list' ? '' : '&view=' + initial;
+    await checkLinks(viewQuery, false);
     await userEvent.click(canvas.getByRole('link', { name: '検出中のみ' }));
     await expect(canvas.getByText('2件')).toBeVisible();
+    await checkLinks('&source_status=active' + viewQuery, true);
     await userEvent.click(canvas.getByRole('link', { name: '全状態を表示' }));
     await userEvent.selectOptions(view, 'cve');
     await userEvent.click(change);
@@ -494,6 +531,7 @@ export const Queue = {
     await userEvent.selectOptions(view, 'focus');
     await userEvent.click(change);
     await userEvent.click(canvas.getByRole('button', { name: '次の1件' }));
+    await checkLinks('&view=focus', false, '&queue_offset=1');
     await expect(canvas.getAllByRole('article')).toHaveLength(1);
     await expect(canvas.getByText('解消の根拠を確認')).toBeVisible();
     await userEvent.click(canvas.getByText('絞り込み'));
