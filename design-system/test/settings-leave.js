@@ -7,6 +7,9 @@ const feedback = template.match(/<script[^>]*id="settings-feedback-js">[\s\S]*?<
 const directory = template.match(/<script[^>]*id="settings-directory-js">[\s\S]*?<\/script>/)[0];
 const editor = template.match(/<details class="settings-editor">[\s\S]*?<\/details>/)[0];
 const newFeed = template.match(/<form method="POST" action="\/settings\/rss\/add"[\s\S]*?<\/form>/)[0];
+const rss = template.slice(template.indexOf('<section class="card" id="rss-feeds"'));
+const heading = rss.slice(rss.indexOf('<div'), rss.indexOf('<p class="field-hint">'));
+const feedFilter = rss.match(/<div class="settings-list-filter" hidden>[\s\S]*?<\/div>/)[0];
 const feeds = ['Twin', 'Twin', 'Other'].map((name, i) =>
   `<li class="settings-entry"><strong>${name}</strong>
     <a href="https://example.org/${i}">https://example.org/${i}</a>${editor
@@ -23,9 +26,9 @@ const body = `<div class="settings-workspace">
   <form class="settings-general" method="post" action="/settings">
     <input name="notify_min_severity"><input name="notification_interval">
     <button id="settings-save">Save</button><button type="reset">Reset</button>
-  </form>${target}${newFeed}
+  </form>${target}${heading}${newFeed}
   <form method="post" action="/other"><button>Other</button></form>
-  <div class="settings-list-filter" hidden><input id="filter-feeds" aria-controls="list-feeds"><span role="status"></span></div>
+  ${feedFilter}
   <ul id="list-feeds">${feeds}</ul>
   <a href="/next">Next</a></div></div>${directory}${feedback}`;
 
@@ -34,8 +37,10 @@ try {
   const page = await browser.newPage();
   page.setDefaultTimeout(4000);
   const posts = [];
+  const requests = [];
   await page.route('**/*', route => {
     const request = route.request();
+    requests.push(request.url());
     if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
     return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
   });
@@ -118,6 +123,29 @@ try {
   assert.equal(await page.locator('#list-feeds li:visible').count(), 1);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), 'https://example.org/0');
+  const status = page.locator('.settings-list-filter [role=status]');
+  assert.match(await status.innerText(), /編集中の1件が非表示/);
+  await filter.clear();
+  await page.locator('summary').first().click();
+  const initialRequests = requests.length;
+  await filter.fill('https://example.org/new');
+  assert.match(await filter.ariaSnapshot(), /登録済みの名前（部分一致）またはURL（完全一致）/);
+  assert.equal(await status.innerText(), '0件 / 3件（編集中の2件が非表示）');
+  await cancel(() => page.getByRole('link', { name: 'レポートを見る' }).click());
+  await page.keyboard.press('Tab');
+  const resume = button('配信元1のURLに戻る');
+  assert.ok(await resume.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.ok(await url.evaluate(el => el === document.activeElement));
+  assert.equal(await filter.inputValue(), '');
+  assert.equal(await url.inputValue(), 'https://example.org/new');
+  await filter.fill('Other');
+  await button('配信元2の名前に戻る').click();
+  assert.ok(await name.evaluate(el => el === document.activeElement));
+  assert.equal(await name.inputValue(), 'draft');
+  await filter.fill('wi');
+  assert.equal(await status.innerText(), '2件 / 3件');
+  assert.equal(requests.length, initialRequests);
   await filter.clear();
   await cancel(() => save(0));
   await cancel(() => save(1));
@@ -146,7 +174,18 @@ try {
   await page.reload();
   await page.locator('summary').nth(1).click();
   await name.fill('renamed');
+  const secondURL = page.locator('#feed-url-1');
+  await secondURL.fill('https://example.org/replacement');
+  await filter.fill('https://example.org/0');
+  assert.equal(await status.innerText(), '1件 / 3件（編集中の1件が非表示）');
+  assert.equal(await page.locator('#feed-drafts button').count(), 2);
+  await button('配信元2のURLに戻る').click();
+  assert.ok(await secondURL.evaluate(el => el === document.activeElement));
+  const edit = page.waitForRequest(request => request.method() === 'POST');
   await save(1);
+  const data = new URLSearchParams((await edit).postData());
+  assert.equal(data.get('name'), 'renamed');
+  assert.equal(data.get('url'), 'https://example.org/replacement');
   assert.equal(prompts, prior + 2);
   assert.deepEqual(posts, ['/settings/rss/1/edit']);
 
