@@ -338,6 +338,7 @@ function queue({ view, expanded = false, records = rows } = {}) {
       event.preventDefault();
       row.manual = Object.fromEntries(new FormData(editor));
       row.manual.env = row.manual.env.trim();
+      row.manual.version = row.manual.version.trim();
       show(start);
       list.querySelector('#' + link.id).focus();
     };
