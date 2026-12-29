@@ -6,6 +6,7 @@ const template = readFileSync(new URL('../../internal/web/templates/settings.htm
 const feedback = template.match(/<script[^>]*id="settings-feedback-js">[\s\S]*?<\/script>/)[0];
 const directory = template.match(/<script[^>]*id="settings-directory-js">[\s\S]*?<\/script>/)[0];
 const editor = template.match(/<details class="settings-editor">[\s\S]*?<\/details>/)[0];
+const newFeed = template.match(/<form method="POST" action="\/settings\/rss\/add"[\s\S]*?<\/form>/)[0];
 const feeds = ['Twin', 'Twin', 'Other'].map((name, i) =>
   `<li class="settings-entry"><strong>${name}</strong>${editor
     .replaceAll('{{$i}}', String(i)).replaceAll('{{$feed.Name}}', name)
@@ -21,7 +22,7 @@ const body = `<div class="settings-workspace">
   <form class="settings-general" method="post" action="/settings">
     <input name="notify_min_severity"><input name="notification_interval">
     <button id="settings-save">Save</button><button type="reset">Reset</button>
-  </form>${target}
+  </form>${target}${newFeed}
   <form method="post" action="/other"><button>Other</button></form>
   <div class="settings-list-filter" hidden><input id="filter-feeds" aria-controls="list-feeds"><span role="status"></span></div>
   <ul id="list-feeds">${feeds}</ul>
@@ -138,6 +139,47 @@ try {
   await save(1);
   assert.equal(prompts, prior + 2);
   assert.deepEqual(posts, ['/settings/rss/1/edit']);
+
+  posts.length = 0;
+  await page.goto('http://localhost/settings');
+  const newName = page.locator('#rss-name');
+  const newURL = page.locator('#rss-url');
+  const addFeed = () => page.locator('form[action="/settings/rss/add"] button').click();
+  await newName.click();
+  await newName.fill('New');
+  await cancel(reload);
+  assert.equal(await newName.inputValue(), 'New');
+  await newName.fill('');
+  await newURL.fill('https://example.org/new');
+  await cancel(leave);
+  await cancel(() => button('Other').click());
+  await newName.fill('New');
+  await page.locator('summary').nth(1).click();
+  await name.fill('edited');
+  await cancel(addFeed);
+  await cancel(() => save(1));
+  assert.equal(await name.inputValue(), 'edited');
+  await name.fill('Twin');
+  accept = true;
+  const beforeReturn = prompts;
+  await leave();
+  await page.waitForURL('**/next');
+  accept = false;
+  await page.goBack();
+  await newName.click();
+  assert.equal(prompts, beforeReturn + 1);
+  await cancel(leave);
+  assert.equal(await newName.inputValue(), 'New');
+  assert.equal(await newURL.inputValue(), 'https://example.org/new');
+  await newName.fill('');
+  await newURL.fill('');
+  await page.reload();
+  await newName.click();
+  await newName.fill('New');
+  await newURL.fill('https://example.org/new');
+  await addFeed();
+  assert.equal(prompts, beforeReturn + 2);
+  assert.deepEqual(posts, ['/settings/rss/add']);
 } finally {
   await browser.close();
 }

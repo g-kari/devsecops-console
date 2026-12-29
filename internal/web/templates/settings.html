@@ -892,7 +892,8 @@ initSettings(document, window);
   general.addEventListener('reset', () => { mark(false); setTimeout(preview, 0); });
   const owner = document.getElementById('target-owner');
   const repo = document.getElementById('target-repo');
-  const feedEditors = Array.from(document.querySelectorAll('#list-feeds .settings-editor form'));
+  const feedEditors = Array.from(document.querySelectorAll(
+    'form[action="/settings/rss/add"], #list-feeds .settings-editor form'));
   // Exempt only the submitted form for one navigation. Cancellation or a
   // history return must leave all drafts protected.
   let submission;
