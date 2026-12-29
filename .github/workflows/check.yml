@@ -100,6 +100,41 @@ jobs:
           overwrite: false
           compression-level: 9
 
+  overview-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Prepare synthetic overview test and Chrome
+        run: |
+          npm ci --prefix design-system --ignore-scripts --no-audit
+          bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
+          go test -c -o "$RUNNER_TEMP/overview.test" ./internal/web
+      - name: Prepare overview CJK font
+        timeout-minutes: 3
+        run: bash scripts/prepare_ci_cjk_font.sh
+      - name: Require TestOverviewBrowser (normal, empty, partial)
+        shell: bash
+        working-directory: internal/web
+        run: |
+          # Only loopback connects Chrome to the synthetic Go servers.
+          sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
+            setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env HOME="$HOME" PATH="$PATH" GOPROXY=off DEVSECOPS_OVERVIEW_BROWSER=1 \
+            CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+            "$RUNNER_TEMP/overview.test" -test.v -test.run '^TestOverviewBrowser$' -test.timeout=3m \
+            | tee "$RUNNER_TEMP/overview.log"
+          # Go exits zero for both skipped tests and an empty selection.
+          grep -q '^--- PASS: TestOverviewBrowser ' "$RUNNER_TEMP/overview.log"
+
   windows-check:
     runs-on: windows-latest
     timeout-minutes: 20

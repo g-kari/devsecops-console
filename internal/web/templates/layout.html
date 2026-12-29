@@ -688,8 +688,6 @@
     #comparison-form .finding-detail-grid { gap: .75rem; }
     #comparison-form .finding-filter-actions { margin-top: 0; }
     .legacy-console .container { padding-top: 28px; }
-    .console-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
-    .console-metric strong { display: block; margin-top: 8px; font-size: 2rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
     .console-sources { list-style: none; }
     .console-sources li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--color-border); padding: 10px 0; overflow-wrap: anywhere; }
     .console-table table { min-width: 820px; }
@@ -739,8 +737,6 @@
     .console-severe-item h3 { font-size: 1rem; margin-block-end: .375rem; }
     .console-severe-item h3 a { display: block; text-decoration: none; }
     .console-severe-item h3 a:is(:focus-visible, :hover) strong { text-decoration: underline; }
-    @media (max-width: 1000px) { .console-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-    @media (max-width: 440px) { .console-metrics { grid-template-columns: 1fr; gap: 0; } }
     @media (min-width: 1800px) { .findings-console .container { margin-left: max(236px, calc((100vw - 1560px) / 2)); } }
     @media (max-width: 1150px) {
       .finding-sidebar { width: 210px; }
@@ -812,13 +808,6 @@
     .finding-empty { padding: 20px 12px; }
     .finding-filter-grid { gap: 10px; }
     .finding-filter-actions { gap: 8px; margin-top: 12px; }
-    .console-metrics { gap: 0; margin: 4px 0 12px; border-block: 1px solid var(--color-border); }
-    .console-metric { margin: 0; padding: 12px 16px; border: 0; }
-    .console-metric + .console-metric { border-left: 1px solid var(--color-border); }
-    .console-metric:first-child { padding-left: 0; }
-    .console-metric:last-child { padding-right: 0; }
-    .console-metric h2 { font-size: 1rem; }
-    .console-metric strong { margin-top: 4px; font-size: 1.875rem; }
     .cve-list { gap: 0; }
     .cve-group { background: transparent; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; overflow: visible; }
     .cve-summary { gap: 8px; padding: 10px 2px; }
@@ -840,10 +829,6 @@
       .finding-topline { margin-bottom: 8px; }
       .finding-overview { grid-template-columns: 1fr; gap: 0; }
       .finding-detail-grid { grid-template-columns: 1fr; gap: 0; }
-      .console-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .console-metric:nth-child(2) { border-right: 0; }
-      .console-metric:nth-child(3) { border-left: 0; border-top: 1px solid var(--color-border); }
-      .console-metric:nth-child(4) { border-top: 1px solid var(--color-border); }
     }
     @media (max-width: 520px) {
       .overview-page-heading { flex-direction: column; }
@@ -1480,8 +1465,6 @@
     main .finding-facts > div, main .console-sources li { padding-block: .8rem; }
     main .finding-list .finding-item { row-gap: .5rem; padding-block: 1.125rem .875rem; }
     main .finding-detail-grid, main .finding-overview { gap: 1.25rem; }
-    main .console-metrics { margin-block: .5rem 1.5rem; }
-    main .console-metric { padding-block: 1.125rem; }
     main .cve-summary, main .log-entry { padding-block: .875rem; }
     main .table-wrap :is(td, th) { padding-block: .875rem; line-height: 1.6; }
     main .card > h2:first-child { margin-bottom: .875rem; }
@@ -1493,7 +1476,7 @@
     html[data-size="large"] { font-size: 115%; }
     [data-density="compact"] main .table-wrap :is(td, th),
     [data-density="compact"] main .finding-list .finding-item,
-    [data-density="compact"] main :is(.settings-entry, .console-metric, .log-entry, .finding-facts > div) { padding-block: .5rem; }
+    [data-density="compact"] main :is(.settings-entry, .log-entry, .finding-facts > div) { padding-block: .5rem; }
     [data-density="compact"] main .card { padding: .875rem; margin-bottom: .875rem; }
     .display-help { margin-block: .75rem; }
     .display-help > summary { color: var(--color-link); cursor: pointer; text-decoration: underline; }
@@ -1543,8 +1526,7 @@
       line-height: 1.35;
       font-weight: 600;
     }
-    main > .card, .finding-overview > .card, .settings-page .card,
-    main .console-metrics > .console-metric {
+    main > .card, .finding-overview > .card, .settings-page .card {
       min-width: 0;
       background: var(--color-surface);
       border-block-end: 0;
@@ -1554,15 +1536,44 @@
     }
     .settings-page .card + .card { margin-top: var(--space-4); }
     main .console-metrics {
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      margin-block: .5rem 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: var(--space-3);
-      border: 0;
     }
-    main .console-metrics > .console-metric {
-      border: 0;
+    main a.console-metric {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-4);
+      border-radius: var(--md-sys-shape-corner-large);
       background: var(--md-sys-color-surface-container);
+      overflow-wrap: anywhere;
+      text-decoration: none;
     }
-    main .console-metric strong { color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    .console-metric h2 { grid-column: 1 / -1; margin: 0; font-size: 1rem; color: var(--color-text); }
+    .console-metric strong { font-size: 1.875rem; color: var(--color-accent); font-variant-numeric: tabular-nums; }
+    .console-metric span { text-decoration: underline; }
+    .console-metric:is(:hover, :focus-visible) h2 { text-decoration: underline; }
+    @media (max-width: 64rem) {
+      main .console-metrics { grid-template-columns: 1fr; gap: 0; margin-block: var(--space-2); }
+      main a.console-metric {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 30%) auto;
+        min-height: 44px;
+        padding: var(--space-1) var(--space-3);
+        border-radius: 0;
+      }
+      .console-metric + .console-metric { border-top: 1px solid var(--color-border); }
+      .console-metric h2 { grid-column: auto; }
+      .console-metric strong { font-size: 1.125rem; text-align: right; }
+      .console-metric:focus-visible { z-index: 1; }
+      main .overview-page-heading { margin-bottom: var(--space-2); }
+      .overview-error { padding: var(--space-2); margin-bottom: var(--space-2); }
+      [aria-labelledby="severe-heading"] .section-heading { margin-bottom: 0; }
+      [aria-labelledby="severe-heading"] .finding-section-note { margin-block: var(--space-1); }
+      .console-severe-item { padding-block: var(--space-2); }
+    }
     main .table-wrap thead th { background-color: var(--md-sys-color-surface-container); }
     main .table-wrap tbody tr:is(:hover, :focus-within) { background-color: var(--md-sys-color-primary-container); }
     .fc-board > .fc-pane {
@@ -1572,10 +1583,6 @@
     .fc-board .finding-item:has(.finding-item-main a[aria-current]), .fc-link[aria-current] {
       background-color: var(--md-sys-color-primary-container);
       color: var(--md-sys-color-on-primary-container);
-    }
-    [data-density="compact"] main .console-metrics > .console-metric {
-      margin-bottom: 0;
-      padding: .875rem;
     }
     @media (max-width: 520px) {
       main > .card, .finding-overview > .card, .settings-page .card {
