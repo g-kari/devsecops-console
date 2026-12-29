@@ -239,16 +239,16 @@
   </div>
   <ul class="settings-list" id="list-feeds">
     {{range $i, $feed := .Config.RSS.Feeds}}
+    {{$target := printf "（配信元%d「%s」）" (oneBased $i) $feed.Name}}
     <li class="settings-entry">
       <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
         <a href="{{$feed.URL}}" target="_blank" rel="noopener noreferrer">{{$feed.URL}}</a>
       </div>
       <div class="settings-actions">
-        <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{$feed.Name}} を{{if $feed.Enabled}}停止{{else}}再開{{end}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
-        <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="{{$feed.Name}} の登録解除">登録解除</button></form>
+        <form method="POST" action="/settings/rss/{{$i}}/toggle"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="{{if $feed.Enabled}}停止{{else}}再開{{end}}{{$target}}">{{if $feed.Enabled}}停止{{else}}再開{{end}}</button></form>
+        <form method="POST" action="/settings/rss/{{$i}}/delete"><input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn btn-reject btn-sm" type="submit" aria-label="登録解除{{$target}}">登録解除</button></form>
       </div>
       <details class="settings-editor">
-        {{$target := printf "（配信元%d「%s」）" (oneBased $i) $feed.Name}}
         <summary aria-label="名前・URLを編集{{$target}}">名前・URLを編集</summary>
         <form method="POST" action="/settings/rss/{{$i}}/edit" class="form-row">
           <input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
