@@ -21,6 +21,11 @@ const ledgerHistoryScript = `<script id="asset-history" data-cfasync="false">
 
 func nativeScriptsAllowed(method, target string, status int, body string) bool {
 	path, _, _ := strings.Cut(target, "?")
+	if method == http.MethodGet && target == "/security" && status == http.StatusOK &&
+		strings.Contains(body, `<article class="console-severe-item">`) {
+		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), overviewHistoryScript)
+		return found && !strings.Contains(strings.ToLower(before+after), "<script")
+	}
 	if method == http.MethodGet && path == "/assets" && status == http.StatusOK &&
 		strings.Contains(body, `<a name="asset-first" id="asset-link-`) {
 		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), ledgerHistoryScript)
