@@ -113,27 +113,32 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Prepare synthetic overview test and Chrome
+      - name: Prepare synthetic browser tests and Chrome
         run: |
           npm ci --prefix design-system --ignore-scripts --no-audit
           bash scripts/prepare_ci_browser.sh "$RUNNER_TEMP/qa-chrome"
-          go test -c -o "$RUNNER_TEMP/overview.test" ./internal/web
-      - name: Prepare overview CJK font
+          go test -c -o "$RUNNER_TEMP/web.test" ./internal/web
+      - name: Prepare shared CJK font
         timeout-minutes: 3
         run: bash scripts/prepare_ci_cjk_font.sh
-      - name: Require TestOverviewBrowser (normal, empty, partial)
+      - name: Require TestOverviewBrowser and TestAssetDetailInitialBrowser
         shell: bash
         working-directory: internal/web
         run: |
-          # Only loopback connects Chrome to the synthetic Go servers.
-          sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
-            setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
-            env HOME="$HOME" PATH="$PATH" GOPROXY=off DEVSECOPS_OVERVIEW_BROWSER=1 \
-            CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
-            "$RUNNER_TEMP/overview.test" -test.v -test.run '^TestOverviewBrowser$' -test.timeout=3m \
-            | tee "$RUNNER_TEMP/overview.log"
-          # Go exits zero for both skipped tests and an empty selection.
-          grep -q '^--- PASS: TestOverviewBrowser ' "$RUNNER_TEMP/overview.log"
+          require_browser_test() {
+            local test_name="$1" flag="$2"
+            # Only loopback connects Chrome to the synthetic Go servers.
+            sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
+              setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+              env HOME="$HOME" PATH="$PATH" GOPROXY=off "$flag=1" \
+              CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+              "$RUNNER_TEMP/web.test" -test.v -test.run "^${test_name}$" -test.timeout=3m \
+              | tee "$RUNNER_TEMP/$test_name.log"
+            # Go exits zero for both skipped tests and an empty selection.
+            grep -q "^--- PASS: $test_name " "$RUNNER_TEMP/$test_name.log"
+          }
+          require_browser_test TestOverviewBrowser DEVSECOPS_OVERVIEW_BROWSER
+          require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
 
   windows-check:
     runs-on: windows-latest

@@ -1577,6 +1577,11 @@
       main > .card, .finding-overview > .card, .settings-page .card {
         padding-inline: var(--space-3);
       }
+      [aria-labelledby="asset-findings"] .section-heading { row-gap: var(--space-1); margin-bottom: 0; }
+      #asset-findings { margin-bottom: 0; }
+      [aria-labelledby="asset-findings"] > .display-help { margin-block: var(--space-2); }
+      [aria-labelledby="asset-findings"] .finding-identity { grid-column: 1 / -1; }
+      [aria-labelledby="asset-findings"] .finding-status { grid-column: 1 / -1; grid-row: auto; }
       .btn:not(.btn-sm) { padding-inline: var(--space-3); }
     }
     @media (pointer: coarse) {
