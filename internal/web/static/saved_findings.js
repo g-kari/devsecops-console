@@ -580,10 +580,13 @@
     restore(true);
   });
   output.addEventListener('focusin', ({ target }) => {
-    if (!target.matches('.finding-item-main h3 a:focus-visible')) return;
-    // Firefox can leave the trailing CVE offscreen when the link starts in view.
-    const subject = target.querySelector('.finding-subject').getBoundingClientRect();
-    if (subject.top < 0 || subject.bottom > window.innerHeight) {
+    // Firefox can leave an asset suffix or CVE offscreen when the link starts in view.
+    let identifier;
+    if (target.matches('.finding-asset-link:focus-visible')) identifier = target;
+    else if (target.matches('.finding-item-main h3 a:focus-visible')) identifier = target.querySelector('.finding-subject');
+    else return;
+    const rect = identifier.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
       target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });
