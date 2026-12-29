@@ -209,16 +209,32 @@ func (s *Server) handleRSSToggle(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// A deletion leaves a gap, not a saved row. Bind every possible gap to
+// the ordered list so a reload cannot silently change its neighbours.
+func rssDeleteIDs(revision uint64, feeds []config.RSSFeed) []string {
+	var list maphash.Hash
+	list.SetSeed(rssResultSeed)
+	for _, feed := range feeds {
+		maphash.WriteComparable(&list, feed)
+	}
+	action := fmt.Sprintf("delete-%x", list.Sum64())
+	ids := make([]string, len(feeds)+1)
+	for i := range ids {
+		ids[i] = rssResultID(action, revision, i, config.RSSFeed{})
+	}
+	return ids
+}
+
 func (s *Server) handleRSSDelete(w http.ResponseWriter, r *http.Request) {
-	s.updateRSS(w, r, func(cfg *config.Config) error {
+	s.updateRSSWithResult(w, r, func(cfg *config.Config) (string, error) {
 		i, err := s.rssIndex(r, cfg)
 		if err != nil {
-			return err
+			return "", err
 		}
 		cfg.RSS.Feeds = append(cfg.RSS.Feeds[:i], cfg.RSS.Feeds[i+1:]...)
 		if len(cfg.RSS.Feeds) == 0 {
 			cfg.RSS.Enabled = false
 		}
-		return nil
+		return rssDeleteIDs(cfg.ConfigRevision+1, cfg.RSS.Feeds)[i], nil
 	})
 }
