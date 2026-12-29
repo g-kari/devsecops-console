@@ -88,7 +88,8 @@
 <script id="action-history" data-cfasync="false">
   document.addEventListener('click', event => {
     const link = document.activeElement;
-    if (event.detail || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+    const pointer = event.pointerType ?? event.detail;
+    if (pointer || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         !link.matches('article.finding-target .finding-jumps a:first-child') || !link.contains(event.target)) return;
     history.replaceState({ ...history.state, boardDetail: link.closest('article').id }, '');
   });

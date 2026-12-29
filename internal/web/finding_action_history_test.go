@@ -16,7 +16,8 @@ import (
 const boardHistoryScript = `<script id="action-history" data-cfasync="false">
   document.addEventListener('click', event => {
     const link = document.activeElement;
-    if (event.detail || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+    const pointer = event.pointerType ?? event.detail;
+    if (pointer || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         !link.matches('article.finding-target .finding-jumps a:first-child') || !link.contains(event.target)) return;
     history.replaceState({ ...history.state, boardDetail: link.closest('article').id }, '');
   });
@@ -37,10 +38,10 @@ const boardHistoryScript = `<script id="action-history" data-cfasync="false">
   });
 </script>`
 
-// Run with DEVSECOPS_BOARD_BROWSER=1 and design-system Playwright installed.
+// Run with DEVSECOPS_BOARD_BROWSER=1 and design-system Playwright, Firefox and Chromium installed.
 func TestFindingActionHistoryBrowser(t *testing.T) {
 	if os.Getenv("DEVSECOPS_BOARD_BROWSER") != "1" {
-		t.Skip("requires design-system Playwright and Chromium")
+		t.Skip("requires design-system Playwright, Firefox and Chromium")
 	}
 	srv, db := newFindingsAPITestServer(t)
 	for i := 1; i <= 10; i++ {

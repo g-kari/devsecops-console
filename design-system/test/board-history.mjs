@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
 
 const origin = process.argv[2];
 const board = origin + '/findings/actions?source=dependabot&limit=10';
@@ -7,7 +7,8 @@ const focused = link => link.evaluate(a => a === document.activeElement);
 
 async function check(browser, width, cached, mode = 'normal') {
   const js = mode !== 'disabled';
-  const page = await browser.newPage({ viewport: { width, height: 800 }, javaScriptEnabled: js });
+  const changed = mode === 'removed' || mode === 'reordered';
+  const page = await browser.newPage({ viewport: { width, height: changed ? 3000 : 800 }, javaScriptEnabled: js });
   const blocked = [];
   await page.route('**/*', route => {
     if (new URL(route.request().url()).origin === origin) return route.continue();
@@ -20,10 +21,15 @@ async function check(browser, width, cached, mode = 'normal') {
       window.persisted = event.persisted;
       if (performance.getEntriesByType('navigation')[0].type !== 'back_forward') return;
       if (mode === 'manual') document.querySelector('article:last-of-type summary').focus({ preventScroll: true });
+      if (mode === 'removed' || mode === 'reordered') {
+        const rows = document.querySelectorAll('article.finding-target');
+        if (mode === 'removed') rows[4].remove();
+        else rows[5].after(rows[4]);
+      }
     });
   }, mode);
-  for (const url of [board, board + '&cve=CVE-2099-0001']) {
-    for (const index of [4, 9]) {
+  for (const url of changed ? [board] : [board, board + '&cve=CVE-2099-0001']) {
+    for (const index of changed ? [4] : [4, 9]) {
       await page.goto(url);
       const row = page.locator('article.finding-target').nth(index);
       const detail = row.locator('.finding-jumps a').first();
@@ -32,8 +38,10 @@ async function check(browser, width, cached, mode = 'normal') {
       await row.locator('summary').focus();
       await page.keyboard.press('Tab');
       assert.ok(await focused(detail));
+      if (mode === 'pointer') await detail.scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => scrollY);
-      await page.keyboard.press('Enter');
+      if (mode === 'pointer') await detail.click();
+      else await page.keyboard.press('Enter');
       await page.waitForURL(destination);
       await page.goBack({ waitUntil: cached ? 'commit' : 'load' });
       assert.equal(page.url(), url);
@@ -43,7 +51,7 @@ async function check(browser, width, cached, mode = 'normal') {
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       }
       const after = await page.evaluate(() => scrollY);
-      console.log(width, cached, mode, url, index, before, after);
+      console.log(browser.browserType().name(), width, cached, mode, url, index, before, after);
       if (mode === 'away') {
         assert.equal(after, 0);
         assert.equal(await focused(detail), false);
@@ -53,6 +61,20 @@ async function check(browser, width, cached, mode = 'normal') {
       }
       assert.ok(Math.abs(after - before) <= 1);
       if (!js) continue;
+      if (changed) {
+        assert.equal(await focused(detail), false, 'another finding took the original row position');
+        if (mode === 'removed') {
+          assert.equal(await page.locator('article.finding-target').count(), 9);
+          assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+        } else {
+          assert.equal(await page.evaluate(() => document.activeElement.href), destination);
+        }
+        continue;
+      }
+      if (mode === 'pointer') {
+        assert.equal(await focused(detail), false);
+        continue;
+      }
       if (mode === 'manual') {
         assert.ok(await focused(page.locator('article:last-of-type summary').first()));
         continue;
@@ -77,15 +99,18 @@ async function check(browser, width, cached, mode = 'normal') {
   await page.context().close();
 }
 
-for (const cached of [false, true]) {
+for (const [engine, cached] of [[firefox, false], [chromium, false], [chromium, true]]) {
   if (cached && process.env.DEVSECOPS_BOARD_BFCACHE !== '1') continue;
-  const browser = await chromium.launch(cached ? {
+  const browser = await engine.launch(engine === firefox ? {
+    firefoxUserPrefs: { 'browser.sessionhistory.max_total_viewers': 0 },
+  } : cached ? {
     channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'],
-  } : {});
+  } : { executablePath: process.env.CHROME_PATH });
   try {
     for (const width of [320, 1440]) await check(browser, width, cached);
     if (!cached) {
-      for (const mode of ['manual', 'away', 'disabled']) await check(browser, 390, false, mode);
+      for (const mode of ['pointer', 'manual', 'away', 'disabled']) await check(browser, 390, false, mode);
+      for (const mode of ['removed', 'reordered']) await check(browser, 1440, false, mode);
     }
   } finally {
     await browser.close();
