@@ -285,3 +285,62 @@ func TestRSSSettings_RejectsInvalidURLAndMissingCSRF(t *testing.T) {
 		t.Fatalf("invalid URL status=%d, feeds=%d", w.Code, len(srv.cfg.RSS.Feeds))
 	}
 }
+func TestRSSSettings_AddReturnsOnlyToNewFeed(t *testing.T) {
+	s, db, _ := newTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
+	first := config.RSSFeed{Name: "Shared", URL: "https://example.org/one", Enabled: true}
+	added := config.RSSFeed{Name: "Shared", URL: "https://example.org/private/two", Enabled: true}
+	s.cfg.RSS = config.RSSConfig{RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90, Feeds: []config.RSSFeed{first}}
+	handler := s.Handler()
+	values := url.Values{"name": {added.Name}, "url": {added.URL}, "revision": {"0"}, "csrf_token": {"fixture"}}
+	req := httptest.NewRequest(http.MethodPost, "/settings/rss/add", strings.NewReader(values.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "fixture"})
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	location := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !regexp.MustCompile(`^/settings#rss-feeds-[0-9a-f]+$`).MatchString(location) {
+		t.Fatalf("want opaque add result, got %d %q", w.Code, location)
+	}
+	saved, err := config.Load(s.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ConfigRevision != 1 || !saved.RSS.Enabled || len(saved.RSS.Feeds) != 2 || saved.RSS.Feeds[0] != first || saved.RSS.Feeds[1] != added {
+		t.Fatal("unexpected saved revision or feeds")
+	}
+	page := func() string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/settings", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("settings status = %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	id := `id="` + strings.TrimPrefix(location, "/settings#") + `"`
+	want := id + ` role="status" tabindex="-1" hidden>配信元2「Shared」を追加しました</span>`
+	html := page()
+	if strings.Count(html, id) != 1 || !strings.Contains(html, want) {
+		t.Fatal("missing unique add result")
+	}
+	_, after, _ := strings.Cut(html, want)
+	row, _, _ := strings.Cut(after, "</li>")
+	if !strings.Contains(row, "続けて追加") || !strings.Contains(row, `href="`+added.URL+`"`) {
+		t.Fatal("missing next action or incorrect result row")
+	}
+	s.cfg.ConfigRevision++
+	if strings.Contains(page(), id) {
+		t.Fatal("stale revision matched")
+	}
+	s.cfg.ConfigRevision--
+	s.cfg.RSS.Feeds = []config.RSSFeed{added, first}
+	if strings.Contains(page(), id) {
+		t.Fatal("reordered same-name feeds matched")
+	}
+	s.cfg.RSS.Feeds = []config.RSSFeed{first}
+	if strings.Contains(page(), id) {
+		t.Fatal("removed feed matched")
+	}
+}
