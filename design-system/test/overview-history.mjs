@@ -16,6 +16,8 @@ async function open(page, index) {
   await page.locator('.console-metric').last().focus();
   for (let i = 0; i < 20 && await active(page) !== href; i++) await page.keyboard.press('Tab');
   assert.equal(await active(page), href);
+  // Chrome can focus the link before Tab finishes scrolling it into view.
+  await (await target.elementHandle()).waitForElementState('stable');
   const before = await target.evaluate(a => [scrollY, a.getBoundingClientRect().top]);
   await page.keyboard.press('Enter');
   await page.waitForURL(href);
@@ -108,7 +110,7 @@ async function run(browser, width, cached, javaScriptEnabled = true) {
 for (const engine of [chromium, firefox]) {
   const browser = await engine.launch(engine === firefox ? {
     firefoxUserPrefs: { 'browser.sessionhistory.max_total_viewers': 0 },
-  } : {});
+  } : { executablePath: process.env.CHROME_PATH });
   try {
     for (const width of [390, 1440]) {
       console.log(engine.name(), width);
