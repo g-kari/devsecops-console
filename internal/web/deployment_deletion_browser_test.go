@@ -19,6 +19,8 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 	if os.Getenv("DEVSECOPS_DEPLOYMENT_BROWSER") != "1" {
 		t.Skip("requires design-system Playwright and Chromium")
 	}
+	// CI checks the parent PASS. Run also returns true for skipped subtests.
+	rssCompleted := make(map[string]bool)
 	for _, width := range []string{"320", "1440"} {
 		t.Run(width, func(t *testing.T) {
 			srv, db := newFindingsAPITestServer(t)
@@ -61,11 +63,18 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 				t.Fatalf("expected only unchanged A %+v, got %+v", before[0], after)
 			}
 		})
-		t.Run("RSS/"+width, func(t *testing.T) { checkRSSReturn(t, width) })
+		t.Run("RSS/"+width, func(t *testing.T) {
+			checkRSSReturn(t, width, rssCompleted)
+		})
+	}
+	for _, required := range []string{"320", "1440"} {
+		if !rssCompleted[required] {
+			t.Errorf("RSS return did not complete at width %s", required)
+		}
 	}
 }
 
-func checkRSSReturn(t *testing.T, width string) {
+func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {
 	for _, key := range []string{"SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "DISCORD_WEBHOOK_URL"} {
 		t.Setenv(key, "")
 	}
@@ -108,4 +117,5 @@ func checkRSSReturn(t *testing.T, width string) {
 	if len(boundary.calls) != 0 {
 		t.Fatalf("unexpected external operations: %v", boundary.calls)
 	}
+	completed[width] = true
 }
