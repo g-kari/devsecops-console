@@ -859,6 +859,8 @@
     .appearance-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-block: var(--space-2); }
     .appearance-form label { font-weight: 600; }
     #appearance { scroll-margin-top: var(--space-4); }
+    /* Recovery can move focus here after a pointer-opened detail tab closes. */
+    #saved-refresh:focus,
     .findings-console :is(button, a, summary, select, input, textarea, [tabindex]):focus-visible {
       outline: 3px solid var(--color-focus);
       outline-offset: 2px;
@@ -872,7 +874,7 @@
     }
     @media (forced-colors: active) {
       .btn, .badge { border: 1px solid ButtonText; }
-      .findings-console :focus-visible { outline-color: Highlight !important; }
+      #saved-refresh:focus, .findings-console :focus-visible { outline-color: Highlight !important; }
       .finding-nav .nav-link[aria-current] { border-inline-start: 3px solid Highlight; text-decoration: underline; }
     }
     /* Findings: the chosen view and filters travel with normal GET links. */
