@@ -8,7 +8,7 @@
   <h2 id="saved-private-heading">自分の検索</h2>
   <p class="finding-section-note">合成試験用です。本人だけが一時 DB を閉じるまで使えます。再検索では現在の閲覧範囲を適用します。</p>
   <div class="finding-filter-grid">
-    <div class="field"><label for="saved-catalog">保存した検索</label><select id="saved-catalog" autocomplete="off" disabled><option value="">新しい検索</option></select></div>
+    <div class="field"><label for="saved-catalog">保存した検索</label><select id="saved-catalog" aria-describedby="saved-catalog-notice" autocomplete="off" disabled><option value="">新しい検索</option></select><span class="field-hint" id="saved-catalog-notice"></span></div>
     <div class="field"><label for="saved-title">本人用の保存名</label><select id="saved-title" autocomplete="off" disabled>
       {{range .PrivateNames}}<option>{{.}}</option>{{end}}
     </select></div>
@@ -31,7 +31,8 @@
 <noscript>一時保存には JavaScript が必要です。対応一覧は JavaScript なしで検索できます。</noscript>
 <div class="field">
   <label for="saved-picker">保存した条件</label>
-  <select id="saved-picker" autocomplete="off" disabled><option value="">新しい条件</option></select>
+  <select id="saved-picker"{{if .PrivateNames}} aria-describedby="saved-picker-notice"{{end}} autocomplete="off" disabled><option value="">新しい条件</option></select>
+  {{if .PrivateNames}}<span class="field-hint" id="saved-picker-notice"></span>{{end}}
 </div>
 <div class="finding-filter-actions">
   <button class="btn btn-ghost interactive-scale" type="button" id="saved-recall" disabled>保存条件で再検索</button>
