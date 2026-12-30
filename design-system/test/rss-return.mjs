@@ -70,8 +70,53 @@ try {
     assert.deepEqual(posts, expected);
   }
 
+  async function visibleNumber(label, number, text = number) {
+    assert(await label.evaluate((el, [number, expected]) => {
+      const node = el.firstChild;
+      if (node?.data?.trim() !== expected || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      const style = getComputedStyle(el);
+      if ([style.color, style.webkitTextFillColor].some(color => color.endsWith(', 0)'))) return false;
+      const range = document.createRange();
+      const start = node.data.indexOf(number);
+      for (let i = start; i < start + number.length; i++) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const r = range.getBoundingClientRect();
+        if (!r.width || !r.height || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth ||
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== el) return false;
+      }
+      return true;
+    }, [number, text]), text);
+  }
+
   await page.goto(origin + '/settings#rss-feeds');
   const a = ['a', '有効'], c = ['c', '有効'];
+  await page.setViewportSize({ width: Number(width), height: 568 });
+  for (const [index, draft] of [[0, 'draft-a'], [2, 'draft-c'], [1, 'draft-b']]) {
+    const row = rows.nth(index);
+    const number = '配信元' + (index + 1);
+    await row.locator('a').evaluate(link => link.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await visibleNumber(row.locator('div').first(), number);
+    await row.locator('summary').press('Enter');
+    await row.locator('[name=url]').fill(url(draft));
+    for (const key of ['Tab', 'Shift+Tab']) {
+      if (key === 'Shift+Tab') await press('Tab');
+      // Start at the adjacent control with the registered URL above the narrow viewport.
+      const from = key === 'Tab' ? '[name=url]:focus' : '[type=reset]:focus';
+      await row.locator(from).evaluate(control => window.scrollBy({
+        top: control.getBoundingClientRect().top - 140, behavior: 'instant',
+      }));
+      await press(key);
+      await focused('button', '編集を保存（' + number + '「Shared」）');
+      await visibleNumber(row.locator('details button[type=submit]:focus'), number, '編集を保存（' + number + '）');
+      if (width === '320') {
+        assert(await row.locator('a').evaluate(link => link.getBoundingClientRect().bottom <= 0));
+      }
+    }
+  }
+  assert.deepEqual(posts, []);
+  await rows.nth(1).locator('summary').press('Enter');
+  await page.setViewportSize({ width: Number(width), height: 800 });
   await search.pressSequentially(url('old'));
   await rows.nth(1).locator('summary').press('Enter');
   await rows.nth(1).locator('input[name=url]').fill(url('b'));
