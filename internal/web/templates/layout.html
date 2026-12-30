@@ -965,6 +965,8 @@
     .deployment-fields .field label { font-size: .9375rem; font-weight: 600; color: var(--color-text); }
     .deployment-fields :is(input:not([type=hidden]),select,button) { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
     .deployment-fields button { white-space: normal; overflow-wrap: anywhere; }
+    /* Keep the environment suffix above the version field after a conflict link jump. */
+    .deployment-fields input[name="version"]:target { scroll-margin-block-start: min(6.5rem, 65vh); }
     .deployment-name { grid-column: 1 / -1; }
     .deployment-remove summary { padding-block: .75rem; cursor: pointer; }
     /* Finish keyboard scrolling before confirmation, leaving room for the action on short screens. */
