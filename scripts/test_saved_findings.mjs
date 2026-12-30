@@ -909,6 +909,25 @@ for (const [status, scenario] of [
 }
 
 for (const [scenario, target] of [
+  ['same', 'picker'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
+]) {
+  test('temporary selection respects keyboard focus during session check: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, saveLocal } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    if (scenario === 'changed') server.context = 'b'.repeat(64);
+    if (scenario === 'failed') server.blocked = true;
+    field('picker').focus();
+    field('picker').change();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+    assert.equal(server.searches.length, 1);
+  });
+}
+
+for (const [scenario, target] of [
   ['same', 'recall'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
 ]) {
   test('temporary rerun respects keyboard focus during session check: ' + scenario, async () => {
