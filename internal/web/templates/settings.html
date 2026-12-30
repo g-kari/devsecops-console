@@ -913,7 +913,9 @@ function initSettings(root, view, signal) {
     hint.textContent = owner.value + '/' + (repo.value.length > 8 ? '…' + repo.value.slice(-8) : repo.value);
     if (button.top < path.bottom) {
       name.before(hint);
-      view.scrollBy({ top: Math.floor(top), behavior: 'instant' });
+      // Inserting above the path can move the scroll anchor on reverse Tab.
+      const start = Math.min(hint.getBoundingClientRect().top, target.getBoundingClientRect().top - ring);
+      view.scrollBy({ top: Math.floor(start), behavior: 'instant' });
     } else {
       name.parentElement.append(hint);
       view.scrollBy({ top: Math.ceil(target.getBoundingClientRect().bottom + ring - view.innerHeight), behavior: 'instant' });

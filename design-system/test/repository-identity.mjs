@@ -13,54 +13,68 @@ export async function checkIdentity(browser, origin, width) {
       unexpected.push(request.method());
       return route.abort();
     });
-    await page.goto(origin + '/settings#observed-repos');
-    const buttons = page.locator('#list-repos .settings-actions button');
-    if (width === 640) await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
-    // Finish the fragment scroll before testing Tab. Chromium can otherwise apply
-    // a pending smooth-scroll frame after the keyboard focus has already moved.
-    await page.locator('#observed-repos').evaluate(section => {
-      section.scrollIntoView({ block: 'start', behavior: 'instant' });
-      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-    for (const [i, suffix, state, action] of [
-      [1, 'b', '監視中', 'を対象外にする'],
-      [2, 'c', '対象外', 'の監視を再開'],
-    ]) {
+    const press = key => page.keyboard.press(key);
+    async function checkAction(suffix, phase) {
       const owner = prefix + suffix;
+      const state = suffix === 'b' ? '監視中' : '対象外';
+      const action = suffix === 'b' ? 'を対象外にする' : 'の監視を再開';
       const name = owner + '/' + repo + ' ' + action;
-      for (const reverse of [false, true]) {
-        await buttons.nth(i + (reverse ? 1 : -1)).focus();
-        await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
-        const focused = page.getByRole('button', { name, exact: true }).and(page.locator(':focus-visible'));
-        const result = await focused.evaluate((button, owner) => {
-          const row = button.closest('li');
-          const style = getComputedStyle(button);
-          const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-          const visible = (r, pad = 0) => r.width > 0 && r.height > 0 && r.top >= pad && r.bottom + pad <= innerHeight &&
-            r.left >= pad && r.right + pad <= innerWidth;
-          const state = row.querySelector('.settings-actions span');
-          // Both suffixes must be visible in the focused row, including wrapped fragments.
-          const tail = [...row.querySelectorAll('strong, div[aria-hidden]')].some(label => {
-            const text = label.textContent;
-            if (!text.startsWith(owner + '/') || !text.endsWith('END12345')) return false;
-            const range = document.createRange();
-            range.setStart(label.firstChild, owner.length - 1);
-            range.setEnd(label.firstChild, owner.length);
-            if (!visible(range.getBoundingClientRect())) return false;
-            range.setStart(label.firstChild, text.length - 8);
-            range.setEnd(label.firstChild, text.length);
-            const lines = [...range.getClientRects()];
-            return lines.length > 0 && lines.every(rect => visible(rect));
-          });
-          return {
-            tail, state: visible(state.getBoundingClientRect()) && state.textContent,
-            outlined: ring >= 5 && visible(button.getBoundingClientRect(), ring),
-            fits: document.documentElement.scrollWidth <= innerWidth,
-          };
-        }, owner);
-        assert.deepEqual(result, { tail: true, state, outlined: true, fits: true },
-          [browser.browserType().name(), width, suffix, reverse, JSON.stringify(result)].join(' '));
-      }
+      const result = await page.evaluate(owner => {
+        const button = document.activeElement;
+        const row = button.closest('li');
+        const style = getComputedStyle(button);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const visible = (r, pad = 0) => r.width > 0 && r.height > 0 && r.top >= pad && r.bottom + pad <= innerHeight &&
+          r.left >= pad && r.right + pad <= innerWidth;
+        const state = row.querySelector('.settings-actions span');
+        // Both suffixes must be visible in the focused row, including wrapped fragments.
+        const tail = [...row.querySelectorAll('strong, div[aria-hidden]')].some(label => {
+          const text = label.textContent;
+          if (!text.startsWith(owner + '/') || !text.endsWith('END12345')) return false;
+          const range = document.createRange();
+          range.setStart(label.firstChild, owner.length - 1);
+          range.setEnd(label.firstChild, owner.length);
+          if (!visible(range.getBoundingClientRect())) return false;
+          range.setStart(label.firstChild, text.length - 8);
+          range.setEnd(label.firstChild, text.length);
+          const lines = [...range.getClientRects()];
+          return lines.length > 0 && lines.every(rect => visible(rect));
+        });
+        return {
+          tail, state: visible(state.getBoundingClientRect()) && state.textContent,
+          outlined: ring >= 5 && visible(button.getBoundingClientRect(), ring),
+          fits: document.documentElement.scrollWidth <= innerWidth,
+        };
+      }, owner);
+      assert.deepEqual(result, { tail: true, state, outlined: true, fits: true },
+        [browser.browserType().name(), width, page.viewportSize().height, suffix, phase, JSON.stringify(result)].join(' '));
+      const focused = page.getByRole('button', { name, exact: true }).and(page.locator(':focus-visible'));
+      assert.equal(await focused.count(), 1, name);
+    }
+    async function checkSettled(suffix, direction) {
+      await checkAction(suffix, direction);
+      // Observe late scroll movement only after checking the first frame.
+      await page.waitForTimeout(415);
+      await checkAction(suffix, direction + ' settled');
+    }
+    for (const height of width === 640 ? [160, 150, 155] : [160]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('about:blank');
+      await page.goto(origin + '/settings#observed-repos');
+      if (width === 640) await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+      // From the section, Tab through search and a to b without preparing the scroll position.
+      await press('Tab');
+      await press('Tab');
+      await press('Tab');
+      await checkSettled('b', 'forward');
+      await press('Tab');
+      await checkSettled('c', 'forward');
+      await press('Shift+Tab');
+      await checkSettled('b', 'reverse');
+      await press('Tab');
+      await press('Tab');
+      await press('Shift+Tab');
+      await checkSettled('c', 'reverse');
     }
     assert.deepEqual(unexpected, []);
     console.log('Repository identity passed ' + browser.browserType().name() + ' ' + width);
