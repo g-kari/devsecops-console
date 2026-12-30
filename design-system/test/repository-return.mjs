@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const [origin, width] = process.argv.slice(2);
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+try {
+  const context = await browser.newContext({
+    viewport: { width: Number(width), height: 800 }, serviceWorkers: 'block',
+  });
+  context.setDefaultTimeout(5000);
+  const blocked = [], posts = [];
+  await context.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) {
+      blocked.push(url.origin);
+      return route.abort();
+    }
+    if (request.method() === 'POST') posts.push(url.pathname);
+    return route.continue();
+  });
+  const page = await context.newPage();
+  const search = page.locator('#filter-repos');
+  const rows = page.locator('#list-repos > li');
+  const target = rows.nth(2);
+  const result = target.locator('[role=status]:focus');
+  const press = key => page.keyboard.press(key);
+  async function checkFocusedButton(name) {
+    const focused = target.getByRole('button', { name, exact: true }).and(page.locator(':focus'));
+    assert.equal(await focused.count(), 1, 'Expected focus on ' + name);
+  }
+  async function checkRows(state) {
+    assert.deepEqual(await rows.evaluateAll(items => items.map(row => [
+      row.querySelector('strong').textContent, row.querySelector('.settings-actions span').textContent,
+    ])), [['alpha/shared', '監視中'], ['bravo/shared', '監視中'], ['charlie/shared', state]]);
+  }
+  await page.goto(origin + '/settings#observed-repos');
+  await checkRows('監視中');
+  const exclude = 'charlie/shared を対象外にする', include = 'charlie/shared の監視を再開';
+  const expected = [];
+  for (const [action, next, path, state, other] of [
+    [exclude, include, 'exclude', '対象外', 'alpha'],
+    [include, exclude, 'include', '監視中', 'bravo'],
+  ]) {
+    await search.fill('charlie');
+    assert.deepEqual(await rows.locator('strong:visible').allTextContents(), ['charlie/shared']);
+    const response = page.waitForResponse(r => r.request().method() === 'POST');
+    await target.getByRole('button', { name: action, exact: true }).press('Enter');
+    const saved = await response;
+    assert.equal(saved.status(), 303);
+    expected.push('/settings/repositories/' + path);
+    const name = 'charlie/shared の設定は保存済みです（' + state + '）';
+    await result.and(page.getByRole('status', { name, exact: true })).waitFor();
+    await checkRows(state);
+    await press('Tab');
+    await checkFocusedButton(next);
+    await press('Shift+Tab');
+    await checkFocusedButton('リポジトリの検索に戻る');
+
+    // Reopen the saved result to test reverse Tab directly from its initial focus.
+    await page.goto('about:blank');
+    await page.goto(new URL(saved.headers().location, origin).href);
+    await result.waitFor();
+    await press('Shift+Tab');
+    await checkFocusedButton('リポジトリの検索に戻る');
+    await press('Enter');
+    assert.equal(await search.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.type(other);
+    assert.deepEqual(await rows.locator('strong:visible').allTextContents(), [other + '/shared']);
+    await checkRows(state);
+    assert.deepEqual(posts, expected);
+  }
+  assert.deepEqual(blocked, []);
+  console.log('Repository return passed ' + width);
+} finally {
+  await browser.close();
+}
