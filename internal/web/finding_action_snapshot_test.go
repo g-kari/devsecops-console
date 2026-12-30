@@ -18,6 +18,15 @@ import (
 )
 
 func TestFindingActionSnapshotBrowser(t *testing.T) {
+	runBoardSnapshot(t, "board-snapshot.mjs", 10)
+}
+
+func TestEmptyFindingActionSnapshotBrowser(t *testing.T) {
+	runBoardSnapshot(t, "board-empty.mjs", 1)
+}
+
+func runBoardSnapshot(t *testing.T, script string, records int) {
+	t.Helper()
 	if os.Getenv("DEVSECOPS_BOARD_BFCACHE") != "1" {
 		t.Skip("requires Chrome with BFCache and design-system Playwright")
 	}
@@ -27,7 +36,7 @@ func TestFindingActionSnapshotBrowser(t *testing.T) {
 	at := time.Now().UTC()
 	boundary := browserQAConfigure(srv, at)
 	srv.consoleNow = time.Now
-	for i := 0; i < 10; i++ {
+	for i := 0; i < records; i++ {
 		owner := fmt.Sprintf("team-%02d", i)
 		srv.cfg.Targets = append(srv.cfg.Targets, config.Target{Owner: owner})
 		_, err := db.SaveObservedWithError(t.Context(), &model.AlertRecord{Alert: model.Alert{Owner: owner, Repo: "service", Number: 1, State: "open", PackageName: "synthetic", FixedIn: "2", CVEID: "CVE-2099-0001", Severity: model.SeverityHigh, CreatedAt: at, UpdatedAt: at}})
@@ -47,7 +56,7 @@ func TestFindingActionSnapshotBrowser(t *testing.T) {
 			return
 		case r.Method == "GET" && p == "/findings/actions":
 			gets.Add(1)
-		case r.Method == "GET" && (strings.HasPrefix(p, "/findings/") || p == "/settings"):
+		case r.Method == "GET" && (strings.HasPrefix(p, "/findings/") || p == "/findings" || p == "/settings"):
 		case r.Method == "POST" && (p == "/settings/repositories/exclude" || p == "/settings/repositories/include"):
 		default:
 			http.NotFound(w, r)
@@ -58,7 +67,7 @@ func TestFindingActionSnapshotBrowser(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/board-snapshot.mjs", server.URL)
+	cmd := exec.CommandContext(ctx, "node", filepath.Join("../../design-system/test", script), server.URL)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("board snapshot: %v\n%s", err, out)
