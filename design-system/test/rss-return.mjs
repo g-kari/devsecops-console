@@ -74,6 +74,10 @@ try {
     assert(await label.evaluate((el, [number, expected]) => {
       const node = el.firstChild;
       if (node?.data?.trim() !== expected || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      // checkVisibility checks the opacity property, but misses CSS filters.
+      for (let current = el; current; current = current.parentElement) {
+        if (/(?:^| )opacity\(0%?\)/.test(getComputedStyle(current).filter)) return false;
+      }
       const style = getComputedStyle(el);
       if ([style.color, style.webkitTextFillColor].some(color => color.endsWith(', 0)'))) return false;
       const range = document.createRange();
