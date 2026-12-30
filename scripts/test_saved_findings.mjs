@@ -27,7 +27,9 @@ function syntheticPage(width = 1366) {
   const page = field('window');
   page.innerWidth = width;
   const document = Object.assign(field('document'), {
-    createElement: () => ({ dataset: {} }), getElementById: id => field(id.slice(6)),
+    createElement: () => ({ dataset: {} }),
+    // The link-free result below has no detail-tab hint.
+    getElementById: id => id === 'saved-tab-hint' ? null : field(id.slice(6)),
   });
   class DOMParser {
     parseFromString(id) {
@@ -458,6 +460,10 @@ for (const [scenario, target] of [['saved', 'catalog'], ['failed', 'refresh'], [
     await settle();
     assert.equal(server.writes[0].action, 'update');
     assert.equal(field('document').activeElement === field(target), true);
+    if (scenario === 'saved') {
+      assert.equal(field('output').child?.id, 'result');
+      assert.equal(field('access').textContent, '本人用に保存しました。');
+    }
   });
 }
 

@@ -268,16 +268,18 @@
       if (pending !== request) return;
       const fragment = new DOMParser().parseFromString(html, 'text/html').getElementById('saved-result');
       if (!fragment) throw new Error();
-      const resume = personal && (item || action === 'save' || action === 'recall');
-      for (const link of fragment.querySelectorAll('a')) {
+      const links = fragment.querySelectorAll('a');
+      const hint = personal && links.length && (item || action === 'save' || action === 'recall')
+        && fragment.querySelector('#saved-tab-hint');
+      if (hint) {
+        hint.textContent = '別タブに移ってこの画面が非表示になると、結果と入力が消えます。戻ったら保存済みの条件を選び直してください。';
+      }
+      for (const link of links) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        if (resume) link.setAttribute('aria-describedby', 'saved-tab-hint');
+        if (hint) link.setAttribute('aria-describedby', hint.id);
       }
       output.replaceChildren(fragment);
-      if (resume) {
-        element('tab-hint').textContent = '別タブに移ってこの画面が非表示になると、結果と入力が消えます。戻ったら保存済みの条件を選び直してください。';
-      }
       activeSearch = item;
       if (personal && action !== 'history' && (item || window.history.state?.search)) {
         window.history.pushState(item ? { search: item.id, offset } : null, '');
