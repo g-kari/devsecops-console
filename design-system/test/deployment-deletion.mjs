@@ -49,6 +49,27 @@ try {
   assert.deepEqual(actions.sort(), environments.flatMap(env => [
     'この環境の入力を削除 ' + env, '削除を確定 ' + env,
   ]).sort());
+  // Reverse Tab from the next entry when the previous confirmation sits
+  // just inside the viewport but its identifying suffix is above the edge.
+  const first = other.locator('.deployment-entry').filter({ hasText: environments[0] });
+  const confirm = first.locator('[value=delete]');
+  await entry(other).locator('[name=version]').focus();
+  await confirm.evaluate(button => window.scrollBy(0, button.getBoundingClientRect().top - 12));
+  await other.keyboard.press('Shift+Tab');
+  assert(await first.locator('[value=delete]:focus').count());
+  assert(await first.evaluate((row, env) => {
+    return [...row.querySelectorAll('h2, .deployment-fields button, details p')].some(label => {
+      const text = label.firstChild;
+      const start = text.data.indexOf(env);
+      if (start < 0) return false;
+      const range = document.createRange();
+      range.setStart(text, start + env.length - 1);
+      range.setEnd(text, start + env.length);
+      const r = range.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+        label.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  }, environments[0]), 'the distinguishing suffix must be visible with the focused confirmation');
   await other.getByRole('button', { name: '削除を確定 ' + b, exact: true }).press('Enter');
   await other.waitForURL(detail + '#deployment');
   await page.bringToFront();
