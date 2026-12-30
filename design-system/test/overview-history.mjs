@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { chromium, firefox } from 'playwright';
+
+const origin = process.argv[2];
+const start = origin + '/security';
+const selector = '.console-severe-item h3 a';
+const active = page => page.evaluate(() => document.activeElement.href || document.activeElement.tagName);
+
+async function open(page, index) {
+  await page.goto(start);
+  assert.equal(await active(page), 'BODY');
+  const rows = page.locator(selector);
+  assert.equal(await rows.count(), 8);
+  const target = rows.nth(index);
+  const href = await target.evaluate(a => a.href);
+  await page.locator('.console-metric').last().focus();
+  for (let i = 0; i < 20 && await active(page) !== href; i++) await page.keyboard.press('Tab');
+  assert.equal(await active(page), href);
+  const before = await target.evaluate(a => [scrollY, a.getBoundingClientRect().top]);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(href);
+  return { href, before };
+}
+
+async function back(page, cached) {
+  await page.goBack({ waitUntil: 'commit' });
+  await page.waitForFunction(() => window.shown !== undefined);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  assert.equal(await page.evaluate(() => window.shown), cached);
+  assert.equal(page.url(), start);
+}
+
+async function check(page, index, cached) {
+  const { href, before } = await open(page, index);
+  await back(page, cached);
+  const after = await page.locator(selector).nth(index).evaluate(a => [scrollY, a.getBoundingClientRect().top]);
+  console.log(index + 1, { before, after, cached });
+  assert.deepEqual(after, before);
+  assert.equal(await active(page), href);
+  const assets = page.locator('.console-severe-item a[href^="/assets/"]');
+  for (const [key, offset, undo] of [['Tab', 0, 'Shift+Tab'], ['Shift+Tab', -1, 'Tab']]) {
+    await page.keyboard.press(key);
+    assert.equal(await active(page), await assets.nth(index + offset).evaluate(a => a.href));
+    await page.keyboard.press(undo);
+    assert.equal(await active(page), href);
+  }
+  await page.keyboard.press('Enter');
+  await page.waitForURL(href);
+}
+
+async function guards(page) {
+  for (const mode of ['remove', 'swap', 'offscreen', 'focus', 'wheel']) {
+    const { href } = await open(page, 7);
+    await page.evaluate(mode => { sessionStorage.mode = mode; }, mode);
+    await back(page, false);
+    const expected = mode === 'swap' ? href : mode === 'focus'
+      ? await page.locator('.console-severe-item a[href^="/assets/"]').last().evaluate(a => a.href)
+      : 'BODY';
+    assert.equal(await active(page), expected, mode);
+    if (expected === 'BODY') {
+      await page.keyboard.press('Enter');
+      assert.equal(page.url(), start);
+    }
+  }
+  await page.reload();
+  assert.equal(await active(page), 'BODY');
+}
+
+async function run(browser, width, cached, javaScriptEnabled = true) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: 'block', javaScriptEnabled });
+  const blocked = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && route.request().method() === 'GET') return route.continue();
+    blocked.push(url.origin);
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    addEventListener('pageshow', e => {
+      window.shown = e.persisted;
+      const mode = sessionStorage.mode;
+      if (!mode || location.pathname !== '/security') return;
+      delete sessionStorage.mode;
+      const rows = document.querySelectorAll('.console-severe-item');
+      if (mode === 'remove') rows[7].remove();
+      if (mode === 'swap') rows[6].before(rows[7]);
+      if (mode === 'offscreen') rows[0].before(rows[7]);
+      if (mode === 'focus') rows[7].querySelector('a[href^="/assets/"]').focus({ preventScroll: true });
+      if (mode === 'wheel') window.dispatchEvent(new WheelEvent('wheel'));
+    });
+  });
+  try {
+    if (javaScriptEnabled) {
+      for (const index of [3, 7]) await check(page, index, cached);
+      if (!cached && width === 390) await guards(page);
+    } else {
+      await open(page, 7);
+      await page.goBack();
+      assert.equal(page.url(), start);
+      assert.equal(await page.locator(selector).count(), 8);
+    }
+    assert.deepEqual(blocked, []);
+  } finally {
+    await page.close();
+  }
+}
+
+for (const engine of [chromium, firefox]) {
+  const browser = await engine.launch(engine === firefox ? {
+    firefoxUserPrefs: { 'browser.sessionhistory.max_total_viewers': 0 },
+  } : {});
+  try {
+    for (const width of [390, 1440]) {
+      console.log(engine.name(), width);
+      await run(browser, width, false);
+    }
+    await run(browser, 390, false, false);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (process.env.DEVSECOPS_OVERVIEW_BFCACHE === '1') {
+  const browser = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  try {
+    for (const width of [390, 1440]) await run(browser, width, true);
+  } finally {
+    await browser.close();
+  }
+}
