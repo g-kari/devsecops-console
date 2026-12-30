@@ -39,6 +39,12 @@ async function check(page, index, cached) {
   console.log(index + 1, { before, after, cached });
   assert.deepEqual(after, before);
   assert.equal(await active(page), href);
+  assert.equal(await page.locator('.console-severe-item [data-snapshot]:visible').count(), cached ? 8 : 0);
+  if (cached) {
+    assert.match(await page.locator('#severe-heading').innerText(), /前回表示/);
+    assert.match(await page.locator('main .finding-notice').first().innerText(), /最新.*再読み込み/);
+    assert.equal(await page.locator(selector).nth(index).getAttribute('aria-describedby'), 'overview-snapshot');
+  }
   const assets = page.locator('.console-severe-item a[href^="/assets/"]');
   for (const [key, offset, undo] of [['Tab', 0, 'Shift+Tab'], ['Shift+Tab', -1, 'Tab']]) {
     await page.keyboard.press(key);
@@ -79,6 +85,7 @@ async function run(browser, width, cached, javaScriptEnabled = true) {
   });
   await page.addInitScript(() => {
     addEventListener('pageshow', e => {
+      if (!e.isTrusted) return;
       window.shown = e.persisted;
       const mode = sessionStorage.mode;
       if (!mode || location.pathname !== '/security') return;
@@ -123,7 +130,8 @@ for (const engine of [chromium, firefox]) {
 }
 
 if (process.env.DEVSECOPS_OVERVIEW_BFCACHE === '1') {
-  const browser = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.CHROME_PATH,
+    ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
     for (const width of [390, 1440]) await run(browser, width, true);
   } finally {

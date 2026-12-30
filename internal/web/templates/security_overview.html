@@ -1,6 +1,6 @@
 {{define "content"}}
 <header class="finding-page-heading overview-page-heading"><h1>Overview</h1><div class="page-actions"><a href="/security?today=1" class="btn btn-primary interactive-scale">今日の対応</a><span class="badge badge-info">Read-only</span><a class="btn btn-ghost interactive-scale" href="/security/trends">日別の傾向</a><a class="btn btn-ghost interactive-scale" href="/findings">Findings を見る</a></div></header>
-<p class="finding-notice">集計範囲: すべての保存済み共通 Findings（監視対象外の Dependabot を除く）。資産と取得履歴は残ります。未取得分は含みません。読取時点 (UTC): {{findingTime .Overview.AsOf}}</p>
+<p class="finding-notice">集計範囲: すべての保存済み共通 Findings（監視対象外の Dependabot を除く）。<span id="overview-snapshot">資産と取得履歴は残ります。</span>未取得分は含みません。読取時点 (UTC): {{findingTime .Overview.AsOf}}</p>
 {{if .CollectionError}}<p class="msg msg-error overview-error" role="status">収集記録のみ読込失敗。再読み込みを。</p>{{end}}
 <div class="console-metrics">
  <a class="console-metric" href="/findings?source_status=active"><h2>Active Findings</h2><strong>{{.Overview.Active}}</strong><span>一覧へ</span></a>
@@ -12,7 +12,7 @@
  <section class="card" aria-labelledby="severe-heading"><div class="section-heading"><h2 id="severe-heading">重大な Active Findings</h2></div>{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">Critical、High の順に、同じ severity では最終検出が新しい順。最大 8 件。優先度スコアや対応期限ではありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
  {{range .Overview.Severe}}
  <article class="console-severe-item">
-   <span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span>
+   <div><span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span><span hidden data-snapshot><span class="finding-caption">前回<br>表示</span></span></div>
    <div>
      <h3><a href="/findings/{{.ID}}">{{template "findingSubject" .}}{{with overviewAlertNumber .}}<span class="assistive">　アラート {{.}}</span>{{end}}{{template "findingLinkContext" .}}</a></h3>
      <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}Asset 詳細{{end}}</a>
@@ -50,6 +50,12 @@
     window.addEventListener(type, () => cancel.abort(), { capture: true, signal: cancel.signal });
   }
   window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      document.getElementById('overview-snapshot').textContent = '前回表示。最新は再読み込み。';
+      document.getElementById('severe-heading').textContent = '前回表示時の重大な検出';
+      for (const label of document.querySelectorAll('[data-snapshot]')) label.hidden = false;
+      for (const link of links()) link.setAttribute('aria-describedby', 'overview-snapshot');
+    }
     const path = history.state?.overviewFinding;
     if (!path) return cancel.abort();
     const state = { ...history.state };
