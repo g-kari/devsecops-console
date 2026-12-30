@@ -884,6 +884,14 @@ function initSettings(root, view, signal) {
   // Refresh only this section so unrelated drafts keep their original revision.
   const repos = content.querySelector('#observed-repos');
   if (!view || !repos) return;
+  // Reverse Tab may leave a wrapped owner offscreen even when its button is visible.
+  repos.addEventListener('focusin', ({ target }) => {
+    if (!target.matches('#list-repos .settings-actions button:focus-visible')) return;
+    const row = target.closest('li');
+    if (row.querySelector('strong').getBoundingClientRect().top < 0 && row.offsetHeight <= view.innerHeight) {
+      row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  });
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');
   const retry = repos.ownerDocument.createElement('button');

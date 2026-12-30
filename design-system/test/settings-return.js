@@ -200,6 +200,25 @@ try {
   await page.keyboard.type('owner-37');
   assert.deepEqual(await page.locator('#list-repos li:visible strong').allTextContents(), ['owner-37/shared']);
   assert.equal(await searchRepos.count(), 0);
+
+  // Reverse Tab can land on a visible action while its wrapped owner is above the viewport.
+  await page.setViewportSize({ width: 320, height: 720 });
+  earlier = [1, 2, 3, 4, 5, 6].map(i =>
+    `<li class="settings-entry"><strong>owner-${i}/${'x'.repeat(100)}</strong>
+      <div class="settings-actions"><span>監視中</span><form><button>除外</button></form></div></li>`).join('');
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#observed-repos');
+  await page.addStyleTag({ content: '#list-repos strong { display:block; overflow-wrap:anywhere; line-height:24px }' });
+  const actions = page.locator('#list-repos .settings-actions button');
+  await actions.nth(2).focus();
+  const previous = page.locator('#list-repos li').nth(1);
+  await previous.evaluate(row => scrollBy(0, row.querySelector('strong').getBoundingClientRect().top + 32));
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await actions.nth(1).evaluate(el => el === document.activeElement), true);
+  assert.ok(await previous.evaluate(row => ['strong', 'span', 'button'].every(selector => {
+    const rect = row.querySelector(selector).getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  })), 'Show the owner, monitoring state and action together on reverse Tab');
 } finally {
   await browser.close();
 }
