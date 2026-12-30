@@ -31,7 +31,8 @@ try {
       n.properties?.some(p => p.name === 'focused' && p.value.value)).map(n => n.name.value), [name]);
   }
   async function change(index, action, message, remaining) {
-    const path = '/settings/rss/' + index + (action === '登録解除' ? '/delete' : '/toggle');
+    const operation = { 登録解除: 'delete', 編集を保存: 'edit', 停止: 'toggle', 再開: 'toggle' }[action];
+    const path = '/settings/rss/' + index + '/' + operation;
     expected.push(path);
     const response = page.waitForResponse(r => r.request().method() === 'POST');
     await page.getByRole('button', { name: action + '（配信元' + (index + 1) + '「Shared」）', exact: true }).press('Enter');
@@ -65,12 +66,19 @@ try {
     assert.equal(await search.evaluate(el => el === document.activeElement), true);
     await page.keyboard.type(url(suffix));
     assert.deepEqual(await rows.locator('a:visible').allTextContents(), [url(suffix)]);
+    assert.equal(await page.getByRole('button', { name: '配信元の検索に戻る' }).count(), 0);
     assert.deepEqual(posts, expected);
   }
 
   await page.goto(origin + '/settings#rss-feeds');
-  await search.pressSequentially(url('b'));
   const a = ['a', '有効'], c = ['c', '有効'];
+  await search.pressSequentially(url('old'));
+  await rows.nth(1).locator('summary').press('Enter');
+  await rows.nth(1).locator('input[name=url]').fill(url('b'));
+  const edited = await change(1, '編集を保存', '配信元2「Shared」の編集を保存しました', [a, ['b', '有効'], c]);
+  assert.equal(await rows.nth(1).locator('summary:focus').count(), 1);
+  await backToSearch(edited, 'c', false);
+  await search.fill(url('b'));
   const deleted = await change(1, '登録解除', '解除前の配信元2の登録を解除しました。次の配信元は現在の2番目です。', [a, c]);
   await focused('link', url('c'));
   await backToSearch(deleted, 'c', false);
