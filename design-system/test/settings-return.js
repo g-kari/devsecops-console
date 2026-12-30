@@ -6,6 +6,7 @@ const template = readFileSync(new URL('../../internal/web/templates/settings.htm
 const script = template.match(/<script[^>]*id="settings-directory-js">([\s\S]*?)<\/script>/)[1];
 const result = 'observed-repos-1-bravo/shared';
 const feedResult = 'rss-feeds-f123';
+const deletedFeed = 'rss-feeds-d123';
 function settings(action) {
   return `<div class="settings-workspace">
     <nav class="settings-directory"><div class="settings-search"><input id="settings-search"><button></button><span role="status"></span></div>
@@ -15,6 +16,7 @@ function settings(action) {
       ${action === 'rss' ? `<section class="card" id="rss-feeds" tabindex="-1">
         <div class="settings-list-filter" hidden><input id="filter-feeds" aria-controls="list-feeds"><span role="status"></span></div>
         <ul id="list-feeds"><li class="settings-entry"><strong>Shared</strong><button>停止</button></li>
+          <li id="${deletedFeed}" role="status" tabindex="-1" hidden>解除前の配信元2の登録を解除しました。次の配信元は現在の2番目です。</li>
           <li class="settings-entry"><strong>Shared</strong><a href="https://example.invalid/">URL</a>
             <span id="${feedResult}" role="status" tabindex="-1" hidden>配信元2「Shared」を停止しました</span>
             <button aria-label="再開（配信元2「Shared」）">再開</button></li></ul>
@@ -151,6 +153,24 @@ try {
   await page.goto('http://localhost/settings#rss-feeds-dead');
   assert.equal(await focused(), 'rss-feeds');
   assert.equal(await page.locator('#' + feedResult).isHidden(), true);
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#' + deletedFeed);
+  assert.equal(await focused(), deletedFeed);
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), deletedFeed);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'URL');
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#' + deletedFeed);
+  assert.equal(await focused(), deletedFeed);
+  await page.keyboard.press('Shift+Tab');
+  const back = page.getByRole('button', { name: '配信元の検索に戻る' });
+  assert.equal(await back.and(page.locator(':focus')).count(), 1);
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'filter-feeds');
+  await page.locator('#filter-feeds').fill('other');
+  assert.equal(await back.count(), 0);
+  assert.equal(await page.locator('#' + deletedFeed).isHidden(), true);
 } finally {
   await browser.close();
 }

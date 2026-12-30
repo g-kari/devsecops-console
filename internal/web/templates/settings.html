@@ -784,7 +784,20 @@ function initSettings(root, view, signal) {
       result.setAttribute('aria-label', result.textContent);
       // A deletion position only describes the unfiltered list.
       if (result.matches('#list-feeds > li')) {
-        content.querySelector('#filter-feeds').addEventListener('input', () => { result.hidden = true; }, { once: true });
+        const filter = content.querySelector('#filter-feeds');
+        filter.addEventListener('input', () => { result.hidden = true; }, { once: true });
+        if (result.parentElement.querySelectorAll('.settings-entry').length >= 2) {
+          const shortcut = document.createElement('li');
+          const back = document.createElement('button');
+          back.type = 'button';
+          back.className = 'btn btn-ghost btn-sm';
+          back.textContent = '配信元の検索に戻る';
+          back.addEventListener('click', () => filter.focus());
+          shortcut.append(back);
+          result.before(shortcut);
+          filter.addEventListener('input', () => shortcut.remove(), { once: true });
+          view.addEventListener('pagehide', () => shortcut.remove(), { once: true });
+        }
       }
       // Firefox can restart Tab at the top after fragment navigation to a
       // negative tabindex. Keep the result in sequence only until focus leaves.
