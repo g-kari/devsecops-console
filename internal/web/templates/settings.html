@@ -272,7 +272,7 @@
           <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" aria-label="フィード名{{$target}}" name="name" value="{{$feed.Name}}" required></div>
           <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" aria-label="RSS / Atom URL{{$target}}" name="url" value="{{$feed.URL}}" required></div>
           <button type="submit" class="btn btn-primary" aria-label="編集を保存{{$target}}">編集を保存（配信元{{oneBased $i}}）</button>
-          <button type="reset" class="btn btn-ghost">取り消す</button>
+          <button type="reset" class="btn btn-ghost" aria-label="取り消す{{$target}}">取り消す</button>
         </form>
       </details>
     </li>
