@@ -75,6 +75,7 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 			checkRSSReturn(t, width, rssCompleted)
 		})
 	}
+	checkRepositoryIdentity(t)
 	for _, required := range []string{"320", "1440"} {
 		if !deletionCompleted[required] {
 			t.Errorf("deployment deletion did not complete at width %s", required)
@@ -184,4 +185,37 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 		t.Fatalf("unexpected external operations: %v", boundary.calls)
 	}
 	completed[width] = true
+}
+
+func checkRepositoryIdentity(t *testing.T) {
+	t.Helper()
+	srv, db, boundary := newSettingsBrowserServer(t)
+	srv.cfg.Targets = nil
+	repo := strings.Repeat("w", 100)
+	for _, suffix := range []string{"a", "b", "c", "d"} {
+		owner := strings.Repeat("m", 38) + suffix
+		target := config.Target{Owner: owner}
+		if suffix == "c" {
+			target.Excludes = []string{repo}
+		}
+		srv.cfg.Targets = append(srv.cfg.Targets, target)
+		if _, err := db.SaveObservedWithError(t.Context(), &model.AlertRecord{Alert: model.Alert{Owner: owner, Repo: repo, Number: 1, State: "open"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /settings", srv.Handler())
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/repository-identity.mjs", server.URL).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "Repository identity passed" {
+		t.Fatalf("repository identity incomplete: %v\n%s", err, out)
+	}
+	boundary.mu.Lock()
+	defer boundary.mu.Unlock()
+	if len(boundary.calls) != 0 {
+		t.Fatal(boundary.calls)
+	}
 }

@@ -891,10 +891,27 @@ function initSettings(root, view, signal) {
     const button = target.getBoundingClientRect();
     const style = view.getComputedStyle(target);
     const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-    if ((button.top < ring || button.bottom + ring > view.innerHeight ||
-        row.querySelector('strong').getBoundingClientRect().top < 0) && row.offsetHeight <= view.innerHeight) {
-      row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const name = row.querySelector('strong');
+    const top = name.getBoundingClientRect().top;
+    if (row.offsetHeight <= view.innerHeight) {
+      if (button.top < ring || button.bottom + ring > view.innerHeight || top < 0) {
+        row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+      return;
     }
+    // Keep the owner beside the action when the wrapped path cannot fit above it.
+    if (button.bottom + ring - top > view.innerHeight) {
+      const hint = repos.ownerDocument.createElement('div');
+      const { owner, repo } = target.form.elements;
+      hint.setAttribute('aria-hidden', 'true');
+      hint.textContent = owner.value + '/' + (repo.value.length > 8 ? '…' + repo.value.slice(-8) : repo.value);
+      name.parentElement.append(hint);
+      target.addEventListener('blur', () => hint.remove(), { once: true });
+    } else if (top >= 0 && button.bottom + ring <= view.innerHeight) {
+      return;
+    }
+    const bottom = target.getBoundingClientRect().bottom;
+    view.scrollBy({ top: Math.ceil(bottom + ring - view.innerHeight), behavior: 'instant' });
   });
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');
