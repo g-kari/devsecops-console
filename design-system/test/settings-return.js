@@ -7,7 +7,7 @@ const script = template.match(/<script[^>]*id="settings-directory-js">([\s\S]*?)
 const result = 'observed-repos-1-bravo/shared';
 const feedResult = 'rss-feeds-f123';
 const deletedFeed = 'rss-feeds-d123';
-function settings(action) {
+function settings(action, earlier = '') {
   return `<div class="settings-workspace">
     <nav class="settings-directory"><div class="settings-search"><input id="settings-search"><button></button><span role="status"></span></div>
       <div id="settings-links"><a href="#observed-repos">Repos</a></div></nav>
@@ -23,7 +23,7 @@ function settings(action) {
       </section>` : ''}
       ${action ? `<section class="card" id="observed-repos" tabindex="-1">
         <div class="settings-list-filter" hidden><input id="filter-repos" aria-controls="list-repos"><span role="status"></span></div>
-        <ul id="list-repos"><li class="settings-entry"><strong>alpha/shared</strong></li>
+        <ul id="list-repos">${earlier}<li class="settings-entry"><strong>alpha/shared</strong></li>
         <li class="settings-entry"><strong>bravo/shared</strong><span id="${result}" tabindex="-1" role="status" hidden>bravo/shared saved</span>
         <form action="/settings/repositories/${action}"><button>${action}</button></form></li></ul></section>` : ''}
     </div></div><script>${script}</script>`;
@@ -34,7 +34,7 @@ try {
   const page = await browser.newPage();
   const session = await page.context().newCDPSession(page);
   page.setDefaultTimeout(4000);
-  let action = 'include', gets = 0;
+  let action = 'include', gets = 0, earlier = '';
   let pending;
   await page.route('**/*', async route => {
     assert.equal(route.request().method(), 'GET');
@@ -42,7 +42,7 @@ try {
     gets++;
     await pending;
     if (action === 'error') return route.fulfill({ status: 500 });
-    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: settings(action) });
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: settings(action, earlier) });
   });
   await page.goto('http://localhost/settings#' + result);
   const focused = () => page.evaluate(() => document.activeElement.id);
@@ -182,6 +182,24 @@ try {
   await page.locator('#filter-feeds').fill('other');
   assert.equal(await back.count(), 0);
   assert.equal(await page.locator('#' + deletedFeed).isHidden(), true);
+
+  action = 'exclude';
+  earlier = Array.from({ length: 38 }, (_, i) =>
+    `<li class="settings-entry"><strong>owner-${i}/shared</strong><button>除外</button></li>`).join('');
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#' + result);
+  assert.equal(await focused(), result);
+  await page.keyboard.press('Shift+Tab');
+  const searchRepos = page.getByRole('button', { name: 'リポジトリの検索に戻る' });
+  assert.equal(await searchRepos.and(page.locator(':focus')).count(), 1);
+  const repoTree = await session.send('Accessibility.getFullAXTree');
+  assert.ok(repoTree.nodes.some(node => !node.ignored && node.role.value === 'button' &&
+    node.name.value === 'リポジトリの検索に戻る' && node.properties.some(p => p.name === 'focused' && p.value.value)));
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'filter-repos');
+  await page.keyboard.type('owner-37');
+  assert.deepEqual(await page.locator('#list-repos li:visible strong').allTextContents(), ['owner-37/shared']);
+  assert.equal(await searchRepos.count(), 0);
 } finally {
   await browser.close();
 }
