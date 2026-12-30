@@ -143,7 +143,9 @@ func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {
 func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool) {
 	srv, db, boundary := newSettingsBrowserServer(t)
 	srv.cfg.Targets = nil
-	for _, owner := range []string{"alpha", "bravo", "charlie"} {
+	// Keep enough rows below bravo to place its button at the viewport top on desktop.
+	owners := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"}
+	for _, owner := range owners {
 		srv.cfg.Targets = append(srv.cfg.Targets, config.Target{Owner: owner})
 		if _, err := db.SaveObservedWithError(t.Context(), &model.AlertRecord{Alert: model.Alert{Owner: owner, Repo: "shared", Number: 1, State: "open"}}); err != nil {
 			t.Fatal(err)
@@ -168,10 +170,10 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.ConfigRevision != 2 || len(saved.Targets) != 3 {
-		t.Fatal("expected two changes and three targets")
+	if saved.ConfigRevision != 2 || len(saved.Targets) != len(owners) {
+		t.Fatal("expected two changes and all original targets")
 	}
-	for i, owner := range []string{"alpha", "bravo", "charlie"} {
+	for i, owner := range owners {
 		if target := saved.Targets[i]; target.Owner != owner || target.Repo != "" || len(target.Excludes) != 0 {
 			t.Fatalf("expected restored organization target for %s", owner)
 		}
