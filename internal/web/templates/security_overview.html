@@ -34,4 +34,42 @@
 <section class="card" aria-labelledby="collection-heading"><div class="section-heading"><h2 id="collection-heading">収集の記録</h2><a href="{{.CollectionsURL}}">同じ評価時点で全記録を見る</a></div><p class="finding-section-note">評価時点 (UTC): {{findingTime .Overview.AsOf}}。Findings 集計とは独立した読取 snapshot です。記録 pair は設定対象や資産の母数ではなく、稼働状況は不明です。</p>
 {{if .CollectionError}}<p class="msg msg-error">収集記録を読み込めません。Findings / Assets の集計とは別の部分エラーです。</p>{{else}}<p class="console-result-meta">{{.Collections.Total}} 組の保存済み source/scope のうち、先頭 {{len .Collections.Items}} 組を表示。</p>{{template "consoleCollectionRows" .Collections.Items}}{{end}}
 </section>
+{{if .Overview.Severe}}
+<script id="overview-history" data-cfasync="false">
+(() => {
+  const links = () => document.querySelectorAll('.console-severe-item h3 a');
+  for (const link of links()) {
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      history.replaceState({ ...history.state, overviewFinding: link.pathname }, '');
+    });
+  }
+
+  const cancel = new AbortController();
+  for (const type of ['keydown', 'pointerdown', 'wheel', 'touchstart', 'focusin', 'pagehide']) {
+    window.addEventListener(type, () => cancel.abort(), { capture: true, signal: cancel.signal });
+  }
+  window.addEventListener('pageshow', event => {
+    const path = history.state?.overviewFinding;
+    if (!path) return cancel.abort();
+    const state = { ...history.state };
+    delete state.overviewFinding;
+    history.replaceState(state, '');
+    if (event.persisted || location.hash || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return cancel.abort();
+
+    requestAnimationFrame(() => {
+      if (cancel.signal.aborted) return;
+      cancel.abort();
+      if (document.activeElement !== document.body) return;
+      const link = Array.from(links()).find(a => a.pathname === path);
+      if (!link) return;
+      const box = link.getBoundingClientRect();
+      if (box.width && box.height && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth) {
+        link.focus({ preventScroll: true });
+      }
+    });
+  });
+})();
+</script>
+{{end}}
 {{end}}
