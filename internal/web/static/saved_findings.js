@@ -431,19 +431,20 @@
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
-      // Both notices can shift the scroll anchor. Compare while the same one is visible.
+      // For ordinary tab switches, compare offsets while the same notice is visible.
       const watch = returningFromResults && active === document.body;
-      const top = watch && window.scrollY;
-      // During a normal return, Chrome can adjust scrollY as the removed results settle.
-      // Yield to user input even when it does not move focus (e.g. a wheel gesture).
-      let resume = watch && returningFromResults.picker;
+      const resume = watch && returningFromResults.picker;
+      const top = watch && !resume && window.scrollY;
+      // Closing a detail tab can shift scrollY as Chrome settles the cleared results.
+      // On both success and failure, yield to input even at a scroll boundary.
       const guard = resume ? new AbortController() : null;
       if (guard) {
-        const stop = () => { resume = null; };
+        const stop = () => guard.abort();
         for (const type of ['keydown', 'pointerdown', 'wheel', 'touchstart']) {
           window.addEventListener(type, stop, { passive: true, signal: guard.signal });
         }
       }
+      const canResume = () => watch && !guard?.signal.aborted && !document.hidden && document.activeElement === document.body;
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -505,7 +506,7 @@
         transfer = null;
         buttons();
         access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
-        if (resume && !message && !resume.disabled && !document.hidden && document.activeElement === document.body) {
+        if (resume && !message && !resume.disabled && canResume()) {
           const notice = resume === catalog ? element('catalog-notice') : element('picker-notice');
           notice.textContent = resume === catalog
             ? '結果を消去しました。保存した検索を選び、「自分の検索を実行」を押してください。'
@@ -519,7 +520,7 @@
         }
       } catch {
         if (transfer !== request) return;
-        const recover = watch && !document.hidden && document.activeElement === document.body && window.scrollY === top;
+        const recover = canResume() && (resume || window.scrollY === top);
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
         if (recover) {

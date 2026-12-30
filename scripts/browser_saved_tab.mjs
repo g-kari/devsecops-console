@@ -58,7 +58,7 @@ async function check(other, personal, pending, manual, mode) {
     if (path === catalog || path.endsWith('/results')) calls.push(path);
     // Hold the search until the application aborts it on hide.
     if (pending && path === result) return;
-    if (!mode && path === catalog && calls.length === 3) {
+    if ((!mode || mode.failure) && path === catalog && calls.length === 3) {
       returning = requestId;
       return;
     }
@@ -71,6 +71,7 @@ async function check(other, personal, pending, manual, mode) {
   await until(() => evaluate(ready), 'initial catalog');
   await evaluate(`{
     window.transitions = [];
+    window.addEventListener('wheel', event => { window.wheeled = event.isTrusted; }, { passive: true });
     document.addEventListener('visibilitychange', event => {
       if (event.isTrusted) window.transitions.push(document.visibilityState);
     });
@@ -132,56 +133,67 @@ async function check(other, personal, pending, manual, mode) {
       document.querySelector('#saved-label').innerText]`;
     const hidden = await evaluate(state);
     await client.call('Target.closeTarget', { targetId: detail.targetId });
-    await until(() => evaluate("!document.hidden && !document.querySelector('#saved-form').inert"), 'normal return');
-    const back = await evaluate(state);
-    assert.deepEqual(calls, [catalog, result, catalog]);
-    const picker = personal ? 'saved-catalog' : 'saved-picker';
-    const button = personal ? 'saved-open' : 'saved-recall';
     assert.deepEqual(hidden.slice(1, 8), ['', '', '', '', '', false, '']);
-    assert.deepEqual(back.slice(0, 7), [picker, '', '', '', '', '', false]);
-    assert.deepEqual(await evaluate('transitions'), ['hidden', 'visible']);
-    assert.deepEqual(statuses, [200, 200]);
-    const notice = await evaluate(`(() => {
-      const field = document.activeElement;
-      const hint = document.getElementById(field.getAttribute('aria-describedby'));
-      return [field.getBoundingClientRect().top >= 0, hint.getBoundingClientRect().bottom <= innerHeight, hint.innerText];
-    })()`);
-    assert.deepEqual(notice.slice(0, 2), [true, true]);
-    assert.ok(notice[2].includes(personal ? '自分の検索を実行' : '保存条件で再検索'));
-    assert.match(node.description.value, /別タブ.*非表示.*結果/);
-    async function press(key, windowsVirtualKeyCode) {
-      for (const type of ['rawKeyDown', 'keyUp']) {
-        await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+    if (!mode.failure) {
+      await until(() => evaluate("!document.hidden && !document.querySelector('#saved-form').inert"), 'normal return');
+      const back = await evaluate(state);
+      assert.deepEqual(calls, [catalog, result, catalog]);
+      const picker = personal ? 'saved-catalog' : 'saved-picker';
+      const button = personal ? 'saved-open' : 'saved-recall';
+      assert.deepEqual(back.slice(0, 7), [picker, '', '', '', '', '', false]);
+      assert.deepEqual(await evaluate('transitions'), ['hidden', 'visible']);
+      assert.deepEqual(statuses, [200, 200]);
+      const notice = await evaluate(`(() => {
+        const field = document.activeElement;
+        const hint = document.getElementById(field.getAttribute('aria-describedby'));
+        return [field.getBoundingClientRect().top >= 0, hint.getBoundingClientRect().bottom <= innerHeight, hint.innerText];
+      })()`);
+      assert.deepEqual(notice.slice(0, 2), [true, true]);
+      assert.ok(notice[2].includes(personal ? '自分の検索を実行' : '保存条件で再検索'));
+      assert.match(node.description.value, /別タブ.*非表示.*結果/);
+      async function press(key, windowsVirtualKeyCode) {
+        for (const type of ['rawKeyDown', 'keyUp']) {
+          await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+        }
       }
+      await press('ArrowDown', 40);
+      await until(() => evaluate("!document.getElementById('" + button + "').disabled"), 'selection');
+      if (personal) await press('Tab', 9); // Skip the editable name.
+      await press('Tab', 9);
+      assert.equal(await evaluate('document.activeElement.id'), button);
+      assert.equal(await evaluate('document.activeElement.ariaLabel'), personal ? '自分の検索を実行（初動確認）' : '保存条件で再検索（temporary）');
+      await enter();
+      await until(() => evaluate("!!document.querySelector('#saved-result .finding-item-main h3 a')"), 'manual search');
+      assert.equal(await evaluate(link + '.href'), href);
+      await client.call('Target.closeTarget', { targetId });
+      return;
     }
-    await press('ArrowDown', 40);
-    await until(() => evaluate("!document.getElementById('" + button + "').disabled"), 'selection');
-    if (personal) await press('Tab', 9); // Skip the editable name.
-    await press('Tab', 9);
-    assert.equal(await evaluate('document.activeElement.id'), button);
-    assert.equal(await evaluate('document.activeElement.ariaLabel'), personal ? '自分の検索を実行（初動確認）' : '保存条件で再検索（temporary）');
-    await enter();
-    await until(() => evaluate("!!document.querySelector('#saved-result .finding-item-main h3 a')"), 'manual search');
-    assert.equal(await evaluate(link + '.href'), href);
-    await client.call('Target.closeTarget', { targetId });
-    return;
+  } else {
+    await client.call('Target.activateTarget', { targetId: other });
+    // Chrome can blur the disabled control after the visibility event.
+    await until(() => evaluate("document.hidden && transitions.length === 1 && document.activeElement === document.body"), 'trusted hide');
+    assert.ok(await evaluate("!document.querySelector('#saved-result')"));
+    await client.call('Target.activateTarget', { targetId });
   }
-  await client.call('Target.activateTarget', { targetId: other });
-  // Chrome can blur the disabled control after the visibility event.
-  await until(() => evaluate("document.hidden && transitions.length === 1 && document.activeElement === document.body"), 'trusted hide');
-  assert.ok(await evaluate("!document.querySelector('#saved-result')"));
-  await client.call('Target.activateTarget', { targetId });
   await until(() => returning, 'return catalog request');
   assert.deepEqual(await evaluate('transitions'), ['hidden', 'visible']);
   const back = "document.querySelector('.finding-page-heading a')";
-  // Isolate the focus guard from the separate scroll-position guard.
-  if (manual) await evaluate(back + '.focus({preventScroll:true})');
+  if (mode?.wait) await delay(mode.wait);
+  if (manual === 'wheel') {
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 120, y: 220, deltaX: 0, deltaY: -160 });
+    await until(() => evaluate('window.wheeled'), 'trusted wheel');
+  } else if (manual) {
+    // Isolate the focus guard from the separate scroll-position guard.
+    await evaluate(back + '.focus({preventScroll:true})');
+  }
   await send('Fetch.fulfillRequest', { requestId: returning, responseCode: 503, body: '' });
   await until(() => evaluate("document.querySelector('#saved-access[role=status]').textContent === '保存状況を確認できません。一覧を再取得してください。'"), 'recovery notice');
   assert.ok(await evaluate("document.querySelector('#saved-form').inert && !document.querySelector('#saved-result')"));
   assert.deepEqual(calls, [catalog, result, catalog]);
   assert.deepEqual(statuses, [200, 503]);
-  if (manual) {
+  if (manual === 'wheel') {
+    assert.ok(await evaluate("document.activeElement === document.body"));
+  } else if (manual) {
     assert.ok(await evaluate(back + ' === document.activeElement'));
   } else {
     const state = await evaluate(`(() => {
@@ -197,7 +209,7 @@ async function check(other, personal, pending, manual, mode) {
         visible: visible(button) && visible(notice) && button.getBoundingClientRect().bottom <= notice.getBoundingClientRect().top,
         viewport: [innerWidth, innerHeight] };
     })()`);
-    assert.deepEqual(state, { focused: true, visible: true, viewport: [320, 568] });
+    assert.deepEqual(state, { focused: true, visible: true, viewport: mode?.width === 1440 ? [1440, 900] : [320, 568] });
     await enter();
     await until(() => evaluate(ready), 'catalog restored by Enter');
     assert.ok(await evaluate("!document.querySelector('#saved-form').inert && !document.querySelector('#saved-result')"));
@@ -213,6 +225,13 @@ try {
     for (const width of [320, 1440]) for (const theme of ['light', 'dark']) for (const click of [false, true]) {
       console.log({ personal, width, theme, click });
       await check(other.targetId, personal, false, false, { width, theme, click });
+    }
+    for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
+      for (const [manual, wait] of [[false, 0], [false, 100], [true, 100], ['wheel', 100]]) {
+        const mode = { width, theme, failure: true, wait };
+        console.log({ personal, width, theme, manual, wait });
+        await check(other.targetId, personal, false, manual, mode);
+      }
     }
     for (const [pending, manual] of [[false, false], [true, false], [false, true], [true, true]]) {
       console.log({ personal, pending, manual });

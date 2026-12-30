@@ -737,7 +737,9 @@ for (const [kind, phase] of [
   ['temporary', 'results'], ['private', 'results'],
   ['temporary', 'pending'], ['private', 'pending'],
 ]) {
-  for (const action of ['idle', 'focus', 'scroll', 'success']) {
+  const actions = ['idle', 'focus', 'scroll', 'success'];
+  if (phase === 'results') actions.push('detail layout shift', 'detail wheel');
+  for (const action of actions) {
     test('catalog on tab return: ' + kind + ' ' + phase + ' ' + action, async () => {
       const server = phase === 'pending' ? mockSession('severity=high&limit=1') : mockSession();
       const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
@@ -755,6 +757,12 @@ for (const [kind, phase] of [
       } else await saveLocal();
       const doc = field('document');
       doc.activeElement = doc.body = field('body');
+      if (action.startsWith('detail')) {
+        field('output').click({
+          isTrusted: true,
+          target: { closest: selector => selector === 'h3 a[aria-describedby="saved-tab-hint"]' },
+        });
+      }
       page.scrollY = 661;
       const refresh = field('refresh');
       const scrolls = [];
@@ -774,13 +782,16 @@ for (const [kind, phase] of [
       }
       if (action === 'focus') field('back').focus();
       if (action === 'scroll') page.scrollY -= 180;
+      if (action === 'detail layout shift') page.scrollY -= 22;
+      if (action === 'detail wheel') page.wheel(); // At a scroll boundary, the offset stays unchanged.
       pending.resolve(action === 'success'
         ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
         : { ok: false, status: 503 });
       await settle();
-      const expected = action === 'idle' ? refresh : action === 'focus' ? field('back') : doc.body;
+      const recover = action === 'idle' || action === 'detail layout shift';
+      const expected = recover ? refresh : action === 'focus' ? field('back') : doc.body;
       assert.equal(doc.activeElement, expected);
-      assert.deepEqual(scrolls, action === 'idle' ? ['center'] : []);
+      assert.deepEqual(scrolls, recover ? ['center'] : []);
       if (action !== 'success') {
         noPreviousData();
         assert.match(field('access').textContent, /一覧を再取得/);
