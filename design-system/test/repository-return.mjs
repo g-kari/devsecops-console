@@ -18,10 +18,13 @@ async function checkFocusOutline() {
     const reverse = width === '1440';
     await buttons.nth(reverse ? 2 : 0).focus();
     // Leave room for the offset alone. Firefox considers the button itself visible.
-    await buttons.nth(1).evaluate((button, reverse) => {
+    const before = await buttons.nth(1).evaluate((button, reverse) => {
       const rect = button.getBoundingClientRect();
       scrollBy(0, reverse ? rect.top - 2 : rect.bottom - innerHeight + 2);
+      const positioned = button.getBoundingClientRect();
+      return reverse ? positioned.top : innerHeight - positioned.bottom;
     }, reverse);
+    assert.ok(Math.abs(before - 2) <= 1, `Expected 2px at the ${reverse ? 'top' : 'bottom'} edge before Tab, got ${before}px`);
     await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
     const edge = await buttons.nth(1).evaluate(button => {
       const style = getComputedStyle(button);
@@ -69,7 +72,10 @@ try {
   async function checkRows(state) {
     assert.deepEqual(await rows.evaluateAll(items => items.map(row => [
       row.querySelector('strong').textContent, row.querySelector('.settings-actions span').textContent,
-    ])), [['alpha/shared', '監視中'], ['bravo/shared', '監視中'], ['charlie/shared', state]]);
+    ])), [
+      ['alpha/shared', '監視中'], ['bravo/shared', '監視中'], ['charlie/shared', state],
+      ...['delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima'].map(owner => [owner + '/shared', '監視中']),
+    ]);
   }
   await page.goto(origin + '/settings#observed-repos');
   await checkRows('監視中');
