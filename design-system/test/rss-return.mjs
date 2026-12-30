@@ -102,6 +102,7 @@ try {
     await row.locator('a').evaluate(link => link.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await visibleNumber(row.locator('div').first(), number);
     await row.locator('summary').press('Enter');
+    await row.locator('[name=name]').fill(draft);
     await row.locator('[name=url]').fill(url(draft));
     for (const key of ['Tab', 'Shift+Tab']) {
       if (key === 'Shift+Tab') await press('Tab');
@@ -117,6 +118,32 @@ try {
         assert(await row.locator('a').evaluate(link => link.getBoundingClientRect().bottom <= 0));
       }
     }
+  }
+  const values = () => rows.evaluateAll(items => items.map(row =>
+    ['name', 'url'].map(field => row.querySelector('input[name=' + field + ']').value)));
+  const drafts = ['draft-a', 'draft-b', 'draft-c'].map(draft => [draft, url(draft)]);
+  await page.evaluate(() => document.addEventListener('submit', () => { window.submitted = true; }, true));
+  for (const [index, original, next] of [[0, 'a', 'old'], [1, 'old', 'c']]) {
+    const number = '配信元' + (index + 1);
+    const cancel = '取り消す（' + number + '「Shared」）';
+    await search.fill(url('c'));
+    assert.deepEqual(await rows.locator('a:visible').allTextContents(), [url('c')]);
+    await page.getByRole('button', { name: number + 'のURLに戻る', exact: true }).press('Enter');
+    assert.equal(await rows.nth(index).locator('[name=url]:focus').count(), 1);
+    assert.deepEqual(await values(), drafts);
+    await press('Tab');
+    await focused('button', '編集を保存（' + number + '「Shared」）');
+    await press('Tab');
+    await focused('button', cancel);
+    await press('Tab');
+    await focused('link', url(next));
+    await press('Shift+Tab');
+    await focused('button', cancel);
+    await press('Enter');
+    drafts[index] = ['Shared', url(original)];
+    assert.deepEqual(await values(), drafts);
+    await focused('button', cancel);
+    assert.equal(await page.evaluate(() => !!window.submitted), false);
   }
   assert.deepEqual(posts, []);
   await rows.nth(1).locator('summary').press('Enter');
