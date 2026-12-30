@@ -892,26 +892,33 @@ function initSettings(root, view, signal) {
     const style = view.getComputedStyle(target);
     const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
     const name = row.querySelector('strong');
-    const top = name.getBoundingClientRect().top;
+    const path = name.getBoundingClientRect();
+    const top = Math.min(path.top, button.top - ring);
+    const bottom = Math.max(path.bottom, button.bottom + ring);
     if (row.offsetHeight <= view.innerHeight) {
-      if (button.top < ring || button.bottom + ring > view.innerHeight || top < 0) {
+      if (top < 0 || bottom > view.innerHeight) {
         row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
       return;
     }
-    // Keep the owner beside the action when the wrapped path cannot fit above it.
-    if (button.bottom + ring - top > view.innerHeight) {
-      const hint = repos.ownerDocument.createElement('div');
-      const { owner, repo } = target.form.elements;
-      hint.setAttribute('aria-hidden', 'true');
-      hint.textContent = owner.value + '/' + (repo.value.length > 8 ? '…' + repo.value.slice(-8) : repo.value);
-      name.parentElement.append(hint);
-      target.addEventListener('blur', () => hint.remove(), { once: true });
-    } else if (top >= 0 && button.bottom + ring <= view.innerHeight) {
+    if (bottom - top <= view.innerHeight) {
+      if (top < 0) view.scrollBy({ top: Math.floor(top), behavior: 'instant' });
+      else if (bottom > view.innerHeight) view.scrollBy({ top: Math.ceil(bottom - view.innerHeight), behavior: 'instant' });
       return;
     }
-    const bottom = target.getBoundingClientRect().bottom;
-    view.scrollBy({ top: Math.ceil(bottom + ring - view.innerHeight), behavior: 'instant' });
+    // In two columns the path continues below the action. Put the hint next to it.
+    const hint = repos.ownerDocument.createElement('div');
+    const { owner, repo } = target.form.elements;
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = owner.value + '/' + (repo.value.length > 8 ? '…' + repo.value.slice(-8) : repo.value);
+    if (button.top < path.bottom) {
+      name.before(hint);
+      view.scrollBy({ top: Math.floor(top), behavior: 'instant' });
+    } else {
+      name.parentElement.append(hint);
+      view.scrollBy({ top: Math.ceil(target.getBoundingClientRect().bottom + ring - view.innerHeight), behavior: 'instant' });
+    }
+    target.addEventListener('blur', () => hint.remove(), { once: true });
   });
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');

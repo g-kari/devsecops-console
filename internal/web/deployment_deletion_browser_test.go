@@ -75,7 +75,6 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 			checkRSSReturn(t, width, rssCompleted)
 		})
 	}
-	checkRepositoryIdentity(t)
 	for _, required := range []string{"320", "1440"} {
 		if !deletionCompleted[required] {
 			t.Errorf("deployment deletion did not complete at width %s", required)
@@ -160,11 +159,18 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
+	identity := newRepositoryIdentityServer(t)
+	defer identity.Close()
+	identityWidth := "320"
+	if width == "1440" {
+		identityWidth = "640"
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/repository-return.mjs", server.URL, width)
+	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/repository-return.mjs", server.URL, width, identity.URL)
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "Repository return passed "+width {
+	want := "Repository identity passed firefox " + identityWidth + "\nRepository identity passed chromium " + identityWidth + "\nRepository return passed " + width
+	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Fatalf("repository return incomplete: %v\n%s", err, out)
 	}
 	saved, err := config.Load(srv.cfgPath)
@@ -187,11 +193,11 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 	completed[width] = true
 }
 
-func checkRepositoryIdentity(t *testing.T) {
+func newRepositoryIdentityServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv, db, boundary := newSettingsBrowserServer(t)
 	srv.cfg.Targets = nil
-	repo := strings.Repeat("w", 100)
+	repo := strings.Repeat("w", 92) + "END12345"
 	for _, suffix := range []string{"a", "b", "c", "d"} {
 		owner := strings.Repeat("m", 38) + suffix
 		target := config.Target{Owner: owner}
@@ -205,17 +211,12 @@ func checkRepositoryIdentity(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /settings", srv.Handler())
-	server := httptest.NewServer(mux)
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/repository-identity.mjs", server.URL).CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "Repository identity passed" {
-		t.Fatalf("repository identity incomplete: %v\n%s", err, out)
-	}
-	boundary.mu.Lock()
-	defer boundary.mu.Unlock()
-	if len(boundary.calls) != 0 {
-		t.Fatal(boundary.calls)
-	}
+	t.Cleanup(func() {
+		boundary.mu.Lock()
+		defer boundary.mu.Unlock()
+		if len(boundary.calls) != 0 {
+			t.Fatal(boundary.calls)
+		}
+	})
+	return httptest.NewServer(mux)
 }
