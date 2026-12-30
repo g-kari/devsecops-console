@@ -23,6 +23,8 @@ func nativeScriptsAllowed(method, target string, status int, body string) bool {
 	path, _, _ := strings.Cut(target, "?")
 	var expected string
 	switch {
+	case target == "/security" && strings.Contains(body, `<article class="console-severe-item">`):
+		expected = overviewHistoryScript
 	case path == "/assets" && strings.Contains(body, `<a name="asset-first" id="asset-link-`):
 		expected = ledgerHistoryScript
 	case path == "/findings/actions" && strings.Contains(body, `<article class="finding-target" id="action-`):

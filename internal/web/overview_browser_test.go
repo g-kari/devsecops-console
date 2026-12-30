@@ -2,11 +2,100 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
+
+// Pin the complete script independently from the rendered overview.
+const overviewHistoryScript = `<script id="overview-history" data-cfasync="false">
+(() => {
+  const links = () => document.querySelectorAll('.console-severe-item h3 a');
+  for (const link of links()) {
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      history.replaceState({ ...history.state, overviewFinding: link.pathname }, '');
+    });
+  }
+
+  const cancel = new AbortController();
+  for (const type of ['keydown', 'pointerdown', 'wheel', 'touchstart', 'focusin', 'pagehide']) {
+    window.addEventListener(type, () => cancel.abort(), { capture: true, signal: cancel.signal });
+  }
+  window.addEventListener('pageshow', event => {
+    const path = history.state?.overviewFinding;
+    if (!path) return cancel.abort();
+    const state = { ...history.state };
+    delete state.overviewFinding;
+    history.replaceState(state, '');
+    if (event.persisted || location.hash || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return cancel.abort();
+
+    requestAnimationFrame(() => {
+      if (cancel.signal.aborted) return;
+      cancel.abort();
+      if (document.activeElement !== document.body) return;
+      const link = Array.from(links()).find(a => a.pathname === path);
+      if (!link) return;
+      const box = link.getBoundingClientRect();
+      if (box.width && box.height && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth) {
+        link.focus({ preventScroll: true });
+      }
+    });
+  });
+})();
+</script>`
+
+func TestOverviewOnlyAllowsExactHistoryScript(t *testing.T) {
+	const row = `<article class="console-severe-item"></article>`
+	const overview = row + overviewHistoryScript
+	for _, tc := range []struct {
+		path, body string
+		allowed    bool
+	}{
+		{"/security", overview, true},
+		{"/security", row, false},
+		{"/security", overviewHistoryScript, false},
+		{"/security", overview + overviewHistoryScript, false},
+		{"/security", overview + "<ScRiPt></ScRiPt>", false},
+		{"/security", strings.Replace(overview, "preventScroll", "changed", 1), false},
+		{"/findings", overview, false},
+		{"/assets", overview, false},
+	} {
+		if got := nativeScriptsAllowed(http.MethodGet, tc.path, http.StatusOK, tc.body); got != tc.allowed {
+			t.Errorf("%s: allowed=%t, want %t", tc.path, got, tc.allowed)
+		}
+	}
+}
+
+func TestOverviewHistoryBrowser(t *testing.T) {
+	if os.Getenv("DEVSECOPS_OVERVIEW_BROWSER") != "1" {
+		t.Skip("overview browser test not requested")
+	}
+	srv, db := newFindingsAPITestServer(t)
+	boundary := browserQAConfigure(srv, time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC))
+	for i := 1; i <= 8; i++ {
+		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
+	}
+	server, audit := browserQAServer(t, srv, false)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/overview-history.mjs", server.URL).CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil {
+		t.Errorf("overview history: %v", err)
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	boundary.mu.Lock()
+	defer boundary.mu.Unlock()
+	if len(audit.Violations) != 0 || len(boundary.calls) != 0 {
+		t.Errorf("unexpected requests %v or actions %v", audit.Violations, boundary.calls)
+	}
+}
 
 // Run with DEVSECOPS_OVERVIEW_BROWSER=1 after installing design-system dependencies.
 func TestOverviewBrowser(t *testing.T) {
