@@ -27,6 +27,12 @@ const overviewHistoryScript = `<script id="overview-history" data-cfasync="false
     window.addEventListener(type, () => cancel.abort(), { capture: true, signal: cancel.signal });
   }
   window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      document.getElementById('overview-snapshot').textContent = '前回表示。最新は再読み込み。';
+      document.getElementById('severe-heading').textContent = '前回表示時の重大な検出';
+      for (const label of document.querySelectorAll('[data-snapshot]')) label.hidden = false;
+      for (const link of links()) link.setAttribute('aria-describedby', 'overview-snapshot');
+    }
     const path = history.state?.overviewFinding;
     if (!path) return cancel.abort();
     const state = { ...history.state };
