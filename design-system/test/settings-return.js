@@ -144,7 +144,18 @@ try {
   assert.equal(await savedFeed.evaluate(el => el.tabIndex), -1);
   await page.keyboard.press('Shift+Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'URL');
+  await page.goto('about:blank');
+  await page.goto('http://localhost/settings#' + feedResult);
+  assert.equal(await focused(), feedResult);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'URL');
+  await page.keyboard.press('Shift+Tab');
+  const searchFeeds = page.getByRole('button', { name: '配信元の検索に戻る' });
+  assert.equal(await searchFeeds.and(page.locator(':focus')).count(), 1);
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'filter-feeds');
   await page.locator('#filter-feeds').fill('other');
+  assert.equal(await searchFeeds.count(), 0);
   await page.locator('#filter-feeds').clear();
   assert.equal(await focused(), 'filter-feeds');
   await page.reload();

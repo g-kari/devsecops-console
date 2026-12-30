@@ -782,19 +782,22 @@ function initSettings(root, view, signal) {
       }
       result.hidden = false;
       result.setAttribute('aria-label', result.textContent);
-      // A deletion position only describes the unfiltered list.
-      if (result.matches('#list-feeds > li')) {
+      const deleted = result.matches('#list-feeds > li');
+      const feedURL = result.matches('#list-feeds .settings-entry a + [role="status"]') && result.previousElementSibling;
+      if (deleted || feedURL) {
         const filter = content.querySelector('#filter-feeds');
-        filter.addEventListener('input', () => { result.hidden = true; }, { once: true });
-        if (result.parentElement.querySelectorAll('.settings-entry').length >= 2) {
-          const shortcut = document.createElement('li');
+        // Only the deletion position depends on the unfiltered list.
+        if (deleted) filter.addEventListener('input', () => { result.hidden = true; }, { once: true });
+        if (result.closest('#list-feeds').querySelectorAll('.settings-entry').length >= 2) {
+          const shortcut = document.createElement(deleted ? 'li' : 'div');
           const back = document.createElement('button');
           back.type = 'button';
           back.className = 'btn btn-ghost btn-sm';
           back.textContent = '配信元の検索に戻る';
           back.addEventListener('click', () => filter.focus());
           shortcut.append(back);
-          result.before(shortcut);
+          // Keep the URL immediately before the toggle in keyboard order.
+          (feedURL || result).before(shortcut);
           filter.addEventListener('input', () => shortcut.remove(), { once: true });
           view.addEventListener('pagehide', () => shortcut.remove(), { once: true });
         }
