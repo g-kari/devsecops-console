@@ -85,7 +85,7 @@ func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {
 	srv.cfg.RSS = config.RSSConfig{
 		Enabled: true, RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90,
 	}
-	for _, suffix := range []string{"a", "b", "c"} {
+	for _, suffix := range []string{"a", "old", "c"} {
 		srv.cfg.RSS.Feeds = append(srv.cfg.RSS.Feeds, config.RSSFeed{
 			Name: "Shared", URL: "https://example.invalid/" + suffix, Enabled: true,
 		})
@@ -93,6 +93,7 @@ func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {
 	mux := http.NewServeMux()
 	handler := srv.Handler()
 	mux.Handle("GET /settings", handler)
+	mux.Handle("POST /settings/rss/{index}/edit", handler)
 	mux.Handle("POST /settings/rss/{index}/toggle", handler)
 	mux.Handle("POST /settings/rss/{index}/delete", handler)
 	server := httptest.NewServer(mux)
@@ -109,8 +110,8 @@ func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.ConfigRevision != 5 || saved.RSS.Enabled || len(saved.RSS.Feeds) != 0 {
-		t.Fatal("expected five changes ending with empty, disabled RSS")
+	if saved.ConfigRevision != 6 || saved.RSS.Enabled || len(saved.RSS.Feeds) != 0 {
+		t.Fatal("expected six changes ending with empty, disabled RSS")
 	}
 	boundary.mu.Lock()
 	defer boundary.mu.Unlock()

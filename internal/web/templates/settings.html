@@ -783,10 +783,11 @@ function initSettings(root, view, signal) {
       result.hidden = false;
       result.setAttribute('aria-label', result.textContent);
       const deleted = result.matches('#list-feeds > li');
+      const edited = result.matches('#list-feeds .settings-entry > [role="status"]');
       const feedURL = result.matches('#list-feeds .settings-entry a + [role="status"]') && result.previousElementSibling;
       // The first two repositories already reach search in one or two reverse Tabs.
       const repo = result.matches('#list-repos > li:nth-child(n+3) [role="status"]');
-      if (repo || deleted || feedURL) {
+      if (repo || deleted || edited || feedURL) {
         const filter = content.querySelector(repo ? '#filter-repos' : '#filter-feeds');
         // Only the deletion position depends on the unfiltered list.
         if (deleted) filter.addEventListener('input', () => { result.hidden = true; }, { once: true });
