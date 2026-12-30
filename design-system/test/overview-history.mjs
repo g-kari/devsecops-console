@@ -39,6 +39,19 @@ async function check(page, index, cached) {
   console.log(index + 1, { before, after, cached });
   assert.deepEqual(after, before);
   assert.equal(await active(page), href);
+  assert.equal(await page.locator('.console-severe-item [data-snapshot]:visible').count(), cached ? 8 : 0);
+  if (cached) {
+    await page.waitForFunction(() => window.snapshotFrames?.length === 2);
+    const frames = await page.evaluate(() => window.snapshotFrames);
+    console.log('restored notice', frames);
+    for (const { text, visible, clear } of frames) {
+      assert.match(text, /前回表示.*再読み込み/);
+      assert.ok(visible && clear);
+    }
+    assert.match(await page.locator('#severe-heading').innerText(), /前回表示/);
+    assert.match(await page.locator('main .finding-notice').first().innerText(), /最新.*再読み込み/);
+    assert.equal(await page.locator(selector).nth(index).getAttribute('aria-describedby'), 'overview-snapshot');
+  }
   const assets = page.locator('.console-severe-item a[href^="/assets/"]');
   for (const [key, offset, undo] of [['Tab', 0, 'Shift+Tab'], ['Shift+Tab', -1, 'Tab']]) {
     await page.keyboard.press(key);
@@ -68,8 +81,20 @@ async function guards(page) {
   assert.equal(await active(page), 'BODY');
 }
 
-async function run(browser, width, cached, javaScriptEnabled = true) {
-  const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: 'block', javaScriptEnabled });
+async function checkDensity(page) {
+  await page.goto(start);
+  const rows = page.locator('.console-severe-item');
+  const heights = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+  assert.equal(heights.length, 8);
+  assert.ok(heights.every(height => height <= 137), JSON.stringify(heights));
+  assert.ok(await rows.nth(2).evaluate(row => row.getBoundingClientRect().bottom <= innerHeight));
+  await page.keyboard.press('PageDown');
+  await page.waitForFunction(() => document.querySelector('.console-severe-item:last-of-type')
+    .getBoundingClientRect().bottom <= innerHeight);
+}
+
+async function run(browser, width, cached, javaScriptEnabled = true, colorScheme = 'light') {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: 'block', javaScriptEnabled, colorScheme });
   const blocked = [];
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -79,7 +104,21 @@ async function run(browser, width, cached, javaScriptEnabled = true) {
   });
   await page.addInitScript(() => {
     addEventListener('pageshow', e => {
+      if (!e.isTrusted) return;
       window.shown = e.persisted;
+      if (e.persisted && location.pathname === '/security') {
+        window.snapshotFrames = [];
+        const measure = () => {
+          const label = document.activeElement.closest('article').querySelector('[data-snapshot]');
+          const { left, right, top, bottom, width, height } = label.getBoundingClientRect();
+          const visible = width > 0 && height > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+          const clear = [left + 1, right - 1, left + width / 2].every(x =>
+            label.contains(document.elementFromPoint(x, top + height / 2)));
+          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear });
+        };
+        requestAnimationFrame(measure);
+        setTimeout(measure, 320);
+      }
       const mode = sessionStorage.mode;
       if (!mode || location.pathname !== '/security') return;
       delete sessionStorage.mode;
@@ -93,6 +132,7 @@ async function run(browser, width, cached, javaScriptEnabled = true) {
   });
   try {
     if (javaScriptEnabled) {
+      if (!cached && width === 1440 && browser.browserType() === chromium) await checkDensity(page);
       for (const index of [3, 7]) await check(page, index, cached);
       if (!cached && width === 390) await guards(page);
     } else {
@@ -123,9 +163,12 @@ for (const engine of [chromium, firefox]) {
 }
 
 if (process.env.DEVSECOPS_OVERVIEW_BFCACHE === '1') {
-  const browser = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.CHROME_PATH,
+    ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
-    for (const width of [390, 1440]) await run(browser, width, true);
+    for (const width of [320, 390, 1440]) {
+      for (const theme of ['light', 'dark']) await run(browser, width, true, true, theme);
+    }
   } finally {
     await browser.close();
   }
