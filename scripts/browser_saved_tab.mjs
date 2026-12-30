@@ -196,6 +196,14 @@ async function check(other, personal, pending, manual, mode) {
   } else if (manual) {
     assert.ok(await evaluate(back + ' === document.activeElement'));
   } else {
+    if (mode?.click) {
+      // Mouse activation can suppress :focus-visible even after focus moves to recovery.
+      const outline = await evaluate(`(() => {
+        const style = getComputedStyle(document.querySelector('#saved-refresh'));
+        return [style.outlineStyle, style.outlineWidth, style.outlineOffset];
+      })()`);
+      assert.deepEqual(outline, ['solid', '3px', '2px']);
+    }
     const state = await evaluate(`(() => {
       const button = document.querySelector('#saved-refresh');
       const notice = document.querySelector('#saved-access');
@@ -205,7 +213,8 @@ async function check(other, personal, pending, manual, mode) {
           rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= document.documentElement.clientWidth &&
           rect.top >= 0 && rect.bottom <= innerHeight;
       };
-      return { focused: button === document.activeElement && button.matches(':focus-visible:enabled'),
+      return { focused: button === document.activeElement && button.matches(':enabled') &&
+          (${!!mode?.click} || button.matches(':focus-visible')),
         visible: visible(button) && visible(notice) && button.getBoundingClientRect().bottom <= notice.getBoundingClientRect().top,
         viewport: [innerWidth, innerHeight] };
     })()`);
@@ -227,6 +236,11 @@ try {
       await check(other.targetId, personal, false, false, { width, theme, click });
     }
     for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
+      for (const manual of [false, true, 'wheel']) {
+        const mode = { width, theme, failure: true, click: true, wait: 100 };
+        console.log({ personal, width, theme, manual, click: true });
+        await check(other.targetId, personal, false, manual, mode);
+      }
       for (const [manual, wait] of [[false, 0], [false, 100], [true, 100], ['wheel', 100]]) {
         const mode = { width, theme, failure: true, wait };
         console.log({ personal, width, theme, manual, wait });
