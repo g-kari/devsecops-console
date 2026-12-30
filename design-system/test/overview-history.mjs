@@ -49,7 +49,7 @@ async function check(page, index, cached) {
     await checkSnapshot(page, '前回表示・最新値は再読み込み');
     assert.ok(n > 0);
     assert.equal(await gets(), n);
-    console.log('BFCache overview', page.viewportSize().width);
+    console.log('BFCache overview', page.viewportSize().width, index + 1);
     assert.match(await page.locator('#severe-heading').innerText(), /前回表示/);
     assert.match(await page.locator('main .finding-notice').first().innerText(), /最新.*再読み込み/);
     assert.equal(await page.locator(selector).nth(index).getAttribute('aria-describedby'), 'overview-snapshot');

@@ -62,14 +62,39 @@ for (const cached of representative ? [true] : [true, false]) {
         const summary = page.locator('.finding-work-summary strong');
         assert.equal(await summary.innerText(), '条件全体の更新候補 10件');
         assert.equal(await page.evaluate(() => window.noticeVisible()), false);
+        // Inactive tabs throttle animation frames. Keep the real Tab scroll
+        // in the foreground and wait for it to reach the link before testing
+        // stability (two stationary frames can also precede the scroll).
+        await page.bringToFront();
         await row.locator('summary').focus();
         await page.keyboard.press('Tab');
-        await (await link.elementHandle()).waitForElementState('stable');
-        if (cached) await link.evaluate(a => window.armSnapshot(a));
-        const before = await page.evaluate(() => [scrollY, document.activeElement.getBoundingClientRect().y]);
+        const target = await link.elementHandle();
+        await page.waitForFunction(async a => {
+          const start = a.getBoundingClientRect();
+          if (start.top < 0 || start.bottom > innerHeight) return false;
+          const y = scrollY;
+          for (let frame = 0; frame < 4; frame++) {
+            await new Promise(requestAnimationFrame);
+            const r = a.getBoundingClientRect();
+            if (scrollY !== y || r.x !== start.x || r.y !== start.y) return false;
+          }
+          return true;
+        }, target);
+        await target.waitForElementState('stable');
+        const before = await target.evaluate((a, cached) => {
+          const r = a.getBoundingClientRect();
+          if (document.activeElement !== a || r.top < 0 || r.bottom > innerHeight ||
+              r.left < 0 || r.right > innerWidth ||
+              !a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+            throw new Error('Expected the focused detail link in view before departure');
+          }
+          if (cached) window.armSnapshot(a);
+          return [scrollY, r.y];
+        }, cached);
         await page.keyboard.press('Enter');
         await page.waitForURL(href);
         const button = action => settings.getByRole('button', { name: name + action, exact: true });
+        await settings.bringToFront();
         await button(' を対象外にする').click();
         await button(' の監視を再開').waitFor();
         await page.bringToFront();
@@ -107,12 +132,13 @@ for (const cached of representative ? [true] : [true, false]) {
         assert.equal(await rows.count(), 9);
         assert.equal(await page.locator('.board-history').count(), 0);
         assert.deepEqual(await rows.locator('h3 a').allInnerTexts(), owners.filter(owner => owner !== name));
+        await settings.bringToFront();
         await button(' の監視を再開').click();
         await button(' を対象外にする').waitFor();
         await page.reload();
         assert.equal(await summary.innerText(), '条件全体の更新候補 10件');
         assert.equal(await row.locator('.finding-facts').textContent(), source);
-        if (cached) console.log('BFCache board', width);
+        if (cached) console.log('BFCache board', width, i + 1);
       }
       await context.close();
     }

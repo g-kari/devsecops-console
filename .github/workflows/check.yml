@@ -140,21 +140,23 @@ jobs:
             grep -q "^--- PASS: $test_name " "$RUNNER_TEMP/$test_name.log"
           }
           require_snapshots() {
-            local screen="$1" test_name="$2" width
-            shift 2
+            local screen="$1" rows="$2" test_name="$3" width row
+            shift 3
             require_browser_test "$test_name" "$@" DEVSECOPS_SNAPSHOT_CI=1
             # A passing history test alone does not prove the cached cases ran.
             for width in 320 1440; do
-              grep -Eq "^[[:space:]]+BFCache $screen $width$" "$RUNNER_TEMP/$test_name.log"
+              for row in $rows; do
+                grep -Eq "^[[:space:]]+BFCache $screen $width $row$" "$RUNNER_TEMP/$test_name.log"
+              done
             done
           }
           require_browser_test TestOverviewBrowser DEVSECOPS_OVERVIEW_BROWSER
-          require_snapshots overview TestOverviewHistoryBrowser DEVSECOPS_OVERVIEW_BROWSER DEVSECOPS_OVERVIEW_BFCACHE=1
+          require_snapshots overview "4 8" TestOverviewHistoryBrowser DEVSECOPS_OVERVIEW_BROWSER DEVSECOPS_OVERVIEW_BFCACHE=1
           require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestAssetPaginationSpacingBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
           require_browser_test TestFindingActionHistoryBrowser DEVSECOPS_BOARD_BROWSER
-          require_snapshots board TestFindingActionSnapshotBrowser DEVSECOPS_BOARD_BFCACHE
+          require_snapshots board 10 TestFindingActionSnapshotBrowser DEVSECOPS_BOARD_BFCACHE
           require_browser_test TestDeploymentDeletionBrowser DEVSECOPS_DEPLOYMENT_BROWSER
 
   windows-check:
