@@ -643,6 +643,7 @@ export const DeploymentEntry = {
       <h1>demo/checkout</h1>
       <p>quartz ／ CVE-2099-0001</p>
       <p class="field-hint">実画面で同じ環境の保存が競合すると、案内に環境名が出ます。対象が残っていれば Tab で「現在の配備情報を確認」を選び、Enter でその環境の配備版に移動できます。配備版と公開範囲の読み上げ名でも環境名を確認できます。</p>
+      <p class="field-hint">実画面で「この環境の入力を削除」を開き、確認文の環境名を照合してから「削除を確定」を選びます。どちらの操作も読み上げ名の末尾で環境を確認できます。</p>
       <div data-entries aria-live="polite"></div>
       <button class="btn btn-ghost" type="button"><span aria-hidden="true">＋ </span>環境を入力<span class="assistive">　demo/checkout quartz CVE-2099-0001</span>${identityContext(rows[2])}</button>
       <section class="deployment-entry" hidden>
