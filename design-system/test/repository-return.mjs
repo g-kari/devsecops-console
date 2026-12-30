@@ -1,7 +1,47 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
 
 const [origin, width] = process.argv.slice(2);
+async function checkFocusOutline() {
+  const gecko = await firefox.launch();
+  try {
+    const page = await gecko.newPage({ viewport: { width: Number(width), height: 800 }, serviceWorkers: 'block' });
+    const unexpected = [];
+    await page.route('**/*', route => {
+      const request = route.request();
+      if (new URL(request.url()).origin === origin && request.method() === 'GET') return route.continue();
+      unexpected.push(request.method());
+      return route.abort();
+    });
+    await page.goto(origin + '/settings#observed-repos');
+    const buttons = page.locator('#list-repos .settings-actions button');
+    const reverse = width === '1440';
+    await buttons.nth(reverse ? 2 : 0).focus();
+    // Leave room for the offset alone. Firefox considers the button itself visible.
+    const before = await buttons.nth(1).evaluate((button, reverse) => {
+      const rect = button.getBoundingClientRect();
+      scrollBy({ top: reverse ? rect.top - 2 : rect.bottom - innerHeight + 2, behavior: 'instant' });
+      const positioned = button.getBoundingClientRect();
+      return reverse ? positioned.top : innerHeight - positioned.bottom;
+    }, reverse);
+    assert.ok(Math.abs(before - 2) <= 1, `Expected 2px at the ${reverse ? 'top' : 'bottom'} edge before Tab, got ${before}px`);
+    await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
+    const edge = await buttons.nth(1).evaluate(button => {
+      const style = getComputedStyle(button);
+      return {
+        focused: button.matches(':focus-visible'),
+        space: Math.min(button.getBoundingClientRect().top, innerHeight - button.getBoundingClientRect().bottom),
+        outline: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+      };
+    });
+    assert.ok(edge.focused && edge.outline >= 5 && edge.space >= edge.outline, JSON.stringify(edge));
+    assert.deepEqual(unexpected, []);
+  } finally {
+    await gecko.close();
+  }
+}
+
+await checkFocusOutline();
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const context = await browser.newContext({
@@ -32,7 +72,10 @@ try {
   async function checkRows(state) {
     assert.deepEqual(await rows.evaluateAll(items => items.map(row => [
       row.querySelector('strong').textContent, row.querySelector('.settings-actions span').textContent,
-    ])), [['alpha/shared', '監視中'], ['bravo/shared', '監視中'], ['charlie/shared', state]]);
+    ])), [
+      ['alpha/shared', '監視中'], ['bravo/shared', '監視中'], ['charlie/shared', state],
+      ...['delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima'].map(owner => [owner + '/shared', '監視中']),
+    ]);
   }
   await page.goto(origin + '/settings#observed-repos');
   await checkRows('監視中');
