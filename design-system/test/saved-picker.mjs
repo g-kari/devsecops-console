@@ -7,9 +7,19 @@ const saved = origin + '/findings/saved';
 const browser = await firefox.launch();
 try {
   for (const width of [320, 1440]) {
-    const page = await browser.newPage({
-      viewport: { width, height: width === 320 ? 568 : 900 }, serviceWorkers: 'block',
-    });
+    await checkPicker(width, 'success');
+    await checkPicker(width, 'retry');
+    await checkPicker(width, 'manual');
+  }
+} finally {
+  await browser.close();
+}
+
+async function checkPicker(width, scenario) {
+  const page = await browser.newPage({
+    viewport: { width, height: width === 320 ? 568 : 900 }, serviceWorkers: 'block',
+  });
+  try {
     page.setDefaultTimeout(10000);
     const searches = [];
     await page.route('**/*', route => {
@@ -39,14 +49,45 @@ try {
     await query.click();
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
     assert.equal(await focusID(), 'saved-picker');
+    const catalog = saved + '/private';
+    const requests = [];
+    page.on('request', request => {
+      if (request.url() === catalog) requests.push(request.method());
+    });
+    const back = page.getByRole('link', { name: '対応一覧に戻る', exact: true });
     // Let Firefox paint the disabled picker even on a fast loopback response.
-    await page.route(saved + '/private', async route => {
+    await page.route(catalog, async route => {
       await page.locator('#saved-picker:disabled').waitFor();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      await route.continue();
+      if (scenario === 'manual') {
+        await page.keyboard.press('Shift+Tab');
+        assert.ok(await back.evaluate(link => link === document.activeElement));
+      }
+      if (scenario === 'success') return route.continue();
+      await route.fulfill({ status: 503 });
     }, { times: 1 });
-    const check = page.waitForResponse(saved + '/private');
+    const check = page.waitForResponse(catalog);
     await page.keyboard.press('ArrowUp');
+    if (scenario !== 'success') {
+      assert.equal((await check).status(), 503);
+      await page.getByText('保存状況を確認できません。一覧を再取得してください。', { exact: true }).waitFor();
+      assert.deepEqual(requests, ['GET']);
+      assert.deepEqual(searches, setup);
+      if (scenario === 'manual') {
+        assert.ok(await back.evaluate(link => link === document.activeElement));
+      } else {
+        assert.equal(await focusID(), 'saved-refresh');
+        const retry = page.waitForResponse(catalog);
+        await page.keyboard.press('Enter');
+        assert.equal((await retry).status(), 200);
+        await page.getByText('本人用の検索は 1 件です。', { exact: true }).waitFor();
+        assert.equal(await page.locator('#saved-catalog').isEnabled(), true);
+        assert.deepEqual(requests, ['GET', 'GET']);
+        assert.deepEqual(searches, setup);
+      }
+      console.log('PASS Firefox', width, scenario);
+      return;
+    }
     assert.equal((await check).status(), 200);
     // Wait for the restored term, not just the response headers.
     await page.waitForFunction(() => document.querySelector('#saved-q').value === 'browser');
@@ -58,9 +99,8 @@ try {
     await page.keyboard.press('Enter');
     await page.locator('#saved-result .finding-item-main h3 a').waitFor();
     assert.deepEqual(searches, [...setup, [results, 'browser']]);
+    console.log('PASS Firefox', width);
+  } finally {
     await page.close();
-    console.log('PASS Firefox ' + width);
   }
-} finally {
-  await browser.close();
 }
