@@ -22,6 +22,18 @@ const boardHistoryScript = `<script id="action-history" data-cfasync="false">
     history.replaceState({ ...history.state, boardDetail: link.closest('article').id }, '');
   });
   window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      const row = document.getElementById(history.state?.boardDetail) || document.activeElement.closest('article.finding-target');
+      const detail = row?.querySelector('.finding-jumps a:first-child');
+      const anchor = detail || document.querySelector('.finding-work-summary strong');
+      if (!anchor.nextElementSibling?.classList.contains('board-history')) {
+        const notice = document.createElement('strong');
+        notice.className = 'board-history';
+        notice.setAttribute('role', 'status');
+        anchor.after(notice);
+        notice.textContent = '履歴表示・再読み込みで最新に';
+      }
+    }
     if (!history.state?.boardDetail) return;
     const { boardDetail, ...rest } = history.state;
     history.replaceState(rest, '');
