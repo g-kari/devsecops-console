@@ -169,6 +169,7 @@ func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 			`id="feed-name-` + index + `" aria-label="フィード名` + target + `"`,
 			`id="feed-url-` + index + `" aria-label="RSS / Atom URL` + target + `"`,
 			`aria-label="編集を保存` + target + `">編集を保存（` + source + `）</button>`,
+			`type="reset" class="btn btn-ghost" aria-label="取り消す` + target + `">取り消す</button>`,
 		} {
 			if !strings.Contains(form, want) {
 				t.Errorf("%s: want %q", action, want)
