@@ -69,17 +69,27 @@ for (const cached of representative ? [true] : [true, false]) {
         await row.locator('summary').focus();
         await page.keyboard.press('Tab');
         const target = await link.elementHandle();
-        await page.waitForFunction(async a => {
-          const start = a.getBoundingClientRect();
-          if (start.top < 0 || start.bottom > innerHeight) return false;
-          const y = scrollY;
-          for (let frame = 0; frame < 4; frame++) {
-            await new Promise(requestAnimationFrame);
-            const r = a.getBoundingClientRect();
-            if (scrollY !== y || r.x !== start.x || r.y !== start.y) return false;
+        // Keep the predicate synchronous: Playwright treats a Promise as
+        // truthy even when it resolves to false. State stays in this page.
+        const motion = await target.evaluateHandle(link => ({ link, still: 0 }));
+        await page.waitForFunction(state => {
+          const a = state.link;
+          const r = a.getBoundingClientRect();
+          const visible = document.activeElement === a && r.top >= 0 && r.bottom <= innerHeight &&
+            r.left >= 0 && r.right <= innerWidth &&
+            a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          if (!visible) {
+            state.previous = undefined;
+            state.still = 0;
+            return false;
           }
-          return true;
-        }, target);
+          const position = [scrollX, scrollY, r.x, r.y];
+          const unchanged = position.every((v, i) => v === state.previous?.[i]);
+          state.previous = position;
+          state.still = unchanged ? state.still + 1 : 0;
+          return state.still >= 4;
+        }, motion, { polling: 'raf' });
+        await motion.dispose();
         await target.waitForElementState('stable');
         const before = await target.evaluate((a, cached) => {
           const r = a.getBoundingClientRect();
