@@ -20,7 +20,7 @@ async function checkFocusOutline() {
     // Leave room for the offset alone. Firefox considers the button itself visible.
     const before = await buttons.nth(1).evaluate((button, reverse) => {
       const rect = button.getBoundingClientRect();
-      scrollBy(0, reverse ? rect.top - 2 : rect.bottom - innerHeight + 2);
+      scrollBy({ top: reverse ? rect.top - 2 : rect.bottom - innerHeight + 2, behavior: 'instant' });
       const positioned = button.getBoundingClientRect();
       return reverse ? positioned.top : innerHeight - positioned.bottom;
     }, reverse);
