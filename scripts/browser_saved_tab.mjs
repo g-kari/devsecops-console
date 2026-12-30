@@ -27,6 +27,12 @@ async function until(condition, label) {
 }
 
 async function check(other, personal, pending, manual, mode) {
+  function pass() {
+    const scenario = mode
+      ? `width=${mode.width} theme=${mode.theme} click=${!!mode.click} failure=${!!mode.failure} wait=${mode.wait ?? 0}`
+      : 'switch';
+    console.log(`PASS Chrome personal=${personal} pending=${pending} manual=${manual} ${scenario}`);
+  }
   const { targetId } = await client.call('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await client.call('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => client.call(method, params, sessionId);
@@ -166,6 +172,7 @@ async function check(other, personal, pending, manual, mode) {
       await until(() => evaluate("!!document.querySelector('#saved-result .finding-item-main h3 a')"), 'manual search');
       assert.equal(await evaluate(link + '.href'), href);
       await client.call('Target.closeTarget', { targetId });
+      pass();
       return;
     }
   } else {
@@ -226,29 +233,26 @@ async function check(other, personal, pending, manual, mode) {
     assert.deepEqual(calls, [catalog, result, catalog, catalog]);
   }
   await client.call('Target.closeTarget', { targetId });
+  pass();
 }
 
 try {
   const other = await client.call('Target.createTarget', { url: 'about:blank' });
   for (const personal of [true, false]) {
     for (const width of [320, 1440]) for (const theme of ['light', 'dark']) for (const click of [false, true]) {
-      console.log({ personal, width, theme, click });
       await check(other.targetId, personal, false, false, { width, theme, click });
     }
     for (const width of [320, 1440]) for (const theme of ['light', 'dark']) {
       for (const manual of [false, true, 'wheel']) {
         const mode = { width, theme, failure: true, click: true, wait: 100 };
-        console.log({ personal, width, theme, manual, click: true });
         await check(other.targetId, personal, false, manual, mode);
       }
       for (const [manual, wait] of [[false, 0], [false, 100], [true, 100], ['wheel', 100]]) {
         const mode = { width, theme, failure: true, wait };
-        console.log({ personal, width, theme, manual, wait });
         await check(other.targetId, personal, false, manual, mode);
       }
     }
     for (const [pending, manual] of [[false, false], [true, false], [false, true], [true, true]]) {
-      console.log({ personal, pending, manual });
       await check(other.targetId, personal, pending, manual);
     }
   }

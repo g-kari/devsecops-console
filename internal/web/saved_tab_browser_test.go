@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,4 +58,44 @@ func TestSavedTabBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("saved tab browser: %v", err)
 	}
+	remaining := savedTabChromeCases()
+	for line := range strings.Lines(string(out)) {
+		key := strings.TrimSpace(line)
+		if !remaining[key] {
+			t.Fatalf("unexpected or duplicate Chrome result: %q", key)
+		}
+		delete(remaining, key)
+	}
+	for missing := range remaining {
+		t.Fatalf("%d Chrome cases incomplete, including %q", len(remaining), missing)
+	}
+}
+
+// Keep the expected matrix independent of the browser script's iteration.
+func savedTabChromeCases() map[string]bool {
+	cases := make(map[string]bool)
+	flags := []bool{false, true}
+	for _, personal := range flags {
+		for _, pending := range flags {
+			for _, manual := range flags {
+				cases[fmt.Sprintf("PASS Chrome personal=%t pending=%t manual=%t switch", personal, pending, manual)] = true
+			}
+		}
+		for _, width := range []int{320, 1440} {
+			for _, theme := range []string{"light", "dark"} {
+				add := func(manual string, click, failure bool, wait int) {
+					cases[fmt.Sprintf("PASS Chrome personal=%t pending=false manual=%s width=%d theme=%s click=%t failure=%t wait=%d",
+						personal, manual, width, theme, click, failure, wait)] = true
+				}
+				for _, click := range flags {
+					add("false", click, false, 0)
+					for _, manual := range []string{"false", "true", "wheel"} {
+						add(manual, click, true, 100)
+					}
+				}
+				add("false", false, true, 0)
+			}
+		}
+	}
+	return cases
 }
