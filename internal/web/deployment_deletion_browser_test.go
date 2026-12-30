@@ -159,11 +159,18 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
+	identity := newRepositoryIdentityServer(t)
+	defer identity.Close()
+	identityWidth := "320"
+	if width == "1440" {
+		identityWidth = "640"
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/repository-return.mjs", server.URL, width)
+	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/repository-return.mjs", server.URL, width, identity.URL)
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "Repository return passed "+width {
+	want := "Repository identity passed firefox " + identityWidth + "\nRepository identity passed chromium " + identityWidth + "\nRepository return passed " + width
+	if err != nil || strings.TrimSpace(string(out)) != want {
 		t.Fatalf("repository return incomplete: %v\n%s", err, out)
 	}
 	saved, err := config.Load(srv.cfgPath)
@@ -184,4 +191,32 @@ func checkRepositoryReturn(t *testing.T, width string, completed map[string]bool
 		t.Fatalf("unexpected external operations: %v", boundary.calls)
 	}
 	completed[width] = true
+}
+
+func newRepositoryIdentityServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv, db, boundary := newSettingsBrowserServer(t)
+	srv.cfg.Targets = nil
+	repo := strings.Repeat("w", 92) + "END12345"
+	for _, suffix := range []string{"a", "b", "c", "d"} {
+		owner := strings.Repeat("m", 38) + suffix
+		target := config.Target{Owner: owner}
+		if suffix == "c" {
+			target.Excludes = []string{repo}
+		}
+		srv.cfg.Targets = append(srv.cfg.Targets, target)
+		if _, err := db.SaveObservedWithError(t.Context(), &model.AlertRecord{Alert: model.Alert{Owner: owner, Repo: repo, Number: 1, State: "open"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /settings", srv.Handler())
+	t.Cleanup(func() {
+		boundary.mu.Lock()
+		defer boundary.mu.Unlock()
+		if len(boundary.calls) != 0 {
+			t.Fatal(boundary.calls)
+		}
+	})
+	return httptest.NewServer(mux)
 }

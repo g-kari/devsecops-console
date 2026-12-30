@@ -891,10 +891,36 @@ function initSettings(root, view, signal) {
     const button = target.getBoundingClientRect();
     const style = view.getComputedStyle(target);
     const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-    if ((button.top < ring || button.bottom + ring > view.innerHeight ||
-        row.querySelector('strong').getBoundingClientRect().top < 0) && row.offsetHeight <= view.innerHeight) {
-      row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const name = row.querySelector('strong');
+    const path = name.getBoundingClientRect();
+    const top = Math.min(path.top, button.top - ring);
+    const bottom = Math.max(path.bottom, button.bottom + ring);
+    if (row.offsetHeight <= view.innerHeight) {
+      if (top < 0 || bottom > view.innerHeight) {
+        row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+      return;
     }
+    if (bottom - top <= view.innerHeight) {
+      if (top < 0) view.scrollBy({ top: Math.floor(top), behavior: 'instant' });
+      else if (bottom > view.innerHeight) view.scrollBy({ top: Math.ceil(bottom - view.innerHeight), behavior: 'instant' });
+      return;
+    }
+    // In two columns the path continues below the action. Put the hint next to it.
+    const hint = repos.ownerDocument.createElement('div');
+    const { owner, repo } = target.form.elements;
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = owner.value + '/' + (repo.value.length > 8 ? '…' + repo.value.slice(-8) : repo.value);
+    if (button.top < path.bottom) {
+      name.before(hint);
+      // Inserting above the path can move the scroll anchor on reverse Tab.
+      const start = Math.min(hint.getBoundingClientRect().top, target.getBoundingClientRect().top - ring);
+      view.scrollBy({ top: Math.floor(start), behavior: 'instant' });
+    } else {
+      name.parentElement.append(hint);
+      view.scrollBy({ top: Math.ceil(target.getBoundingClientRect().bottom + ring - view.innerHeight), behavior: 'instant' });
+    }
+    target.addEventListener('blur', () => hint.remove(), { once: true });
   });
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');

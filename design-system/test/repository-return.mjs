@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
+import { checkIdentity } from './repository-identity.mjs';
 
-const [origin, width] = process.argv.slice(2);
+// Reuse both browsers and split the stacked and side-by-side checks across runs.
+const [origin, width, identityOrigin] = process.argv.slice(2);
+const identityWidth = width === '320' ? 320 : 640;
 async function checkFocusOutline() {
   const gecko = await firefox.launch();
   try {
@@ -36,6 +39,7 @@ async function checkFocusOutline() {
     });
     assert.ok(edge.focused && edge.outline >= 5 && edge.space >= edge.outline, JSON.stringify(edge));
     assert.deepEqual(unexpected, []);
+    await checkIdentity(gecko, identityOrigin, identityWidth);
   } finally {
     await gecko.close();
   }
@@ -114,6 +118,7 @@ try {
     assert.deepEqual(posts, expected);
   }
   assert.deepEqual(blocked, []);
+  await checkIdentity(browser, identityOrigin, identityWidth);
   console.log('Repository return passed ' + width);
 } finally {
   await browser.close();
