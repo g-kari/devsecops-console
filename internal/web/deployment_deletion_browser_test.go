@@ -21,6 +21,7 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 		t.Skip("requires design-system Playwright and Chromium")
 	}
 	// CI checks the parent PASS. Run also returns true for skipped subtests.
+	deletionCompleted := make(map[string]bool)
 	repoCompleted := make(map[string]bool)
 	rssCompleted := make(map[string]bool)
 	for _, width := range []string{"320", "1440"} {
@@ -58,12 +59,14 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "node", "../../design-system/test/deployment-deletion.mjs", server.URL, id, width, b)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Errorf("deployment deletion: %v\n%s", err, out)
+			out, err := cmd.CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != "Deployment deletion passed "+width {
+				t.Fatalf("deployment deletion incomplete: %v\n%s", err, out)
 			}
 			if after := rows(); len(after) != 1 || after[0] != before[0] {
 				t.Fatalf("expected only unchanged A %+v, got %+v", before[0], after)
 			}
+			deletionCompleted[width] = true
 		})
 		t.Run("Repositories/"+width, func(t *testing.T) {
 			checkRepositoryReturn(t, width, repoCompleted)
@@ -73,6 +76,9 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 		})
 	}
 	for _, required := range []string{"320", "1440"} {
+		if !deletionCompleted[required] {
+			t.Errorf("deployment deletion did not complete at width %s", required)
+		}
 		if !repoCompleted[required] {
 			t.Errorf("repository return did not complete at width %s", required)
 		}
