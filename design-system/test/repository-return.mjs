@@ -1,7 +1,44 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
 
 const [origin, width] = process.argv.slice(2);
+async function checkFocusOutline() {
+  const gecko = await firefox.launch();
+  try {
+    const page = await gecko.newPage({ viewport: { width: Number(width), height: 800 }, serviceWorkers: 'block' });
+    const unexpected = [];
+    await page.route('**/*', route => {
+      const request = route.request();
+      if (new URL(request.url()).origin === origin && request.method() === 'GET') return route.continue();
+      unexpected.push(request.method());
+      return route.abort();
+    });
+    await page.goto(origin + '/settings#observed-repos');
+    const buttons = page.locator('#list-repos .settings-actions button');
+    const reverse = width === '1440';
+    await buttons.nth(reverse ? 2 : 0).focus();
+    // Leave room for the offset alone. Firefox considers the button itself visible.
+    await buttons.nth(1).evaluate((button, reverse) => {
+      const rect = button.getBoundingClientRect();
+      scrollBy(0, reverse ? rect.top - 2 : rect.bottom - innerHeight + 2);
+    }, reverse);
+    await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
+    const edge = await buttons.nth(1).evaluate(button => {
+      const style = getComputedStyle(button);
+      return {
+        focused: button.matches(':focus-visible'),
+        space: Math.min(button.getBoundingClientRect().top, innerHeight - button.getBoundingClientRect().bottom),
+        outline: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+      };
+    });
+    assert.ok(edge.focused && edge.outline >= 5 && edge.space >= edge.outline, JSON.stringify(edge));
+    assert.deepEqual(unexpected, []);
+  } finally {
+    await gecko.close();
+  }
+}
+
+await checkFocusOutline();
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const context = await browser.newContext({
