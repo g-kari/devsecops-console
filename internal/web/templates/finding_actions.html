@@ -17,7 +17,7 @@
 {{end}}
 <div class="finding-work-summary">
   <strong>条件全体の更新候補 {{.TotalCandidates}}件</strong>
-  <span>このページの更新候補 {{.Candidates}}件</span>
+  <span{{if not .Total}} id="empty-page-count"{{end}}>このページの更新候補 {{.Candidates}}件</span>
   <span>表示中の記録 {{.Count}}件 ／ 条件に合う記録 全{{.Total}}件</span>
 </div>
 <p class="finding-section-note">候補件数から更新の可否や解消数は判断できません。手入力の配備情報は集計や照合には使いません。</p>
@@ -119,6 +119,19 @@
         link.focus({ preventScroll: true });
       }
     });
+  });
+</script>
+{{else if not .Total}}
+<script id="empty-action-history" data-cfasync="false">
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    const count = document.getElementById('empty-page-count');
+    if (!count) return;
+    const notice = document.createElement('strong');
+    notice.className = 'board-history';
+    notice.setAttribute('role', 'status');
+    count.replaceWith(notice);
+    notice.textContent = '履歴表示・再読み込みで最新に';
   });
 </script>
 {{end}}

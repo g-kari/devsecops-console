@@ -50,6 +50,34 @@ const boardHistoryScript = `<script id="action-history" data-cfasync="false">
   });
 </script>`
 
+const emptyBoardHistoryScript = `<script id="empty-action-history" data-cfasync="false">
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    const count = document.getElementById('empty-page-count');
+    if (!count) return;
+    const notice = document.createElement('strong');
+    notice.className = 'board-history';
+    notice.setAttribute('role', 'status');
+    count.replaceWith(notice);
+    notice.textContent = '履歴表示・再読み込みで最新に';
+  });
+</script>`
+
+func TestEmptyBoardPinsHistoryNoticeOnlyOnSuccess(t *testing.T) {
+	srv, _ := newFindingsAPITestServer(t)
+	for _, path := range []string{"/findings/actions", "/findings/actions?cve=CVE-2099-0001"} {
+		body := nativeConsoleRequest(t, srv, http.MethodGet, path, http.StatusOK)
+		if !strings.Contains(body, emptyBoardCount) {
+			t.Errorf("%s: missing empty page count for history notice", path)
+		}
+	}
+	for _, status := range []int{http.StatusBadRequest, http.StatusInternalServerError} {
+		if nativeScriptsAllowed(http.MethodGet, "/findings/actions", status, emptyBoardCount+emptyBoardHistoryScript) {
+			t.Errorf("history helper accepted on HTTP %d", status)
+		}
+	}
+}
+
 // Run with DEVSECOPS_BOARD_BROWSER=1 and design-system Playwright, Firefox and Chromium installed.
 func TestFindingActionHistoryBrowser(t *testing.T) {
 	if os.Getenv("DEVSECOPS_BOARD_BROWSER") != "1" {
