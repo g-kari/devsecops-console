@@ -81,6 +81,18 @@ async function guards(page) {
   assert.equal(await active(page), 'BODY');
 }
 
+async function checkDensity(page) {
+  await page.goto(start);
+  const rows = page.locator('.console-severe-item');
+  const heights = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+  assert.equal(heights.length, 8);
+  assert.ok(heights.every(height => height <= 137), JSON.stringify(heights));
+  assert.ok(await rows.nth(2).evaluate(row => row.getBoundingClientRect().bottom <= innerHeight));
+  await page.keyboard.press('PageDown');
+  await page.waitForFunction(() => document.querySelector('.console-severe-item:last-of-type')
+    .getBoundingClientRect().bottom <= innerHeight);
+}
+
 async function run(browser, width, cached, javaScriptEnabled = true, colorScheme = 'light') {
   const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: 'block', javaScriptEnabled, colorScheme });
   const blocked = [];
@@ -120,6 +132,7 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
   });
   try {
     if (javaScriptEnabled) {
+      if (!cached && width === 1440 && browser.browserType() === chromium) await checkDensity(page);
       for (const index of [3, 7]) await check(page, index, cached);
       if (!cached && width === 390) await guards(page);
     } else {
@@ -153,7 +166,7 @@ if (process.env.DEVSECOPS_OVERVIEW_BFCACHE === '1') {
   const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.CHROME_PATH,
     ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       for (const theme of ['light', 'dark']) await run(browser, width, true, true, theme);
     }
   } finally {

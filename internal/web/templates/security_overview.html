@@ -19,8 +19,10 @@
    <div>
      <h3><a href="/findings/{{.ID}}">{{template "findingSubject" .}}{{with overviewAlertNumber .}}<span class="assistive">　アラート {{.}}</span>{{end}}{{template "findingLinkContext" .}}</a></h3>
      <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}Asset 詳細{{end}}</a>
-     <p class="finding-caption">{{findingOrUnknown .Source}} / {{findingOrUnknown .SourceFindingID}}</p>
-     <p class="finding-caption">最終検出 (UTC): {{findingTime .LastSeen}}</p>
+     <div class="console-severe-meta">
+       <p class="finding-caption">{{findingOrUnknown .Source}} / {{findingOrUnknown .SourceFindingID}}</p>
+       <p class="finding-caption">最終検出 (UTC): {{findingTime .LastSeen}}</p>
+     </div>
    </div>
  </article>
  {{else}}
