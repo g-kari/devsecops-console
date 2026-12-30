@@ -71,3 +71,4 @@ try {
 } finally {
   await browser.close();
 }
+console.log('Deployment deletion passed ' + width);
