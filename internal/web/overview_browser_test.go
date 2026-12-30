@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -86,7 +88,23 @@ func TestOverviewHistoryBrowser(t *testing.T) {
 	for i := 1; i <= 8; i++ {
 		seedConsoleDependabot(t, db, fmt.Sprintf("service%d", i), i, fmt.Sprintf("CVE-2099-%04d", i))
 	}
-	server, audit := browserQAServer(t, srv, false)
+	fixture, audit := browserQAServer(t, srv, false)
+	var gets atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gets":
+			if _, err := fmt.Fprint(w, gets.Load()); err != nil {
+				t.Errorf("write overview GET count: %v", err)
+			}
+			return
+		case "/security":
+			if r.Method == http.MethodGet {
+				gets.Add(1)
+			}
+		}
+		fixture.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/overview-history.mjs", server.URL).CombinedOutput()

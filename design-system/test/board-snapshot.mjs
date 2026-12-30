@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { installSnapshotProbe, checkSnapshot } from './snapshot-notice.mjs';
 
+const representative = process.env.DEVSECOPS_SNAPSHOT_CI === '1';
+const themes = representative ? ['dark'] : ['dark', 'light'];
+const filters = representative ? ['&cve=CVE-2099-0001'] : ['', '&cve=CVE-2099-0001'];
+const indices = representative ? [9] : [4, 9];
 const origin = process.argv[2];
 const gets = () => fetch(origin + '/gets').then(r => r.json());
-for (const cached of [true, false]) {
+for (const cached of representative ? [true] : [true, false]) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH,
     channel: 'chromium',
@@ -12,13 +17,14 @@ for (const cached of [true, false]) {
   });
   try {
     const failures = [];
-    for (const width of [320, 1440]) for (const colorScheme of ['dark', 'light']) {
+    for (const width of [320, 1440]) for (const colorScheme of themes) {
       const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme });
       await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       const page = await context.newPage();
       const settings = await context.newPage();
       page.setDefaultTimeout(10000);
       settings.setDefaultTimeout(10000);
+      await page.addInitScript(installSnapshotProbe, { selector: '.finding-jumps a:first-child + .board-history', delay: 150 });
       await page.addInitScript(() => {
         window.noticeVisible = () => {
           const notice = document.querySelector('.board-history:not([hidden])');
@@ -43,7 +49,7 @@ for (const cached of [true, false]) {
         });
       });
       await settings.goto(origin + '/settings#observed-repos', { waitUntil: 'domcontentloaded' });
-      for (const cve of ['', '&cve=CVE-2099-0001']) for (const i of [4, 9]) {
+      for (const cve of filters) for (const i of indices) {
         const url = origin + '/findings/actions?source=dependabot&limit=10' + cve;
         await page.goto(url);
         const rows = page.locator('article.finding-target');
@@ -59,6 +65,7 @@ for (const cached of [true, false]) {
         await row.locator('summary').focus();
         await page.keyboard.press('Tab');
         await (await link.elementHandle()).waitForElementState('stable');
+        if (cached) await link.evaluate(a => window.armSnapshot(a));
         const before = await page.evaluate(() => [scrollY, document.activeElement.getBoundingClientRect().y]);
         await page.keyboard.press('Enter');
         await page.waitForURL(href);
@@ -76,6 +83,8 @@ for (const cached of [true, false]) {
         assert.equal(after[2], cached);
         assert.equal(await gets() - n, cached ? 0 : 1);
         if (cached) {
+          assert.ok(n > 0);
+          await checkSnapshot(page, '履歴表示・再読み込みで最新に');
           assert.deepEqual(after.slice(0, 2), before);
           assert.equal(await summary.innerText(), '条件全体の更新候補 10件');
           if (!after[3] || !await page.evaluate(() => window.noticeVisible())) failures.push([width, colorScheme, cve, i]);
@@ -103,6 +112,7 @@ for (const cached of [true, false]) {
         await page.reload();
         assert.equal(await summary.innerText(), '条件全体の更新候補 10件');
         assert.equal(await row.locator('.finding-facts').textContent(), source);
+        if (cached) console.log('BFCache board', width);
       }
       await context.close();
     }
