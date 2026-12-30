@@ -31,8 +31,25 @@ try {
   await entry(page).locator('[name=version]').fill('stale');
   const other = await context.newPage();
   await other.goto(page.url());
-  await entry(other).locator('summary').click();
-  await entry(other).locator('[value=delete]').click();
+  // With both confirmations open, each action must identify its own environment.
+  const environments = [b.slice(0, -1) + 'A', b];
+  for (const env of environments) {
+    const row = other.locator('.deployment-entry').filter({ hasText: env });
+    await row.locator('summary').press('Enter');
+    await other.keyboard.press('Tab');
+    assert(await row.locator('[value=delete]:focus').count());
+    await other.keyboard.press('Shift+Tab');
+    assert(await row.locator('summary:focus').count());
+  }
+  assert.deepEqual(posts, []);
+  const client = await context.newCDPSession(other);
+  const { nodes } = await client.send('Accessibility.getFullAXTree');
+  const actions = nodes.filter(n => ['DisclosureTriangle', 'button'].includes(n.role.value))
+    .map(n => n.name.value.replace(/\s+/g, ' ')).filter(name => name.includes('削除'));
+  assert.deepEqual(actions.sort(), environments.flatMap(env => [
+    'この環境の入力を削除 ' + env, '削除を確定 ' + env,
+  ]).sort());
+  await other.getByRole('button', { name: '削除を確定 ' + b, exact: true }).press('Enter');
   await other.waitForURL(detail + '#deployment');
   await page.bringToFront();
   const conflict = page.waitForResponse(r => r.request().method() === 'POST');

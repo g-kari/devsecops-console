@@ -38,13 +38,13 @@
         <button type="submit" class="btn btn-primary">{{.Environment}}を保存</button>
       </form>
       <details class="deployment-remove">
-        <summary>この環境の入力を削除</summary>
+        <summary>この環境の入力を削除<span class="assistive">　{{.Environment}}</span></summary>
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="revision" value="{{.Revision}}">
           <input type="hidden" name="environment" value="{{.Environment}}">
           <p>この案件の「{{.Environment}}」の手入力を削除します。元の検出記録は残ります。</p>
-          <button type="submit" name="operation" value="delete" class="btn btn-ghost">削除を確定</button>
+          <button type="submit" name="operation" value="delete" class="btn btn-ghost">削除を確定<span class="assistive">　{{.Environment}}</span></button>
         </form>
       </details>
     </section>
