@@ -969,7 +969,7 @@
     .deployment-remove summary { padding-block: .75rem; cursor: pointer; }
     /* Finish keyboard scrolling before confirmation, leaving room for the action on short screens. */
     html:has(.deployment-remove[open]) { scroll-behavior: auto; }
-    .deployment-remove button { color: var(--color-danger); scroll-margin-block-start: min(10rem, 65vh); }
+    .deployment-remove button { color: var(--color-danger); scroll-margin-block: min(10rem, 65vh) 1rem; }
     @media (max-width: 820px) {
       .deployment-fields { grid-template-columns: minmax(0,1fr); }
       .deployment-edit, .finding-list-header .page-actions a { padding-block: .65rem; }

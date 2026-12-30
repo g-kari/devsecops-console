@@ -18,7 +18,7 @@ import (
 
 func TestDeploymentDeletionBrowser(t *testing.T) {
 	if os.Getenv("DEVSECOPS_DEPLOYMENT_BROWSER") != "1" {
-		t.Skip("requires design-system Playwright and Chromium")
+		t.Skip("requires design-system Playwright, Chromium and Firefox")
 	}
 	// CI checks the parent PASS. Run also returns true for skipped subtests.
 	deletionCompleted := make(map[string]bool)
