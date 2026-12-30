@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +45,14 @@ func TestSavedTabBrowser(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "node", "../../scripts/browser_saved_tab.mjs", server.URL, t.TempDir()).CombinedOutput()
+	// Require both Firefox cases even if the script exits successfully without running them.
+	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/saved-picker.mjs", server.URL).CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil || strings.TrimSpace(string(out)) != "PASS Firefox 320\nPASS Firefox 1440" {
+		t.Fatalf("Firefox saved picker did not complete both widths (exit error: %v)", err)
+	}
+
+	out, err = exec.CommandContext(ctx, "node", "../../scripts/browser_saved_tab.mjs", server.URL, t.TempDir()).CombinedOutput()
 	t.Logf("%s", out)
 	if err != nil {
 		t.Fatalf("saved tab browser: %v", err)
