@@ -15,8 +15,14 @@
   const name = () => nameInput.value.trim().normalize('NFC');
   let pending;
   let activeSearch;
+  let returnPicker;
 
   function cancel() {
+    returnPicker = null;
+    if (version) {
+      element('catalog-notice').textContent = '';
+      element('picker-notice').textContent = '';
+    }
     pending?.controller.abort();
     pending = null;
     activeSearch = null;
@@ -262,11 +268,16 @@
       if (pending !== request) return;
       const fragment = new DOMParser().parseFromString(html, 'text/html').getElementById('saved-result');
       if (!fragment) throw new Error();
+      const resume = personal && (item || action === 'save' || action === 'recall');
       for (const link of fragment.querySelectorAll('a')) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
+        if (resume) link.setAttribute('aria-describedby', 'saved-tab-hint');
       }
       output.replaceChildren(fragment);
+      if (resume) {
+        element('tab-hint').textContent = '別タブに移ってこの画面が非表示になると、結果と入力が消えます。戻ったら保存済みの条件を選び直してください。';
+      }
       activeSearch = item;
       if (personal && action !== 'history' && (item || window.history.state?.search)) {
         window.history.pushState(item ? { search: item.id, offset } : null, '');
@@ -421,6 +432,16 @@
       // Both notices can shift the scroll anchor. Compare while the same one is visible.
       const watch = returningFromResults && active === document.body;
       const top = watch && window.scrollY;
+      // During a normal return, Chrome can adjust scrollY as the removed results settle.
+      // Yield to user input even when it does not move focus (e.g. a wheel gesture).
+      let resume = watch && returningFromResults.picker;
+      const guard = resume ? new AbortController() : null;
+      if (guard) {
+        const stop = () => { resume = null; };
+        for (const type of ['keydown', 'pointerdown', 'wheel', 'touchstart']) {
+          window.addEventListener(type, stop, { passive: true, signal: guard.signal });
+        }
+      }
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -482,6 +503,14 @@
         transfer = null;
         buttons();
         access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
+        if (resume && !message && !resume.disabled && !document.hidden && document.activeElement === document.body) {
+          const notice = resume === catalog ? element('catalog-notice') : element('picker-notice');
+          notice.textContent = resume === catalog
+            ? '結果を消去しました。保存した検索を選び、「自分の検索を実行」を押してください。'
+            : '結果を消去しました。保存した条件を選び、「保存条件で再検索」を押してください。';
+          resume.focus({ preventScroll: true });
+          resume.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
@@ -498,6 +527,8 @@
             refresh.scrollIntoView({ block: 'center', behavior: 'instant' });
           }
         }
+      } finally {
+        guard?.abort();
       }
       if (refocus && document.activeElement === access) {
         (catalog.disabled ? element('refresh') : catalog).focus();
@@ -551,7 +582,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         // Leaving during a search also clears the controls near the reader.
-        leftResults = !!pending || !!output.lastElementChild;
+        leftResults = pending || output.lastElementChild ? { picker: returnPicker } : null;
         suspend();
         return;
       }
@@ -609,6 +640,10 @@
     }
   });
   output.addEventListener('click', event => {
+    if (personal && event.isTrusted && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+        event.target.closest('h3 a[aria-describedby="saved-tab-hint"]')) {
+      returnPicker = activeSearch ? element('catalog') : picker.value ? picker : null;
+    }
     const button = event.target.closest('button[data-offset]');
     if (button) search('page', Number(button.dataset.offset), activeSearch);
   });

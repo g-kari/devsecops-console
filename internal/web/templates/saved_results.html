@@ -10,6 +10,7 @@
   {{with .Filters.Assignment}}<p class="finding-section-note">調査案件　{{if eq . "assigned"}}担当あり{{else}}担当未設定{{end}}</p>{{end}}
   <p class="finding-section-note">「指標と記録」で KEV・EPSS の鮮度を確認できます。公表と観測がともに参照時刻から過去72時間以内なら Fresh です。証拠がない場合は不明です。古い KEV 掲載は過去の記録です。</p>
   {{if .Query.CaseOrder}}{{template "caseOrderNote" .}}{{end}}
+  <div class="finding-section-note" id="saved-tab-hint"></div>
   {{if .Groups}}
     {{range .Groups}}
       <section aria-label="{{.Label}}">
