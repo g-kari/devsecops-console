@@ -721,8 +721,9 @@
     .console-record-list .finding-facts { margin-top: 12px; }
     .console-result-meta { margin: 12px 0; color: var(--color-muted); font-size: .85rem; }
     .console-record-kind { margin-top: 10px; color: var(--color-muted); font-size: .8rem; }
-    .console-severe-item { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--color-border); }
-    .console-severe-item { align-items: start; overflow-wrap: anywhere; }
+    .console-severe-item { padding: 16px 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+    .console-severe-status { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); font-size: .875rem; }
+    .console-severe-status .badge { flex: none; }
     .console-severe-item h3 { font-size: 1rem; margin-block-end: .375rem; }
     .console-severe-item h3 a { display: block; text-decoration: none; }
     .console-severe-item h3 a:is(:focus-visible, :hover) strong { text-decoration: underline; }

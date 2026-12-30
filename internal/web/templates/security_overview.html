@@ -12,7 +12,10 @@
  <section class="card" aria-labelledby="severe-heading"><div class="section-heading"><h2 id="severe-heading">重大な Active Findings</h2></div>{{if eq displaydetail "simple"}}<details class="display-help"><summary>補足説明</summary>{{end}}<p class="finding-section-note">Critical、High の順に、同じ severity では最終検出が新しい順。最大 8 件。優先度スコアや対応期限ではありません。</p>{{if eq displaydetail "simple"}}</details>{{end}}
  {{range .Overview.Severe}}
  <article class="console-severe-item">
-   <div><span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span><span hidden data-snapshot><span class="finding-caption">前回<br>表示</span></span></div>
+   <div class="console-severe-status">
+     <span class="badge {{findingSeverityClass .Severity}}">{{.Severity}}</span>
+     <span hidden data-snapshot>前回表示・最新値は再読み込み</span>
+   </div>
    <div>
      <h3><a href="/findings/{{.ID}}">{{template "findingSubject" .}}{{with overviewAlertNumber .}}<span class="assistive">　アラート {{.}}</span>{{end}}{{template "findingLinkContext" .}}</a></h3>
      <a href="/assets/{{.AssetID}}">{{if .AssetNativeID}}{{.AssetNativeID}}{{else}}Asset 詳細{{end}}</a>
