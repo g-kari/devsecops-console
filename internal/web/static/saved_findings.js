@@ -91,12 +91,13 @@
 
   async function restore(recall = false) {
     const key = picker.value;
-    const refocus = personal && recall && document.activeElement === element('recall');
+    const origin = recall ? element('recall') : picker;
+    const refocus = personal && document.activeElement === origin;
     if (personal && saved.has(key)) {
       // Recheck before exposing a local term or using it for a new search.
-      // The session check disables the rerun button until the selection is restored.
+      // Firefox loses the tab position when the check disables the focused picker.
       const loading = personal.load();
-      if (refocus) element('access').focus();
+      if (refocus) element('access').focus({ preventScroll: !recall });
       const ready = await loading;
       if (ready === undefined) return; // A newer catalog request took over.
       if (refocus && document.activeElement === element('access') && !saved.has(key)) {
@@ -111,7 +112,7 @@
     }
     applyTemporary(key, selected, key);
     describe();
-    if (refocus && document.activeElement === element('access')) element('recall').focus();
+    if (refocus && document.activeElement === element('access')) origin.focus();
     if (recall) search('recall');
   }
 
