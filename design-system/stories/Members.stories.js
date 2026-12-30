@@ -9,7 +9,7 @@ function addFeeds(page) {
     const target = `（配信元${i + 1}「${name}」）`;
     const url = 'https://example.org/' + i;
     return `<li class="settings-entry">
-      <div><strong>${name}</strong><br><a href="#rss-feeds">${url}</a></div>
+      <div>配信元${i + 1} <strong>${name}</strong><br><a href="#rss-feeds">${url}</a></div>
       <details class="settings-editor">
         <summary aria-label="名前・URLを編集${target}">名前・URLを編集</summary>
         <form class="form-row">
