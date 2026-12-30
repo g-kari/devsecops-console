@@ -46,6 +46,8 @@ export const Overview = {
     const actual = Array.from(guide.querySelectorAll('a'), a => [a.textContent, a.getAttribute('href')]);
     const expected = Object.values(links).flat().map(([label, id]) => [label + ' →', './?path=/story/' + id]);
     await expect(actual).toEqual(expected);
+    const removal = Array.from(guide.querySelectorAll('p')).find(p => p.textContent.startsWith('配信元の登録を解除すると'));
+    await expect(removal).toHaveTextContent('最後の1件を解除した場合は、Tab で追加フォームの「フィード名」に進みます。');
     await expect(guide.scrollWidth).toBeLessThanOrEqual(guide.clientWidth + 1);
   },
 };
