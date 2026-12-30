@@ -139,6 +139,7 @@ jobs:
             grep -q "^--- PASS: $test_name " "$RUNNER_TEMP/$test_name.log"
           }
           require_browser_test TestOverviewBrowser DEVSECOPS_OVERVIEW_BROWSER
+          require_browser_test TestOverviewHistoryBrowser DEVSECOPS_OVERVIEW_BROWSER
           require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestAssetPaginationSpacingBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
