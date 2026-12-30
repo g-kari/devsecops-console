@@ -149,15 +149,17 @@ func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("settings status = %d", page.Code)
 	}
-	for index, target := range map[string]string{
-		"0": "（配信元1「A &amp; B」）",
-		"2": "（配信元3「A &amp; B」）",
-	} {
+	for index, source := range map[string]string{"0": "配信元1", "2": "配信元3"} {
+		target := "（" + source + "「A &amp; B」）"
 		action := "/settings/rss/" + index + "/edit"
 		before, rest, found := strings.Cut(page.Body.String(), `action="`+action+`"`)
 		form, _, closed := strings.Cut(rest, "</form>")
 		if !found || !closed {
 			t.Fatalf("missing edit form for %s", action)
+		}
+		row := strings.LastIndex(before, `<li class="settings-entry">`)
+		if row < 0 || !strings.Contains(before[row:], source+` <strong>A &amp; B</strong>`) {
+			t.Errorf("%s: missing visible %s beside registered name", action, source)
 		}
 		start := strings.LastIndex(before, "<details")
 		if start < 0 || !strings.Contains(before[start:], `<summary aria-label="名前・URLを編集`+target+`">名前・URLを編集</summary>`) {
@@ -166,7 +168,7 @@ func TestRSSSettings_EditSaveIdentifiesSameNameFeeds(t *testing.T) {
 		for _, want := range []string{
 			`id="feed-name-` + index + `" aria-label="フィード名` + target + `"`,
 			`id="feed-url-` + index + `" aria-label="RSS / Atom URL` + target + `"`,
-			`aria-label="編集を保存` + target + `">編集を保存</button>`,
+			`aria-label="編集を保存` + target + `">編集を保存（` + source + `）</button>`,
 		} {
 			if !strings.Contains(form, want) {
 				t.Errorf("%s: want %q", action, want)

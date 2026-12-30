@@ -250,7 +250,7 @@
     {{end}}
     <li id="{{index $deleteIDs $i}}" role="status" tabindex="-1" hidden>解除前の配信元{{oneBased $i}}の登録を解除しました。次の配信元は現在の{{oneBased $i}}番目です。</li>
     <li class="settings-entry">
-      <div><strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
+      <div>配信元{{oneBased $i}} <strong>{{$feed.Name}}</strong> <span class="badge badge-info">{{if $feed.Enabled}}有効{{else}}停止中{{end}}</span><br>
         {{if eq (oneBased $i) (len $.Config.RSS.Feeds)}}
         <div>
           <span id="{{rssResultID "add" $.Revision $i $feed}}" role="status" tabindex="-1" hidden>配信元{{oneBased $i}}「{{$feed.Name}}」を追加しました</span>
@@ -271,7 +271,7 @@
           <input type="hidden" name="revision" value="{{$.Revision}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <div class="field"><label for="feed-name-{{$i}}">フィード名</label><input type="text" id="feed-name-{{$i}}" aria-label="フィード名{{$target}}" name="name" value="{{$feed.Name}}" required></div>
           <div class="field"><label for="feed-url-{{$i}}">RSS / Atom URL</label><input type="url" id="feed-url-{{$i}}" aria-label="RSS / Atom URL{{$target}}" name="url" value="{{$feed.URL}}" required></div>
-          <button type="submit" class="btn btn-primary" aria-label="編集を保存{{$target}}">編集を保存</button>
+          <button type="submit" class="btn btn-primary" aria-label="編集を保存{{$target}}">編集を保存（配信元{{oneBased $i}}）</button>
           <button type="reset" class="btn btn-ghost">取り消す</button>
         </form>
       </details>
