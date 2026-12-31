@@ -50,6 +50,38 @@ try {
     return 'visible';
   }
 
+  // Firefox can paint the outline one pixel below its CSS bounds. Sample the
+  // actual viewport, without a locator screenshot that could scroll the button.
+  async function checkOutlinePixels(label) {
+    const png = await page.screenshot({ scale: 'css' });
+    const counts = await page.evaluate(async data => {
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const button = document.activeElement;
+      const rect = button.getBoundingClientRect();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, -Math.floor(rect.left + rect.width / 2), 0);
+      image.close();
+      const pixels = ctx.getImageData(0, 0, 1, canvas.height).data;
+      ctx.fillStyle = getComputedStyle(button).outlineColor;
+      ctx.fillRect(0, 0, 1, 1);
+      const color = ctx.getImageData(0, 0, 1, 1).data;
+      function count(start, end) {
+        let matches = 0;
+        for (let y = Math.max(0, start); y < Math.min(canvas.height, end); y++) {
+          if (color.every((value, i) => pixels[4 * y + i] === value)) matches++;
+        }
+        return matches;
+      }
+      const top = Math.round(rect.top), bottom = Math.round(rect.bottom);
+      return [count(top - 6, top), count(bottom, bottom + 6)];
+    }, png.toString('base64'));
+    assert.deepEqual(counts, [3, 3], label + ' painted top and bottom outline pixels');
+  }
+
   for (const width of [1440, 640, 320]) {
     for (const height of [150, 160, 800]) {
       await page.setViewportSize({ width, height });
@@ -82,6 +114,7 @@ try {
           assert.ok(stationary, label);
           assert.equal(await page.evaluate(measure), 'visible', label);
           assert.equal(await remove.and(page.locator(':focus')).count(), 1, label);
+          if (height <= 160) await checkOutlinePixels(label);
         }
       }
     }

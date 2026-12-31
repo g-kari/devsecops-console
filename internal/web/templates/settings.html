@@ -886,8 +886,13 @@ function initSettings(root, view, signal) {
     const rect = target.getBoundingClientRect();
     const style = view.getComputedStyle(target);
     const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-    if (rect.top < ring || rect.bottom + ring > view.innerHeight) {
+    // Firefox can paint the bottom stroke one pixel below the CSS outline.
+    // Centering respects scroll margins and can leave it on the same edge.
+    const overflow = rect.bottom + ring + 1 - view.innerHeight;
+    if (rect.top < ring) {
       target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    } else if (overflow > 0) {
+      view.scrollBy({ top: Math.ceil(overflow), behavior: 'instant' });
     }
   });
 
