@@ -18,8 +18,38 @@ const overviewHistoryScript = `<script id="overview-history" data-cfasync="false
   for (const link of links()) {
     link.addEventListener('click', event => {
       if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      history.replaceState({ ...history.state, overviewFinding: link.pathname }, '');
+      history.replaceState({ ...history.state, overviewFinding: link.pathname, overviewWidth: innerWidth }, '');
     });
+  }
+
+  function currentFinding(path) {
+    return Array.from(links()).find(a => a.getAttribute('href') === path &&
+      a.getClientRects().length && getComputedStyle(a).visibility === 'visible');
+  }
+
+  function offerReturn(link, path) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'finding-skip';
+    button.textContent = '直前に開いた検出に戻る';
+    const pending = new AbortController();
+    const dismiss = () => {
+      pending.abort();
+      button.remove();
+    };
+    for (const type of ['keydown', 'focusin', 'pointerdown', 'touchstart', 'wheel', 'resize', 'pagehide']) {
+      window.addEventListener(type, e => {
+        if (e.type === 'keydown' && !['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) return;
+        if (e.target !== button) dismiss();
+      }, { capture: true, signal: pending.signal });
+    }
+    button.addEventListener('click', () => {
+      dismiss();
+      if (currentFinding(path) !== link) return;
+      link.scrollIntoView({ block: 'center', behavior: 'instant' });
+      link.focus({ preventScroll: true });
+    });
+    document.body.prepend(button);
   }
 
   const cancel = new AbortController();
@@ -36,6 +66,8 @@ const overviewHistoryScript = `<script id="overview-history" data-cfasync="false
     const path = history.state?.overviewFinding;
     if (!path) return cancel.abort();
     const state = { ...history.state };
+    const width = state.overviewWidth;
+    delete state.overviewWidth;
     delete state.overviewFinding;
     history.replaceState(state, '');
     if (event.persisted || location.hash || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return cancel.abort();
@@ -44,11 +76,13 @@ const overviewHistoryScript = `<script id="overview-history" data-cfasync="false
       if (cancel.signal.aborted) return;
       cancel.abort();
       if (document.activeElement !== document.body) return;
-      const link = Array.from(links()).find(a => a.pathname === path);
+      const link = currentFinding(path);
       if (!link) return;
       const box = link.getBoundingClientRect();
       if (box.width && box.height && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth) {
         link.focus({ preventScroll: true });
+      } else if (width && width !== innerWidth && (box.bottom <= 0 || box.top >= innerHeight)) {
+        offerReturn(link, path);
       }
     });
   });
