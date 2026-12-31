@@ -116,7 +116,7 @@
     if (recall) search('recall');
   }
 
-  function holdConflictDraft() {
+  function holdDraft() {
     const entries = saved;
     const writable = personal.writable();
     const draft = nameInput.value;
@@ -243,7 +243,7 @@
       retryable = false;
       const stale = item && [404, 409].includes(response.status);
       if (personal && (response.status === 400 || stale)) {
-        const restoreDraft = stale && nameInput.value ? holdConflictDraft() : null;
+        const restoreDraft = stale && nameInput.value ? holdDraft() : null;
         const ready = await personal.load(null, null, response.status === 400
           ? '検索条件の形式や長さを確認してください。'
           : count => count
@@ -375,6 +375,10 @@
       reset();
     }
 
+    function filterValue(values, key) {
+      return values.get(key) ?? (key === 'view' ? 'list' : '');
+    }
+
     function select(id) {
       cancel();
       const item = items.get(id);
@@ -390,7 +394,7 @@
       title.value = item.name;
       const values = new URLSearchParams(item.conditions);
       for (const key of keys) {
-        element(key).value = values.get(key) ?? (key === 'view' ? 'list' : '');
+        element(key).value = filterValue(values, key);
       }
       element('extra').open = extra.some(k => k === 'limit' ? values.get(k) !== '50' : values.has(k));
       return item;
@@ -425,6 +429,14 @@
       const active = document.activeElement;
       const refocus = origin && (active === origin ||
         (origin === element('open') && (active === element('write') || active === element('q'))));
+      // Only carry edits across a successful deletion in the same writable session.
+      let restoreDraft;
+      if (command?.get('action') === 'delete') {
+        const values = new URLSearchParams(items.get(catalog.value).conditions);
+        if (nameInput.value || keys.some(key => element(key).value !== filterValue(values, key))) {
+          restoreDraft = holdDraft();
+        }
+      }
       if (refocus) access.focus();
       suspend();
       const request = new AbortController();
@@ -446,6 +458,7 @@
         }
       }
       const canResume = () => watch && !guard?.signal.aborted && !document.hidden && document.activeElement === document.body;
+      let deleted = false;
       try {
         if (command) {
           const response = await fetch('/settings/finding-searches', {
@@ -461,6 +474,7 @@
               message = '本人用に保存しました。';
             } else {
               if (window.history.state?.search === receipt.id) window.history.replaceState(null, '');
+              deleted = true;
               message = '本人用の検索を削除しました。';
             }
           } else if (response.status === 403) {
@@ -506,6 +520,7 @@
         refreshPicker();
         transfer = null;
         buttons();
+        if (deleted) restoreDraft?.(true);
         access.textContent = typeof message === 'function' ? message(items.size) : message || catalogSummary();
         if (resume && !message && !resume.disabled && canResume()) {
           const notice = resume === catalog ? element('catalog-notice') : element('picker-notice');
@@ -639,9 +654,11 @@
   });
   element('clear').addEventListener('click', () => {
     if (!saved.delete(picker.value)) return;
+    const draft = name() === picker.value ? '' : nameInput.value;
     // Deleting a name does not change the filters behind completed results.
     if (pending) cancel();
     refreshPicker();
+    nameInput.value = draft;
     status.textContent = '保存条件を削除しました。入力はそのままです。';
     (picker.disabled ? element('q') : picker).focus();
   });
