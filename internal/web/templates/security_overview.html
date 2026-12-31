@@ -98,6 +98,18 @@
     delete state.overviewWidth;
     delete state.overviewFinding;
     history.replaceState(state, '');
+    if (event.persisted && !location.hash && width && width !== innerWidth) {
+      const link = currentFinding(path);
+      if (link === document.activeElement && link.matches(':focus-visible')) {
+        const box = link.getBoundingClientRect();
+        const style = getComputedStyle(link);
+        const edge = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const notice = link.closest('article').querySelector('[data-snapshot]');
+        if (box.top < edge || box.bottom > innerHeight - edge || notice.getBoundingClientRect().top < 0) {
+          link.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
+      }
+    }
     if (event.persisted || location.hash || performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return cancel.abort();
 
     requestAnimationFrame(() => {
