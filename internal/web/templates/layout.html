@@ -111,8 +111,8 @@
     /* --- リセット & ベース --- */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
-    /* Fragment scrolling must not continue after Tab moves to a repository action. */
-    html:has(#observed-repos:target, #observed-repos :target) { scroll-behavior: auto; }
+    /* Do not let a smooth scroll outlast Tab navigation in these settings lists. */
+    html:has(#observed-repos:target, #observed-repos :target, #rss-feeds:focus-within) { scroll-behavior: auto; }
     body {
       font-family: var(--font);
       font-size: 0.875rem;

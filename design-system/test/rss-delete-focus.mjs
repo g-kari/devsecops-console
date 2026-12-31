@@ -70,6 +70,17 @@ try {
           await page.waitForTimeout(200);
           const settled = await page.evaluate(measure);
           assert.deepEqual({ immediate, settled }, { immediate: 'visible', settled: 'visible' }, label);
+          // A pending scroll must not carry the button away after the 200 ms check.
+          const stationary = await page.evaluate(async () => {
+            const top = scrollY;
+            for (let i = 0; i < 3; i++) {
+              await new Promise(requestAnimationFrame);
+              if (scrollY !== top) return false;
+            }
+            return true;
+          });
+          assert.ok(stationary, label);
+          assert.equal(await page.evaluate(measure), 'visible', label);
           assert.equal(await remove.and(page.locator(':focus')).count(), 1, label);
         }
       }
