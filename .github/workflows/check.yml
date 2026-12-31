@@ -122,28 +122,41 @@ jobs:
       - name: Prepare shared CJK font
         timeout-minutes: 3
         run: bash scripts/prepare_ci_cjk_font.sh
-      - name: Require overview, asset, saved search, board and deployment browser tests
+      - name: Require overview, asset, saved search, board, deployment and BFCache browser tests
         shell: bash
         working-directory: internal/web
         run: |
           require_browser_test() {
             local test_name="$1" flag="$2"
+            shift 2
             # Only loopback connects browsers to the synthetic Go servers.
             sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
               setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
-              env HOME="$HOME" PATH="$PATH" GOPROXY=off "$flag=1" \
+              env HOME="$HOME" PATH="$PATH" GOPROXY=off "$flag=1" "$@" \
               CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
               "$RUNNER_TEMP/web.test" -test.v -test.run "^${test_name}$" -test.timeout=3m \
               | tee "$RUNNER_TEMP/$test_name.log"
             # Go exits zero for both skipped tests and an empty selection.
             grep -q "^--- PASS: $test_name " "$RUNNER_TEMP/$test_name.log"
           }
+          require_snapshots() {
+            local screen="$1" rows="$2" test_name="$3" width row
+            shift 3
+            require_browser_test "$test_name" "$@" DEVSECOPS_SNAPSHOT_CI=1
+            # A passing history test alone does not prove the cached cases ran.
+            for width in 320 1440; do
+              for row in $rows; do
+                grep -Eq "^[[:space:]]+BFCache $screen $width $row$" "$RUNNER_TEMP/$test_name.log"
+              done
+            done
+          }
           require_browser_test TestOverviewBrowser DEVSECOPS_OVERVIEW_BROWSER
-          require_browser_test TestOverviewHistoryBrowser DEVSECOPS_OVERVIEW_BROWSER
+          require_snapshots overview "4 8" TestOverviewHistoryBrowser DEVSECOPS_OVERVIEW_BROWSER DEVSECOPS_OVERVIEW_BFCACHE=1
           require_browser_test TestAssetDetailInitialBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestAssetPaginationSpacingBrowser DEVSECOPS_ASSET_BROWSER
           require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
           require_browser_test TestFindingActionHistoryBrowser DEVSECOPS_BOARD_BROWSER
+          require_snapshots board 10 TestFindingActionSnapshotBrowser DEVSECOPS_BOARD_BFCACHE
           require_browser_test TestDeploymentDeletionBrowser DEVSECOPS_DEPLOYMENT_BROWSER
 
   windows-check:

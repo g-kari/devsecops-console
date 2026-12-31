@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
+import { installSnapshotProbe, checkSnapshot } from './snapshot-notice.mjs';
 
+const representative = process.env.DEVSECOPS_SNAPSHOT_CI === '1';
 const origin = process.argv[2];
 const start = origin + '/security';
 const selector = '.console-severe-item h3 a';
 const active = page => page.evaluate(() => document.activeElement.href || document.activeElement.tagName);
 
-async function open(page, index) {
+async function open(page, index, cached = false) {
   await page.goto(start);
   assert.equal(await active(page), 'BODY');
   const rows = page.locator(selector);
@@ -18,6 +20,7 @@ async function open(page, index) {
   assert.equal(await active(page), href);
   // Chrome can focus the link before Tab finishes scrolling it into view.
   await (await target.elementHandle()).waitForElementState('stable');
+  if (cached) await target.evaluate(a => window.armSnapshot(a));
   const before = await target.evaluate(a => [scrollY, a.getBoundingClientRect().top]);
   await page.keyboard.press('Enter');
   await page.waitForURL(href);
@@ -33,7 +36,9 @@ async function back(page, cached) {
 }
 
 async function check(page, index, cached) {
-  const { href, before } = await open(page, index);
+  const { href, before } = await open(page, index, cached);
+  const gets = () => fetch(origin + '/gets').then(r => r.json());
+  const n = cached && await gets();
   await back(page, cached);
   const after = await page.locator(selector).nth(index).evaluate(a => [scrollY, a.getBoundingClientRect().top]);
   console.log(index + 1, { before, after, cached });
@@ -41,13 +46,10 @@ async function check(page, index, cached) {
   assert.equal(await active(page), href);
   assert.equal(await page.locator('.console-severe-item [data-snapshot]:visible').count(), cached ? 8 : 0);
   if (cached) {
-    await page.waitForFunction(() => window.snapshotFrames?.length === 2);
-    const frames = await page.evaluate(() => window.snapshotFrames);
-    console.log('restored notice', frames);
-    for (const { text, visible, clear } of frames) {
-      assert.match(text, /前回表示.*再読み込み/);
-      assert.ok(visible && clear);
-    }
+    await checkSnapshot(page, '前回表示・最新値は再読み込み');
+    assert.ok(n > 0);
+    assert.equal(await gets(), n);
+    console.log('BFCache overview', page.viewportSize().width, index + 1);
     assert.match(await page.locator('#severe-heading').innerText(), /前回表示/);
     assert.match(await page.locator('main .finding-notice').first().innerText(), /最新.*再読み込み/);
     assert.equal(await page.locator(selector).nth(index).getAttribute('aria-describedby'), 'overview-snapshot');
@@ -102,23 +104,11 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
     blocked.push(url.origin);
     return route.abort();
   });
+  if (cached) await page.addInitScript(installSnapshotProbe, { selector: '[data-snapshot]', delay: 320 });
   await page.addInitScript(() => {
     addEventListener('pageshow', e => {
       if (!e.isTrusted) return;
       window.shown = e.persisted;
-      if (e.persisted && location.pathname === '/security') {
-        window.snapshotFrames = [];
-        const measure = () => {
-          const label = document.activeElement.closest('article').querySelector('[data-snapshot]');
-          const { left, right, top, bottom, width, height } = label.getBoundingClientRect();
-          const visible = width > 0 && height > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
-          const clear = [left + 1, right - 1, left + width / 2].every(x =>
-            label.contains(document.elementFromPoint(x, top + height / 2)));
-          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear });
-        };
-        requestAnimationFrame(measure);
-        setTimeout(measure, 320);
-      }
       const mode = sessionStorage.mode;
       if (!mode || location.pathname !== '/security') return;
       delete sessionStorage.mode;
@@ -166,8 +156,8 @@ if (process.env.DEVSECOPS_OVERVIEW_BFCACHE === '1') {
   const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.CHROME_PATH,
     ignoreDefaultArgs: ['--disable-back-forward-cache'] });
   try {
-    for (const width of [320, 390, 1440]) {
-      for (const theme of ['light', 'dark']) await run(browser, width, true, true, theme);
+    for (const width of representative ? [320, 1440] : [320, 390, 1440]) {
+      for (const theme of representative ? ['light'] : ['light', 'dark']) await run(browser, width, true, true, theme);
     }
   } finally {
     await browser.close();
