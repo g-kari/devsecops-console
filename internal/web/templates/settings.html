@@ -887,6 +887,24 @@ function initSettings(root, view, signal) {
   // Native Tab scrolling can leave a wrapped owner or the button's outline offscreen.
   repos.addEventListener('focusin', ({ target }) => {
     if (!target.matches('#list-repos .settings-actions button:focus-visible')) return;
+    let hint = showRepositoryAction(target);
+    let position = view.scrollY;
+    function resize() {
+      if (!target.matches(':focus-visible')) return;
+      // Respect manual scrolling, allowing for the browser clamping scrollY on growth.
+      const limit = repos.ownerDocument.documentElement.scrollHeight - view.innerHeight;
+      if (Math.abs(view.scrollY - Math.min(position, limit)) > 1) return;
+      hint?.remove();
+      hint = showRepositoryAction(target);
+      position = view.scrollY;
+    }
+    view.addEventListener('resize', resize, { signal });
+    target.addEventListener('blur', () => {
+      view.removeEventListener('resize', resize);
+      hint?.remove();
+    }, { once: true });
+  });
+  function showRepositoryAction(target) {
     const row = target.closest('li');
     const button = target.getBoundingClientRect();
     const style = view.getComputedStyle(target);
@@ -920,8 +938,8 @@ function initSettings(root, view, signal) {
       name.parentElement.append(hint);
       view.scrollBy({ top: Math.ceil(target.getBoundingClientRect().bottom + ring - view.innerHeight), behavior: 'instant' });
     }
-    target.addEventListener('blur', () => hint.remove(), { once: true });
-  });
+    return hint;
+  }
   const progress = repos.ownerDocument.createElement('div');
   progress.setAttribute('role', 'status');
   const retry = repos.ownerDocument.createElement('button');

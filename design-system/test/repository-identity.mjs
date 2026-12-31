@@ -76,6 +76,34 @@ export async function checkIdentity(browser, origin, width) {
       await press('Shift+Tab');
       await checkSettled('c', 'reverse');
     }
+    const resize = async height => {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }));
+    };
+    await resize(800);
+    await page.goto('about:blank');
+    await page.goto(origin + '/settings#observed-repos');
+    await press('Tab');
+    await press('Tab');
+    for (const [suffix, direction] of [['b', 'Tab'], ['c', 'Tab'], ['b', 'Shift+Tab'], ['c', 'Shift+Tab']]) {
+      if (suffix === 'c' && direction === 'Shift+Tab') {
+        await press('Tab');
+        await press('Tab');
+      }
+      await press(direction);
+      for (const height of [150, 800, 160, 220, 800]) {
+        await resize(height);
+        await checkAction(suffix, 'resize ' + direction);
+        const hints = await page.locator('#list-repos div[aria-hidden]').count();
+        assert.ok(hints <= (height === 800 ? 0 : 1), 'stale repository hints');
+      }
+    }
+    // A user who has scrolled away from the action should stay where they are.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await resize(150);
+    assert.equal(await page.evaluate(() => scrollY), 0);
     assert.deepEqual(unexpected, []);
     console.log('Repository identity passed ' + browser.browserType().name() + ' ' + width);
   } finally {
