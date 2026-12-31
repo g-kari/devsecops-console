@@ -945,8 +945,8 @@ for (const [kind, phase] of [
   }
 }
 
-for (const action of ['idle', 'focus', 'wheel', 'success']) {
-  test('tab return before Firefox blurs the disabled temporary picker: ' + action, async () => {
+for (const action of ['idle', 'focus', 'wheel', 'success', 'auto scroll', 'auto scroll then Tab']) {
+  test('tab return after temporary deletion in Firefox: ' + action, async () => {
     const server = mockSession();
     const { field, page, noPreviousData } = await openSyntheticTab(server, 320);
     field('q').value = 'browser';
@@ -970,17 +970,27 @@ for (const action of ['idle', 'focus', 'wheel', 'success']) {
     assert.equal(field('picker').disabled, true);
     // Also exercise a wheel at the top boundary after focus has already cleared.
     if (action === 'wheel') doc.activeElement = doc.body;
+    if (action.startsWith('auto scroll')) {
+      doc.activeElement = doc.body;
+      page.scrollY = 688;
+    }
     const pending = server.delayed = Promise.withResolvers();
     doc.hidden = false;
     doc.visibilitychange();
     doc.activeElement = doc.body;
+    if (action.startsWith('auto scroll')) page.scrollY = 22;
+    if (action === 'auto scroll then Tab') {
+      page.keydown({ key: 'Tab' });
+      field('back').focus();
+    }
     if (action === 'focus') field('back').focus();
     if (action === 'wheel') page.wheel?.();
     pending.resolve(action === 'success'
       ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
       : { ok: false, status: 503 });
     await settle();
-    const target = action === 'idle' ? 'refresh' : action === 'focus' ? 'back' : 'body';
+    const target = action === 'idle' || action === 'auto scroll' ? 'refresh'
+      : action === 'focus' || action === 'auto scroll then Tab' ? 'back' : 'body';
     assert.equal(doc.activeElement === field(target), true);
     if (action === 'success') {
       assert.deepEqual(field('picker').items.map(option => option.value), ['', 'first', 'third']);

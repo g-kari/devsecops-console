@@ -564,7 +564,9 @@
         }
       } catch {
         if (transfer !== request) return;
-        const recover = canResume() && (resume || window.scrollY === top);
+        // Firefox can scroll after restoring the tab with a cleared deletion notice.
+        // In that case the input guard, not a layout shift, decides whether to yield.
+        const recover = canResume() && (resume || returningFromResults.afterDeletion || window.scrollY === top);
         discard();
         access.textContent = '保存状況を確認できません。一覧を再取得してください。';
         if (recover) {
@@ -629,7 +631,8 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         // Leaving during a search also clears the controls near the reader.
-        leftResults = pending || output.lastElementChild ? { picker: returnPicker } : null;
+        leftResults = pending || output.lastElementChild
+          ? { picker: returnPicker, afterDeletion: showingDeletion } : null;
         suspend();
         return;
       }
