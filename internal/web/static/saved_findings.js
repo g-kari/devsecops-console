@@ -16,6 +16,12 @@
   let pending;
   let activeSearch;
   let returnPicker;
+  let showingDeletion = false;
+
+  function clearMessage() {
+    status.textContent = '';
+    if (showingDeletion) describe();
+  }
 
   function cancel() {
     returnPicker = null;
@@ -28,7 +34,7 @@
     activeSearch = null;
     output.removeAttribute('aria-busy');
     output.replaceChildren();
-    status.textContent = '';
+    clearMessage();
   }
 
   function labelTarget(action, target) {
@@ -43,6 +49,7 @@
   }
 
   function describe() {
+    showingDeletion = false;
     const selected = saved.get(picker.value);
     element('recall').disabled = element('clear').disabled = !selected;
     labelTarget('recall', selected && picker.value);
@@ -645,7 +652,7 @@
   form.addEventListener('input', event => {
     // Only a temporary save depends on the name. Keep other searches and their results.
     if (event.target !== nameInput || pending?.action === 'save') cancel();
-    else if (!pending) status.textContent = '';
+    else if (!pending) clearMessage();
   });
   nameInput.addEventListener('input', updateSaveLabel);
   picker.addEventListener('change', () => restore());
@@ -684,6 +691,7 @@
     const label = element('label');
     // Keep this local receipt bounded even when the picker has many entries.
     const remaining = saved.size <= 2 ? [...saved.keys()] : [];
+    showingDeletion = true;
     label.textContent = ['一時保存を削除しました。入力はそのままです。', removed, label.textContent, ...remaining].join('\n');
 
     const target = picker.disabled ? element('q') : picker;
@@ -696,7 +704,8 @@
     const shift = bottom - top > window.innerHeight
       ? box.top - 8
       : Math.min(top, Math.max(0, bottom - window.innerHeight));
-    if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+    // Firefox adds relative deltas to a pending smooth scroll, even when shift is zero.
+    window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;
@@ -728,6 +737,9 @@
   });
   discard();
   if (!personal) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && showingDeletion) clearMessage();
+    });
     for (const action of ['run', 'save', 'reset']) element(action).disabled = false;
   }
 })();

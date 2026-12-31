@@ -9,7 +9,9 @@ let count = 0;
 await Promise.all([chromium, firefox].map(async engine => {
   const browser = await engine.launch(engine === chromium ? {
     executablePath: process.env.CHROME_PATH,
-    args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    // Headless Chrome can otherwise complete a requested smooth scroll synchronously.
+    ignoreDefaultArgs: ['--disable-smooth-scrolling'],
+    args: ['--enable-smooth-scrolling', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   } : {});
   try {
     for (const width of [320, 1440]) {
@@ -25,8 +27,10 @@ await Promise.all([chromium, firefox].map(async engine => {
           return new URL(request.url()).origin === origin ? route.continue() : route.abort();
         });
         for (const enter of [false, true]) {
-          for (const last of [false, true]) {
-            await check(page, requests, theme, enter, last);
+          // Keep the original middle and last deletions, plus a moving viewport.
+          const extra = width === 320 ? (enter ? 4 : 3) : (enter ? 1 : 4);
+          for (const remaining of [extra, 2, 0]) {
+            await check(page, requests, theme, enter, remaining);
             count++;
           }
         }
@@ -39,13 +43,16 @@ await Promise.all([chromium, firefox].map(async engine => {
 }));
 console.log('PASS temporary delete ' + count);
 
-async function check(page, requests, theme, enter, last) {
+async function check(page, requests, theme, enter, remaining) {
+  const last = remaining === 0;
+  const names = last ? '乙' : '甲乙丙丁戊'.slice(0, remaining + 1);
+  const kept = [...names.replace('乙', '')].map(name);
   await page.goto(origin + '/findings/saved');
   await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
   const field = key => page.locator('#saved-' + key);
   const picker = field('picker');
   await field('q').fill('browser');
-  for (const suffix of last ? '乙' : '甲乙丙') {
+  for (const suffix of names) {
     await field('name').fill(name(suffix));
     await field('save').click();
     await picker.locator('option[value="' + name(suffix) + '"]').waitFor({ state: 'attached' });
@@ -62,7 +69,7 @@ async function check(page, requests, theme, enter, last) {
     await page.keyboard.press('Shift+Tab');
     assert.ok(await field('clear').evaluate(el => document.activeElement === el));
   }
-  await page.evaluate(() => {
+  await page.evaluate(remaining => {
     const el = key => document.getElementById('saved-' + key);
     window.result = el('result');
     window.measure = () => {
@@ -83,32 +90,53 @@ async function check(page, requests, theme, enter, last) {
         const rect = range.getBoundingClientRect();
         return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
       });
-      return { id: active.id, focus: box(active), ring: style.outlineWidth, offset: style.outlineOffset,
-        note: box(label), text, suffixes };
+      return {
+        id: active.id, focus: box(active), ring: style.outlineWidth, offset: style.outlineOffset,
+        line: style.outlineStyle, color: style.outlineColor, note: box(label), text, suffixes,
+      };
     };
+    if (remaining >= 3) {
+      el('clear').scrollIntoView({ block: 'center', behavior: 'instant' });
+      // A native smooth scroll can still be running when the delete handler sees zero shift.
+      el('clear').addEventListener('click', () => window.scrollBy({ top: 320, behavior: 'smooth' }),
+        { capture: true, once: true });
+    }
     el('clear').addEventListener('click', () => { window.immediate = window.measure(); }, { once: true });
-  });
+  }, remaining);
   const before = requests.length;
   if (enter) await page.keyboard.press('Enter');
   else await field('clear').click();
-  await page.waitForTimeout(650);
-  const samples = await page.evaluate(() => [window.immediate, window.measure()]);
+  await page.waitForTimeout(670);
+  // Read the preserved state in the same snapshot as the settled geometry.
+  const state = await page.evaluate(() => {
+    const el = key => document.getElementById('saved-' + key);
+    return {
+      samples: [window.immediate, window.measure()],
+      sameResult: el('result') === window.result,
+      draft: el('name').value, query: el('q').value,
+      names: [...el('picker').options].map(option => option.textContent),
+      catalog: el('catalog').textContent,
+    };
+  });
   assert.equal(requests.length, before);
-  assert.ok(await field('result').evaluate(el => el === window.result));
-  assert.equal(await field('name').inputValue(), 'draft');
-  assert.equal(await field('q').inputValue(), 'browser');
-  assert.deepEqual(await picker.locator('option').allTextContents(), last ? ['新しい条件'] : ['新しい条件', name('甲'), name('丙')]);
-  assert.ok((await field('catalog').textContent()).includes('初動確認'));
+  assert.ok(state.sameResult);
+  assert.equal(state.draft, 'draft');
+  assert.equal(state.query, 'browser');
+  assert.deepEqual(state.names, ['新しい条件', ...kept]);
+  assert.ok(state.catalog.includes('初動確認'));
   const { height } = page.viewportSize();
-  for (const sample of samples) {
+  for (const sample of state.samples) {
     const { id, focus: [top, bottom], ring, offset, note: [start, end], text, suffixes } = sample;
     assert.equal(id, last ? 'saved-q' : 'saved-picker');
     assert.equal(ring, '3px');
+    assert.equal(sample.line, 'solid', JSON.stringify(sample));
+    assert.notEqual(sample.color, 'rgba(0, 0, 0, 0)');
     const margin = parseFloat(ring) + parseFloat(offset);
     assert.ok(top >= margin && bottom + margin <= height && start >= 0 && end <= height, JSON.stringify(sample));
-    assert.deepEqual(suffixes, last ? ['乙'] : ['甲', '乙', '丙']);
+    assert.deepEqual(suffixes, remaining <= 2 ? [...names] : ['乙']);
     assert.equal(text, '一時保存を削除しました。入力はそのままです。\n' + name('乙') + '\n' +
-      (last ? '保存した条件はありません。' : 'この画面に2件保存中です。\n' + name('甲') + '\n' + name('丙')));
+      (last ? '保存した条件はありません。' : 'この画面に' + remaining + '件保存中です。') +
+      (remaining && remaining <= 2 ? '\n' + kept.join('\n') : ''));
   }
   if (enter && !last) {
     const y = await page.evaluate(() => scrollY);
@@ -118,4 +146,15 @@ async function check(page, requests, theme, enter, last) {
   }
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.id), last ? 'saved-task' : 'saved-q');
+  if (remaining >= 3) {
+    await field('run').click();
+    await page.waitForFunction(() => document.querySelector('#saved-result') &&
+      document.querySelector('#saved-result') !== window.result);
+    assert.ok(await field('message').textContent());
+  } else {
+    await field('name').fill('next');
+    assert.ok(await field('result').evaluate(el => el === window.result));
+    assert.equal(await field('name').inputValue(), 'next');
+  }
+  assert.ok(!(await field('label').textContent()).includes('乙'));
 }
