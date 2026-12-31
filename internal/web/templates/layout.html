@@ -1271,6 +1271,8 @@
     }
     @media (max-height: 480px) {
       .settings-page .settings-directory.settings-searchable { position: static; }
+      /* Reserve room for the focus outline when Tab scrolls to unsubscribe. */
+      #list-feeds .settings-actions .btn-reject { scroll-margin-block-end: var(--space-4); }
     }
     /* The rail stays fixed. Measure the width left for actual work, also in Storybook. */
     .findings-console main.container:has(> .fc-board) { container: findings / inline-size; }
