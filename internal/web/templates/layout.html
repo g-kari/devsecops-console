@@ -970,10 +970,12 @@
     .deployment-fields .field label { font-size: .9375rem; font-weight: 600; color: var(--color-text); }
     .deployment-fields :is(input:not([type=hidden]),select,button) { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
     .deployment-fields button { white-space: normal; overflow-wrap: anywhere; }
+    /* Keep the environment suffix above the version field after a conflict link jump. */
+    .deployment-fields input[name="version"]:target { scroll-margin-block-start: min(6.5rem, 65vh); }
     .deployment-name { grid-column: 1 / -1; }
     .deployment-remove summary { padding-block: .75rem; cursor: pointer; }
-    /* Finish keyboard scrolling before confirmation, leaving room for the action on short screens. */
-    html:has(.deployment-remove[open]) { scroll-behavior: auto; }
+    /* Keep keyboard focus visible immediately during deletion and conflict recovery. */
+    html:has(.deployment-remove[open], .deployment-editor a[href^="#version-"]) { scroll-behavior: auto; }
     .deployment-remove button { color: var(--color-danger); scroll-margin-block: min(10rem, 65vh) 1rem; }
     @media (max-width: 820px) {
       .deployment-fields { grid-template-columns: minmax(0,1fr); }
