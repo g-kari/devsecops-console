@@ -455,12 +455,13 @@
       access.textContent = '本人用の検索を確認中です。';
       if (deleting) access.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       // For ordinary tab switches, compare offsets while the same notice is visible.
-      const watch = returningFromResults && active === document.body;
+      // Firefox can report the disabled temporary picker until after the tab becomes visible.
+      const watch = returningFromResults && (active === document.body || (active === picker && picker.disabled));
       const resume = watch && returningFromResults.picker;
       const top = watch && !resume && window.scrollY;
       // Closing a detail tab can shift scrollY as Chrome settles the cleared results.
       // On both success and failure, yield to input even at a scroll boundary.
-      const guard = resume || deleting ? new AbortController() : null;
+      const guard = watch || deleting ? new AbortController() : null;
       let revealDeletion = false;
       if (guard) {
         const stop = () => guard.abort();

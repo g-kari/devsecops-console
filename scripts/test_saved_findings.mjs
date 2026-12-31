@@ -945,6 +945,55 @@ for (const [kind, phase] of [
   }
 }
 
+for (const action of ['idle', 'focus', 'wheel', 'success']) {
+  test('tab return before Firefox blurs the disabled temporary picker: ' + action, async () => {
+    const server = mockSession();
+    const { field, page, noPreviousData } = await openSyntheticTab(server, 320);
+    field('q').value = 'browser';
+    for (const name of ['first', 'local-only-name', 'third']) {
+      field('name').value = name;
+      field('save').click();
+      await settle();
+    }
+    field('picker').value = 'local-only-name';
+    field('picker').change();
+    await settle();
+    field('recall').click();
+    await settle();
+    field('clear').click();
+    const doc = field('document');
+    doc.body = field('body');
+    assert.equal(doc.activeElement, field('picker'));
+    doc.hidden = true;
+    doc.visibilitychange();
+    noPreviousData();
+    assert.equal(field('picker').disabled, true);
+    // Also exercise a wheel at the top boundary after focus has already cleared.
+    if (action === 'wheel') doc.activeElement = doc.body;
+    const pending = server.delayed = Promise.withResolvers();
+    doc.hidden = false;
+    doc.visibilitychange();
+    doc.activeElement = doc.body;
+    if (action === 'focus') field('back').focus();
+    if (action === 'wheel') page.wheel?.();
+    pending.resolve(action === 'success'
+      ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
+      : { ok: false, status: 503 });
+    await settle();
+    const target = action === 'idle' ? 'refresh' : action === 'focus' ? 'back' : 'body';
+    assert.equal(doc.activeElement === field(target), true);
+    if (action === 'success') {
+      assert.deepEqual(field('picker').items.map(option => option.value), ['', 'first', 'third']);
+      assert.equal(field('output').child, undefined);
+    } else {
+      noPreviousData();
+      assert.match(field('access').textContent, /一覧を再取得/);
+    }
+    assert.equal(server.searches.length, 4);
+    assert.equal(server.writes.length, 0);
+  });
+}
+
 const draftScenarios = ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased'];
 for (const [status, scenario] of [
   ...draftScenarios.map(s => [409, s]),
