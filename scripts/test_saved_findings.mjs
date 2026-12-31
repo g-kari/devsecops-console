@@ -29,7 +29,8 @@ function syntheticPage(width = 1366) {
   field('access').scrollIntoView = () => {};
   page.innerWidth = width;
   page.innerHeight = 900;
-  page.scrollBy = () => {};
+  page.scrollY = 0;
+  page.scrollTo = () => {};
   const document = Object.assign(field('document'), {
     createElement: () => ({ dataset: {} }),
     // The link-free result below has no detail-tab hint.
@@ -547,7 +548,8 @@ for (const action of ['name', 'q', 'search', 'hidden']) {
     const { field, page, saveLocal } = await openSyntheticTab(mockSession(), 320);
     await saveLocal();
     const scrolls = [];
-    page.scrollBy = ({ top, behavior }) => scrolls.push([top, behavior]);
+    page.scrollY = 500;
+    page.scrollTo = ({ top, behavior }) => scrolls.push([top, behavior]);
     field('clear').click();
     assert.match(field('label').textContent, /local-only-name/);
     if (action === 'hidden') {
@@ -565,7 +567,7 @@ for (const action of ['name', 'q', 'search', 'hidden']) {
       assert.equal(field('message').textContent, '');
     }
     assert.equal(field('label').textContent, '保存した条件はありません。');
-    assert.deepEqual(scrolls, [[0, 'instant']]);
+    assert.deepEqual(scrolls, [[500, 'instant']]);
   });
 }
 

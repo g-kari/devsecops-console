@@ -704,8 +704,8 @@
     const shift = bottom - top > window.innerHeight
       ? box.top - 8
       : Math.min(top, Math.max(0, bottom - window.innerHeight));
-    // Even a zero-distance scroll stops an earlier smooth focus scroll.
-    window.scrollBy({ top: shift, behavior: 'instant' });
+    // Firefox adds relative deltas to a pending smooth scroll, even when shift is zero.
+    window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;
