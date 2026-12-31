@@ -43,10 +43,20 @@ async function check(browser, width, cached, mode = 'normal') {
       // Measure the position the user sees when the link has stopped moving.
       const link = await detail.elementHandle();
       await link.waitForElementState('stable');
-      assert.ok(await link.evaluate(a => {
+      const miss = await link.evaluate(a => {
         const { x, y, width, height } = a.getBoundingClientRect();
-        return a.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-      }), 'detail link must be visible before departure');
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        if (a.contains(hit)) return null;
+        return {
+          viewport: [innerWidth, innerHeight], rect: [x, y, width, height],
+          scroll: [scrollX, scrollY], hit: hit !== null, fontsLoaded: document.fonts.status === 'loaded',
+        };
+      });
+      const filtered = url !== board;
+      if (miss) {
+        const context = { engine: browser.browserType().name(), cached, mode, filtered, index, ...miss };
+        assert.fail(`detail link must be visible before departure ${JSON.stringify(context)}`);
+      }
       const before = await page.evaluate(() => scrollY);
       if (mode === 'pointer') await detail.click();
       else await page.keyboard.press('Enter');
@@ -59,7 +69,7 @@ async function check(browser, width, cached, mode = 'normal') {
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       }
       const after = await page.evaluate(() => scrollY);
-      console.log(browser.browserType().name(), width, cached, mode, url, index, before, after);
+      console.log(browser.browserType().name(), width, cached, mode, filtered, index, before, after);
       if (mode === 'away') {
         assert.equal(after, 0);
         assert.equal(await focused(detail), false);
