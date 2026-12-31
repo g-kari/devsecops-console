@@ -19,6 +19,10 @@ async function open(page, index) {
   // Chrome can focus the link before Tab finishes scrolling it into view.
   await (await target.elementHandle()).waitForElementState('stable');
   const before = await target.evaluate(a => [scrollY, a.getBoundingClientRect().top]);
+  // A fractional overflow after Tab prevents focus restoration on history traversal.
+  const bottom = await target.evaluate(a => a.getBoundingClientRect().bottom);
+  assert.ok(before[1] >= 0 && bottom <= page.viewportSize().height,
+    `Finding ${index + 1} after Tab: top=${before[1]}, bottom=${bottom}, height=${page.viewportSize().height}`);
   await page.keyboard.press('Enter');
   await page.waitForURL(href);
   return { href, before };
