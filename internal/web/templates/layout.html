@@ -1220,6 +1220,9 @@
     .settings-page :is(.field-hint, .field-hint-block, .field label, .settings-member label) { font-size: .9375rem; line-height: 1.65; }
     .settings-page .field label, .settings-general th { font-weight: 600; color: var(--color-text); }
     .settings-page .settings-entry strong { font-size: 1rem; }
+    /* Keep both wrapped suffixes next to the focused action with enlarged text. */
+    #list-repos .settings-entry { row-gap: 6px; }
+    #list-repos div[aria-hidden] { line-height: 1.4; }
     .settings-page .settings-entry .settings-actions { align-items: center; }
     .settings-page .settings-actions > form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
     .settings-page .settings-members legend { font-size: 1.0625rem; }
@@ -1588,6 +1591,11 @@
     @media (max-width: 520px) {
       main > .card, .finding-overview > .card, .settings-page .card {
         padding-inline: var(--space-3);
+      }
+      /* At 320px, leave 292px for the enlarged status, gap and action (96 + 8 + 186). */
+      #observed-repos {
+        margin-inline: min(0px, 6px - var(--space-4));
+        padding-inline: 8px;
       }
       [aria-labelledby="asset-findings"] .section-heading { row-gap: var(--space-1); margin-bottom: 0; }
       #asset-findings { margin-bottom: 0; }
