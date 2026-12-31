@@ -125,6 +125,28 @@ async function checkPicker(width, scenario) {
     await page.keyboard.press('Enter');
     await page.locator('#saved-result .finding-item-main h3 a').waitFor();
     assert.deepEqual(searches, [...setup, [results, 'browser']]);
+    if (suffix) {
+      // Simulate manual scrolling while the preceding/following control is focused.
+      async function checkDelete(from, key, action, label, name) {
+        await page.locator('#saved-' + from).evaluate((el, block) => {
+          el.focus();
+          el.scrollIntoView({ block, behavior: 'instant' });
+        }, key === 'Tab' ? 'end' : 'start');
+        await page.keyboard.press(key);
+        assert.equal(await focusID(), 'saved-' + action);
+        const button = page.getByRole('button', { name, exact: true });
+        const bounds = await button.boundingBox();
+        const target = await page.locator('#saved-' + label).boundingBox();
+        const height = page.viewportSize().height;
+        assert.ok(target.y >= 0 && target.y + target.height <= height, action + ' target at ' + width);
+        assert.ok(bounds.y >= 5 && bounds.y + bounds.height + 5 <= height, action + ' focus at ' + width);
+      }
+      await checkDelete('recall', 'Tab', 'clear', 'label', '保存条件を削除（' + first + '）');
+      await page.locator('#saved-catalog').selectOption({ index: 1 });
+      await page.locator('#saved-title').selectOption({ label: '担当確認' });
+      await checkDelete('refresh', 'Shift+Tab', 'delete', 'catalog', '本人用の検索を削除（初動確認）');
+      assert.deepEqual(searches, [...setup, [results, 'browser']]);
+    }
     console.log('PASS Firefox', width + (suffix ? ' suffix' : ''));
   } finally {
     await page.close();
