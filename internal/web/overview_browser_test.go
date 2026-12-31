@@ -70,7 +70,6 @@ const overviewHistoryScript = `<script id="overview-history" data-cfasync="false
     delete state.overviewWidth;
     delete state.overviewFinding;
     history.replaceState(state, '');
-    // BFCache keeps keyboard focus even when reflow moves it outside the viewport.
     if (event.persisted && !location.hash && width && width !== innerWidth) {
       const link = currentFinding(path);
       if (link === document.activeElement && link.matches(':focus-visible')) {
