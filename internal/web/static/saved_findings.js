@@ -619,15 +619,18 @@
   function revealSelection({ target }) {
     if (!target.matches(':focus-visible')) return;
     const button = target.getBoundingClientRect();
-    const label = element(target === element('recall') ? 'label' : 'catalog').getBoundingClientRect();
+    const temporary = target === element('recall') || target === element('clear');
+    const label = element(temporary ? 'label' : 'catalog').getBoundingClientRect();
     const ring = 5; // 3px outline plus 2px offset
     if (button.top < ring || button.bottom + ring > window.innerHeight ||
         label.top < 0 || label.bottom > window.innerHeight) {
       target.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
   }
-  element('recall').addEventListener('focusin', revealSelection);
-  if (personal) element('open').addEventListener('focusin', revealSelection);
+  for (const action of ['recall', 'clear']) element(action).addEventListener('focusin', revealSelection);
+  if (personal) {
+    for (const action of ['open', 'delete']) element(action).addEventListener('focusin', revealSelection);
+  }
   element('save').addEventListener('click', () => search('save'));
   element('reset').addEventListener('click', () => {
     reset();
