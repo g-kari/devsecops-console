@@ -44,6 +44,8 @@ func TestSavedTabBrowser(t *testing.T) {
 	}))
 	defer server.Close()
 
+	checkTemporaryDelete(t, server.URL)
+
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Require every Firefox scenario even if the script exits successfully early.
@@ -142,5 +144,16 @@ func checkSavedDelete(t *testing.T, ctx context.Context, theme string) {
 	t.Logf("%s", out)
 	if err != nil || strings.TrimSpace(string(out)) != "PASS Chrome delete "+theme {
 		t.Fatalf("saved delete browser scenarios incomplete (exit error: %v)", err)
+	}
+}
+
+func checkTemporaryDelete(t *testing.T, origin string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/temporary-delete.mjs", origin).CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil || strings.TrimSpace(string(out)) != "PASS temporary delete 32" {
+		t.Fatalf("temporary delete browser scenarios incomplete (exit error: %v)", err)
 	}
 }

@@ -673,14 +673,30 @@
     element('q').focus();
   });
   element('clear').addEventListener('click', () => {
-    if (!saved.delete(picker.value)) return;
-    const draft = name() === picker.value ? '' : nameInput.value;
+    const removed = picker.value;
+    if (!saved.delete(removed)) return;
+    const draft = name() === removed ? '' : nameInput.value;
     // Deleting a name does not change the filters behind completed results.
     if (pending) cancel();
     refreshPicker();
     nameInput.value = draft;
     status.textContent = '保存条件を削除しました。入力はそのままです。';
-    (picker.disabled ? element('q') : picker).focus();
+    const label = element('label');
+    // Keep this local receipt bounded even when the picker has many entries.
+    const remaining = saved.size <= 2 ? [...saved.keys()] : [];
+    label.textContent = ['一時保存を削除しました。入力はそのままです。', removed, label.textContent, ...remaining].join('\n');
+
+    const target = picker.disabled ? element('q') : picker;
+    target.focus({ preventScroll: true });
+    const box = target.getBoundingClientRect();
+    const note = label.getBoundingClientRect();
+    // Move once, prioritizing the focus ring if both cannot fit at high zoom.
+    const top = Math.min(box.top, note.top) - 8;
+    const bottom = Math.max(box.bottom, note.bottom) + 8;
+    const shift = bottom - top > window.innerHeight
+      ? box.top - 8
+      : Math.min(top, Math.max(0, bottom - window.innerHeight));
+    if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
   });
   element('recall').addEventListener('click', () => {
     if (!saved.has(picker.value)) return;

@@ -14,6 +14,7 @@ function syntheticPage(width = 1366) {
       textContent: labels[name],
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
       focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
+      getBoundingClientRect() { return { top: 20, bottom: 64 }; },
       addEventListener(type, fn) { this[type] = fn; },
       replaceChildren(...items) { this.lastElementChild = items.at(-1); this.items = items; this.child = items[0]; },
       reset() {
@@ -27,6 +28,7 @@ function syntheticPage(width = 1366) {
   const page = field('window');
   field('access').scrollIntoView = () => {};
   page.innerWidth = width;
+  page.innerHeight = 900;
   const document = Object.assign(field('document'), {
     createElement: () => ({ dataset: {} }),
     // The link-free result below has no detail-tab hint.
@@ -186,6 +188,8 @@ for (const remaining of [true, false]) {
     assert.equal(field('name').value, '');
     assert.equal(field('clear').disabled, true);
     assert.equal(field('clear').ariaLabel, null);
+    assert.equal(field('label').textContent, '一時保存を削除しました。入力はそのままです。\nsecond\n' +
+      (remaining ? 'この画面に1件保存中です。\nfirst' : '保存した条件はありません。'));
     if (remaining) {
       field('picker').value = 'first';
       await field('picker').change();
@@ -193,6 +197,8 @@ for (const remaining of [true, false]) {
       assert.equal(field('clear').ariaLabel, '保存条件を削除（first）');
       assert.equal(field('output').child, undefined);
     }
+    field('window').pagehide();
+    assert.equal(field('label').textContent, '保存した条件はありません。');
   });
 }
 
