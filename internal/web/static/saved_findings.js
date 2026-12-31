@@ -437,20 +437,24 @@
           restoreDraft = holdDraft();
         }
       }
-      if (refocus) access.focus();
+      // A smooth focus scroll can outlive the delete response and clip the restored picker.
+      const deleting = refocus && origin === element('delete');
+      if (refocus) access.focus({ preventScroll: deleting });
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      if (deleting) access.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       // For ordinary tab switches, compare offsets while the same notice is visible.
       const watch = returningFromResults && active === document.body;
       const resume = watch && returningFromResults.picker;
       const top = watch && !resume && window.scrollY;
       // Closing a detail tab can shift scrollY as Chrome settles the cleared results.
       // On both success and failure, yield to input even at a scroll boundary.
-      const guard = resume ? new AbortController() : null;
+      const guard = resume || deleting ? new AbortController() : null;
+      let revealDeletion = false;
       if (guard) {
         const stop = () => guard.abort();
         for (const type of ['keydown', 'pointerdown', 'wheel', 'touchstart']) {
@@ -476,6 +480,7 @@
               if (window.history.state?.search === receipt.id) window.history.replaceState(null, '');
               deleted = true;
               message = '本人用の検索を削除しました。';
+              revealDeletion = deleting;
             }
           } else if (response.status === 403) {
             // Another tab may have consumed the one-use token. Read once
@@ -514,6 +519,8 @@
           option.textContent = item ? (item.name || '利用できない条件') + '（更新版 ' + item.revision + '）' : '新しい検索';
           return option;
         });
+        // Restoring an expanded draft can move the browser's scroll anchor.
+        const manualTop = revealDeletion && guard.signal.aborted ? window.scrollY : null;
         catalog.replaceChildren(...optionsList);
         // Browsers may restore form state after dispatching popstate.
         form.reset();
@@ -533,6 +540,19 @@
         if (state?.search) {
           const item = select(state.search);
           if (item) search(command ? 'private' : 'history', state.offset, item);
+        }
+        if (revealDeletion && !catalog.disabled && document.activeElement === access) {
+          if (manualTop !== null) {
+            if (window.scrollY !== manualTop) window.scrollTo({ top: manualTop, behavior: 'instant' });
+            return true;
+          }
+          // Keep the completion notice and the next focus ring together on short screens.
+          catalog.focus({ preventScroll: true });
+          const top = catalog.getBoundingClientRect().top - 5;
+          const overflow = access.getBoundingClientRect().bottom - window.innerHeight;
+          const shift = Math.min(top, Math.max(0, overflow));
+          if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+          return true;
         }
       } catch {
         if (transfer !== request) return;

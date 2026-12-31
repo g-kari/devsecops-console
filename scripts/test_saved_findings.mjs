@@ -25,6 +25,7 @@ function syntheticPage(width = 1366) {
     return controls.get(name);
   };
   const page = field('window');
+  field('access').scrollIntoView = () => {};
   page.innerWidth = width;
   const document = Object.assign(field('document'), {
     createElement: () => ({ dataset: {} }),
@@ -491,6 +492,7 @@ for (const [scenario, target] of [['saved', 'catalog'], ['failed', 'refresh'], [
 }
 
 for (const [scenario, target] of [
+  ['clipped', 'catalog'], ['above', 'catalog'], ['wheel', 'access'],
   ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
 ]) {
   test('private delete respects keyboard focus: ' + scenario, async () => {
@@ -501,16 +503,34 @@ for (const [scenario, target] of [
     const fetch = (url, options) => options.method === 'POST' ? post.promise : {
       ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'once' }),
     };
-    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    const { field, page, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    page.innerHeight = 568;
+    const scrolls = [];
+    page.scrollBy = options => scrolls.push([options.top, options.behavior]);
+    field('catalog').getBoundingClientRect = () => ({ top: scenario === 'above' ? -137 : 262 });
+    field('access').getBoundingClientRect = () => ({ bottom: scenario === 'remaining' ? 560 : 590 });
     selectPrivate();
     field('delete').focus();
     field('delete').click();
     assert.equal(field('document').activeElement === field('access'), true);
     if (scenario === 'moved') field('back').focus();
+    if (scenario === 'wheel') {
+      page.wheel?.();
+      page.scrollY = 126;
+      page.scrollTo = options => { page.scrollY = options.top; };
+      const replace = field('catalog').replaceChildren;
+      field('catalog').replaceChildren = function (...options) {
+        replace.apply(this, options);
+        page.scrollY = 181; // Browser scroll anchoring as the draft expands.
+      };
+    }
     if (scenario !== 'failed') items = items.slice(1);
     post.resolve(scenario === 'failed' ? { ok: false, status: 500 } :
       { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
     await settle();
+    const shift = { clipped: 22, above: -142 }[scenario];
+    if (scenario === 'wheel') assert.equal(page.scrollY, 126);
+    assert.deepEqual(scrolls, shift ? [[shift, 'instant']] : []);
     assert.equal(field('document').activeElement === field(target), true);
   });
 }
