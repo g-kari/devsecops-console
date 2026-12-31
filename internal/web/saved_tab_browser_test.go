@@ -48,9 +48,11 @@ func TestSavedTabBrowser(t *testing.T) {
 	defer cancel()
 	// Require every Firefox scenario even if the script exits successfully early.
 	const expectedFirefox = `PASS Firefox 320
+PASS Firefox 320 suffix
 PASS Firefox 320 retry
 PASS Firefox 320 manual
 PASS Firefox 1440
+PASS Firefox 1440 suffix
 PASS Firefox 1440 retry
 PASS Firefox 1440 manual`
 	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/saved-picker.mjs", server.URL).CombinedOutput()

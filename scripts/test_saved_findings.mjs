@@ -720,8 +720,11 @@ async function openSyntheticTab(server, width) {
     field('save').click();
     await settle();
     assert.equal(field('picker').value, 'local-only-name');
+    assert.match(field('label').textContent, /local-only-name/);
+    assert.doesNotMatch(field('label').textContent, /private-term/);
   }
   function noPreviousData() {
+    assert.doesNotMatch(field('label').textContent, /local-only-name|private-term/);
     assert.equal(field('picker').items.some(o => o.value === 'local-only-name'), false);
     assert.equal(field('q').value, '');
     assert.equal(field('name').value, '');
