@@ -33,6 +33,13 @@ await Promise.all([chromium, firefox].map(async engine => {
             await check(page, requests, theme, enter, remaining);
             count++;
           }
+          // Exercise both inputs for each enlarged receipt across the two themes.
+          if (width === 320) {
+            for (const remaining of enter === (theme === 'dark') ? [0, 1] : [2, 3]) {
+              await check(page, requests, theme, enter, remaining, true);
+              count++;
+            }
+          }
         }
         await page.close();
       }
@@ -43,7 +50,7 @@ await Promise.all([chromium, firefox].map(async engine => {
 }));
 console.log('PASS temporary delete ' + count);
 
-async function check(page, requests, theme, enter, remaining) {
+async function check(page, requests, theme, enter, remaining, enlarged = false) {
   const last = remaining === 0;
   const names = last ? '乙' : '甲乙丙丁戊'.slice(0, remaining + 1);
   const kept = [...names.replace('乙', '')].map(name);
@@ -64,7 +71,9 @@ async function check(page, requests, theme, enter, remaining) {
   }
   await field('result').waitFor();
   await field('name').fill('draft');
-  if (enter && remaining === 2 && page.viewportSize().width === 320) {
+  if (enlarged) {
+    await page.addStyleTag({ content: '#saved-clear, #saved-label, #saved-remaining { font-size: 1.75rem !important }' });
+  } else if (enter && remaining === 2 && page.viewportSize().width === 320) {
     await checkDeleteTarget(page, field, requests);
   }
   if (enter) {
@@ -84,6 +93,10 @@ async function check(page, requests, theme, enter, remaining) {
       };
       const label = el('label');
       const text = label.textContent;
+      const count = new Range();
+      const start = text.indexOf('乙') + 2;
+      count.setStart(label.firstChild, start);
+      count.setEnd(label.firstChild, text.indexOf('。', start) + 1);
       const suffixes = [...'甲乙丙'].filter(letter => {
         const index = text.indexOf(letter);
         if (index < 0) return false;
@@ -94,6 +107,9 @@ async function check(page, requests, theme, enter, remaining) {
         return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
       });
       return {
+        count: box(count), size: getComputedStyle(label).fontSize,
+        left: active.getBoundingClientRect().left, right: active.getBoundingClientRect().right,
+        candidates: el('remaining')?.innerText || '',
         id: active.id, focus: box(active), ring: style.outlineWidth, offset: style.outlineOffset,
         line: style.outlineStyle, color: style.outlineColor, note: box(label), text, suffixes,
       };
@@ -135,9 +151,16 @@ async function check(page, requests, theme, enter, remaining) {
     assert.equal(sample.line, 'solid', JSON.stringify(sample));
     assert.notEqual(sample.color, 'rgba(0, 0, 0, 0)');
     const margin = parseFloat(ring) + parseFloat(offset);
-    assert.ok(top >= margin && bottom + margin <= height && start >= 0 && end <= height, JSON.stringify(sample));
-    assert.deepEqual(suffixes, remaining <= 2 ? [...names] : ['乙']);
-    assert.equal(text, '一時保存を削除しました。入力はそのままです。\n' + name('乙') + '\n' +
+    assert.ok(top >= margin && bottom + margin <= height, JSON.stringify(sample));
+    assert.ok(sample.left >= margin && sample.right + margin <= page.viewportSize().width, JSON.stringify(sample));
+    if (enlarged) {
+      assert.equal(sample.size, '28px');
+      assert.ok(suffixes.includes('乙') && sample.count[0] >= 0 && sample.count[1] <= height, JSON.stringify(sample));
+    } else {
+      assert.ok(start >= 0 && end <= height, JSON.stringify(sample));
+      assert.deepEqual(suffixes, remaining <= 2 ? [...names] : ['乙']);
+    }
+    assert.equal([text, sample.candidates].filter(Boolean).join('\n'), '一時保存を削除しました。入力はそのままです。\n' + name('乙') + '\n' +
       (last ? '保存した条件はありません。' : 'この画面に' + remaining + '件保存中です。') +
       (remaining && remaining <= 2 ? '\n' + kept.join('\n') : ''));
   }
@@ -159,6 +182,7 @@ async function check(page, requests, theme, enter, remaining) {
     assert.ok(await field('result').evaluate(el => el === window.result));
     assert.equal(await field('name').inputValue(), 'next');
   }
+  assert.equal(await field('remaining').count(), 0);
   assert.ok(!(await field('label').textContent()).includes('乙'));
 }
 

@@ -17,6 +17,7 @@
   let activeSearch;
   let returnPicker;
   let showingDeletion = false;
+  let remainingNote;
 
   function clearMessage() {
     status.textContent = '';
@@ -49,6 +50,10 @@
   }
 
   function describe() {
+    if (remainingNote) {
+      remainingNote.replaceWith(element('label'));
+      remainingNote = null;
+    }
     showingDeletion = false;
     const selected = saved.get(picker.value);
     element('recall').disabled = element('clear').disabled = !selected;
@@ -712,17 +717,28 @@
     // Keep this local receipt bounded even when the picker has many entries.
     const remaining = saved.size <= 2 ? [...saved.keys()] : [];
     showingDeletion = true;
-    label.textContent = ['一時保存を削除しました。入力はそのままです。', removed, label.textContent, ...remaining].join('\n');
+    const receipt = ['一時保存を削除しました。入力はそのままです。', removed, label.textContent];
+    label.textContent = [...receipt, ...remaining].join('\n');
 
     const target = picker.disabled ? element('q') : picker;
+    // When the full list cannot fit, keep the deleted suffix and count just above
+    // the picker. Leave the remaining names in place until describe() restores the label.
+    if (target === picker && label.getBoundingClientRect().bottom - picker.getBoundingClientRect().top + 16 > window.innerHeight) {
+      remainingNote = label.cloneNode(false);
+      remainingNote.id = 'saved-remaining';
+      remainingNote.textContent = remaining.join('\n');
+      label.after(remainingNote);
+      label.textContent = receipt.join('\n');
+      picker.parentElement.before(label);
+    }
     target.focus({ preventScroll: true });
     const box = target.getBoundingClientRect();
     const note = label.getBoundingClientRect();
-    // Move once, prioritizing the focus ring if both cannot fit at high zoom.
+    // Both the query and the relocated picker follow the receipt.
     const top = Math.min(box.top, note.top) - 8;
     const bottom = Math.max(box.bottom, note.bottom) + 8;
     const shift = bottom - top > window.innerHeight
-      ? box.top - 8
+      ? box.bottom + 8 - window.innerHeight
       : Math.min(top, Math.max(0, bottom - window.innerHeight));
     // Firefox adds relative deltas to a pending smooth scroll, even when shift is zero.
     window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
