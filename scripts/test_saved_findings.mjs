@@ -45,6 +45,26 @@ function syntheticPage(width = 1366) {
   return { field, page, start };
 }
 
+test('Tab from the skip link reveals a partially clipped brand ring only on keyboard focus', () => {
+  const { field, page, start } = syntheticPage(320);
+  page.innerHeight = 568;
+  start();
+  const brand = field('brand');
+  const scrolls = [];
+  brand.scrollIntoView = options => scrolls.push([options.block, options.behavior]);
+  function focus(top, keyboard = true) {
+    brand.matches = selector => keyboard && selector === '.finding-brand:focus-visible';
+    brand.getBoundingClientRect = () => ({ top, bottom: top + 44 });
+    field('document').focusin?.({ target: brand });
+  }
+  focus(-16, false);
+  focus(6);
+  focus(-917);
+  assert.deepEqual(scrolls, []);
+  focus(-16);
+  assert.deepEqual(scrolls, [['center', 'instant']]);
+});
+
 test('keyboard rerun shows the focus ring and selected name before Enter', () => {
   const { field, page, start } = syntheticPage(320);
   page.innerHeight = 800;
