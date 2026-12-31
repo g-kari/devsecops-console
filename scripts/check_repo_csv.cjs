@@ -1,4 +1,5 @@
-// Run with node scripts/check_repo_csv.cjs (Go, playwright-core and its Firefox/Chromium).
+// NODE_PATH=design-system/node_modules node scripts/check_repo_csv.cjs
+// Requires Go and Playwright Firefox/Chromium (or CHROME_PATH for Chromium).
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
@@ -63,6 +64,17 @@ async function check(page, width, colorScheme, suffix, reverse) {
   const button = group.getByRole('button', { name: 'CSVコピー ' + target, exact: true });
   assert.equal(await button.count(), 1);
   await group.locator(reverse ? 'summary form button' : 'summary').focus();
+  // Let the starting control finish smooth scrolling before the measured keypress.
+  await page.evaluate(async () => {
+    let previous = scrollY;
+    const deadline = performance.now() + 3000;
+    for (let stable = 0; stable < 4;) {
+      await new Promise(requestAnimationFrame);
+      if (performance.now() > deadline) throw new Error('Starting scroll did not settle');
+      stable = scrollY === previous ? stable + 1 : 0;
+      previous = scrollY;
+    }
+  });
   await page.keyboard.press(reverse ? 'Shift+Tab' : 'Tab');
   for (const phase of ['tab', 'settled', 'enter']) {
     if (phase === 'settled') await page.waitForTimeout(300);
@@ -83,7 +95,7 @@ async function check(page, width, colorScheme, suffix, reverse) {
 }
 
 async function run(engine, html) {
-  const browser = await engine.launch();
+  const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME_PATH } : {});
   try {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     await page.route('**/*', route => route.request().url() === url
@@ -93,14 +105,19 @@ async function run(engine, html) {
       window.mockClipboard = { writeText: async csv => window.copies.push(csv) };
       Object.defineProperty(navigator, 'clipboard', { value: window.mockClipboard });
     });
+    const passed = new Set();
     for (const width of [320, 761, 900, 1440]) {
       for (const theme of ['light', 'dark']) {
         for (const suffix of ['a', 'b']) {
-          for (const reverse of [false, true]) await check(page, width, theme, suffix, reverse);
+          for (const reverse of [false, true]) {
+            await check(page, width, theme, suffix, reverse);
+            passed.add(JSON.stringify([width, theme, suffix, reverse]));
+          }
         }
       }
     }
-    console.log(engine.name(), 'passed');
+    assert.equal(passed.size, 32);
+    console.log(engine.name(), 'passed', passed.size);
   } finally {
     await browser.close();
   }
