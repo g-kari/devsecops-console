@@ -515,6 +515,57 @@ for (const [scenario, target] of [
   });
 }
 
+test('deleting a temporary search keeps a different draft name', async () => {
+  const { field, start } = syntheticPage();
+  start(async () => ({ ok: true, status: 200, text: async () => 'results' }));
+  field('name').value = 'saved';
+  field('q').value = 'term';
+  await field('save').click();
+  field('name').value = ' new name ';
+  field('clear').click();
+  assert.equal(field('picker').disabled, true);
+  assert.equal(field('name').value, ' new name ');
+  assert.equal(field('q').value, 'term');
+});
+
+for (const scenario of ['edited', 'filters only', 'unchanged', 'different session', 'readonly', 'hidden', 'conflict']) {
+  test('private deletion protects unsaved input: ' + scenario, async () => {
+    const post = Promise.withResolvers();
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=high&limit=50', revision: 1 };
+    let items = [item];
+    let context = 'a'.repeat(64);
+    let token = 'once';
+    const fetch = (url, options) => options.method === 'POST' ? post.promise : {
+      ok: true, headers: contextHeaders(context), json: async () => ({ items, csrf_token: token }),
+    };
+    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 320);
+    selectPrivate();
+    if (scenario !== 'unchanged') {
+      field('q').value = 'draft';
+      if (scenario !== 'filters only') field('name').value = ' new name ';
+    }
+    field('name').setSelectionRange = () => {};
+    field('delete').focus();
+    field('delete').click();
+    assert.equal(field('q').value, '');
+    assert.equal(field('name').value, '');
+    if (scenario === 'different session') context = 'b'.repeat(64);
+    if (scenario === 'readonly') token = undefined;
+    if (scenario === 'hidden') {
+      field('document').hidden = true;
+      field('document').visibilitychange();
+    }
+    items = [];
+    post.resolve(scenario === 'conflict' ? { ok: false, status: 409 } :
+      { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
+    await settle();
+    assert.equal(field('q').value, ['edited', 'filters only'].includes(scenario) ? 'draft' : '');
+    assert.equal(field('name').value, scenario === 'edited' ? ' new name ' : '');
+    assert.equal(field('picker').value, '');
+    assert.equal(field('delete').disabled, true);
+  });
+}
+
 for (const action of ['open', 'refresh']) {
   for (const scenario of ['remaining', 'empty', 'failed', 'moved']) {
     test('private ' + action + ' after another tab deletes the selection: ' + scenario, async () => {
