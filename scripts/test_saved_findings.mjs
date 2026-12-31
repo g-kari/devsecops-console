@@ -25,6 +25,7 @@ function syntheticPage(width = 1366) {
     return controls.get(name);
   };
   const page = field('window');
+  field('access').scrollIntoView = () => {};
   page.innerWidth = width;
   const document = Object.assign(field('document'), {
     createElement: () => ({ dataset: {} }),

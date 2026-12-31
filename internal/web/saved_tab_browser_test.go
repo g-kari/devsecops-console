@@ -77,6 +77,9 @@ PASS Firefox 1440 manual`
 	for missing := range remaining {
 		t.Fatalf("%d Chrome cases incomplete, including %q", len(remaining), missing)
 	}
+	for _, theme := range []string{"light", "dark"} {
+		checkSavedDelete(t, ctx, theme)
+	}
 }
 
 // Keep the expected matrix independent of the browser script's iteration.
@@ -106,4 +109,38 @@ func savedTabChromeCases() map[string]bool {
 		}
 	}
 	return cases
+}
+
+func checkSavedDelete(t *testing.T, ctx context.Context, theme string) {
+	t.Helper()
+	s, _ := newFindingsAPITestServer(t)
+	actor, protected := privateFixture(t, s, searchDB(t), "synthetic-delete")
+	privatePost(t, protected, actor, privateForm("初動確認", "severity=high"), http.StatusOK)
+	privatePost(t, protected, actor, privateForm("担当確認", "severity=low"), http.StatusOK)
+
+	// Only expose this synthetic session to same-origin fixture requests.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery == "" {
+			switch r.URL.Path {
+			case "/findings/saved", "/findings/saved.js", privateList:
+				if r.Method == http.MethodGet {
+					protected.ServeHTTP(w, actor.request(r.Method, r.URL.Path, nil))
+					return
+				}
+			case privateWrite:
+				if r.Method == http.MethodPost && r.Header.Get("Origin") == "http://"+r.Host && r.ParseForm() == nil && r.PostForm.Get("action") == "delete" {
+					protected.ServeHTTP(w, actor.request(r.Method, privateWrite, r.PostForm))
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/saved-delete.mjs", server.URL, theme).CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil || strings.TrimSpace(string(out)) != "PASS Chrome delete "+theme {
+		t.Fatalf("saved delete browser scenarios incomplete (exit error: %v)", err)
+	}
 }

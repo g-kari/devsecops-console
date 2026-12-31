@@ -437,20 +437,22 @@
           restoreDraft = holdDraft();
         }
       }
-      if (refocus) access.focus();
+      // A smooth focus scroll can outlive the delete response and clip the restored picker.
+      const deleting = refocus && origin === element('delete');
+      if (refocus) access.focus({ preventScroll: deleting });
       suspend();
       const request = new AbortController();
       transfer = request;
       buttons();
       const options = { signal: request.signal, cache: 'no-store', mode: 'same-origin', redirect: 'error' };
       access.textContent = '本人用の検索を確認中です。';
+      if (deleting) access.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       // For ordinary tab switches, compare offsets while the same notice is visible.
       const watch = returningFromResults && active === document.body;
       const resume = watch && returningFromResults.picker;
       const top = watch && !resume && window.scrollY;
       // Closing a detail tab can shift scrollY as Chrome settles the cleared results.
       // On both success and failure, yield to input even at a scroll boundary.
-      const deleting = refocus && origin === element('delete');
       const guard = resume || deleting ? new AbortController() : null;
       let revealDeletion = false;
       if (guard) {
