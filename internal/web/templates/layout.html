@@ -355,6 +355,9 @@
       min-width: 0;
     }
     .cve-pkg { font-weight: 600; white-space: nowrap; }
+    /* リポジトリ別では長い所有者名もCSV操作欄の手前で折り返す。 */
+    .cve-group[data-key^="repo:"] .cve-summary-main { flex-wrap: wrap; }
+    .cve-group[data-key^="repo:"] .cve-pkg { white-space: normal; overflow-wrap: anywhere; }
     .branch-badge { font-size: 0.78rem; color: var(--color-muted); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 100px; padding: 2px 8px; }
     .contributors-cell { font-size: 0.78rem; color: var(--color-muted); max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .text-muted-small { font-size: 0.78rem; color: var(--color-muted); }
