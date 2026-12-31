@@ -945,6 +945,55 @@ for (const [kind, phase] of [
   }
 }
 
+for (const action of ['idle', 'Tab', 'wheel', 'typing', 'edited before leaving', 'success']) {
+  test('tab return from the focused query after Firefox scrolls: ' + action, async () => {
+    const server = mockSession();
+    const { field, page, saveLocal, noPreviousData } = await openSyntheticTab(server, 320);
+    await saveLocal();
+    const doc = field('document');
+    doc.body = field('body');
+    field('q').focus();
+    if (action === 'edited before leaving') {
+      field('q').value += 'x';
+      field('form').input({ target: field('q') });
+      assert.equal(field('output').child, undefined);
+    }
+    page.innerHeight = 568;
+    page.scrollY = 826;
+    doc.hidden = true;
+    doc.visibilitychange();
+    noPreviousData();
+    doc.activeElement = doc.body;
+    const pending = server.delayed = Promise.withResolvers();
+    doc.hidden = false;
+    doc.visibilitychange();
+    page.scrollY = action === 'wheel' ? 0 : 22;
+    if (action === 'wheel') page.wheel();
+    if (action === 'typing') page.keydown({ key: 'a' });
+    if (action === 'Tab') {
+      page.keydown({ key: 'Tab' });
+      field('back').focus();
+    }
+    const refresh = field('refresh');
+    const scrolls = [];
+    refresh.getBoundingClientRect = () => ({ top: 518 });
+    field('access').getBoundingClientRect = () => ({ bottom: 670 });
+    refresh.scrollIntoView = options => scrolls.push(options.block);
+    pending.resolve(action === 'success'
+      ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
+      : { ok: false, status: 503 });
+    await settle();
+    const expected = action === 'idle' ? refresh : action === 'Tab' ? field('back') : doc.body;
+    assert.equal(doc.activeElement === expected, true);
+    assert.deepEqual(scrolls, action === 'idle' ? ['center'] : []);
+    if (action !== 'success') {
+      noPreviousData();
+      assert.match(field('access').textContent, /一覧を再取得/);
+    }
+    assert.equal(server.searches.length, 1);
+  });
+}
+
 for (const action of ['idle', 'focus', 'wheel', 'success', 'auto scroll', 'auto scroll then Tab']) {
   test('tab return after temporary deletion in Firefox: ' + action, async () => {
     const server = mockSession();
