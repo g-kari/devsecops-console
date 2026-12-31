@@ -108,8 +108,12 @@ export async function checkIdentity(browser, origin, width) {
     await resize(150);
     assert.equal(await page.evaluate(() => scrollY), 0);
     // Keep the viewport fixed while increasing text and rem-based spacing together.
-    await page.setViewportSize({ width: width === 320 ? 320 : 1440, height: 160 });
-    for (const percent of [100, 150, 200]) {
+    const textWidth = width === 320 ? 320 : 1440;
+    const sizes = [[160, 100], [160, 150], [160, 200]];
+    // With CJK fonts the longer action can wrap below its status and hide both suffixes.
+    if (textWidth === 320) sizes.push([150, 200], [155, 200], [165, 200]);
+    for (const [height, percent] of sizes) {
+      await page.setViewportSize({ width: textWidth, height });
       await page.goto('about:blank');
       await page.goto(origin + '/settings#observed-repos');
       const size = await page.evaluate(percent => {

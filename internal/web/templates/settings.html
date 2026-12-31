@@ -919,7 +919,8 @@ function initSettings(root, view, signal) {
       }
       return;
     }
-    if (bottom - top <= view.innerHeight) {
+    // The integer scroll below must fit both edges, including a fractional outline position.
+    if (Math.ceil(bottom) - Math.floor(top) <= view.innerHeight) {
       if (top < 0) view.scrollBy({ top: Math.floor(top), behavior: 'instant' });
       else if (bottom > view.innerHeight) view.scrollBy({ top: Math.ceil(bottom - view.innerHeight), behavior: 'instant' });
       return;
