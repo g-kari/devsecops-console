@@ -674,6 +674,8 @@
     .finding-signal-value { font-size: 1.7rem; font-variant-numeric: tabular-nums; margin: 12px 0; }
     #saved-picker:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
     #saved-label { white-space: pre-wrap; overflow-wrap: anywhere; }
+    /* A pending query scroll can move the delete button offscreen after Shift+Tab. */
+    html:has(#saved-clear:enabled):has(#saved-q:focus) { scroll-behavior: auto; }
     .finding-section-note { color: var(--color-muted); font-size: .82rem; margin: 12px 0 20px; max-width: 90ch; }
     .finding-evidence { max-height: 480px; }
     .finding-evidence table { min-width: 740px; table-layout: fixed; }

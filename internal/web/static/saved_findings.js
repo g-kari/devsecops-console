@@ -677,6 +677,13 @@
     const temporary = target === element('recall') || target === element('clear');
     const label = element(temporary ? 'label' : 'catalog').getBoundingClientRect();
     const ring = 5; // 3px outline plus 2px offset
+    if (target === element('clear')) {
+      // Centering the button alone can hide the name's suffix at larger text sizes.
+      // Keep the ring visible even if the description no longer fits below it.
+      const shift = Math.min(button.top - 8, Math.max(0, label.bottom + 8 - window.innerHeight));
+      window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
+      return;
+    }
     if (button.top < ring || button.bottom + ring > window.innerHeight ||
         label.top < 0 || label.bottom > window.innerHeight) {
       target.scrollIntoView({ block: 'center', behavior: 'instant' });

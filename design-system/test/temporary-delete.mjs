@@ -64,6 +64,9 @@ async function check(page, requests, theme, enter, remaining) {
   }
   await field('result').waitFor();
   await field('name').fill('draft');
+  if (enter && remaining === 2 && page.viewportSize().width === 320) {
+    await checkDeleteTarget(page, field, requests);
+  }
   if (enter) {
     await field('q').click();
     await page.keyboard.press('Shift+Tab');
@@ -157,4 +160,60 @@ async function check(page, requests, theme, enter, remaining) {
     assert.equal(await field('name').inputValue(), 'next');
   }
   assert.ok(!(await field('label').textContent()).includes('乙'));
+}
+
+async function checkDeleteTarget(page, field, requests) {
+  // Double the text alone, keeping the viewport and rem-based spacing unchanged.
+  const style = await page.addStyleTag({ content: '#saved-clear, #saved-label { font-size: 1.75rem !important }' });
+  const before = requests.length;
+  const button = field('clear');
+  await button.evaluate(el => {
+    window.targetVisible = () => {
+      const label = document.querySelector('#saved-label').firstChild;
+      const index = label.data.indexOf('乙');
+      const range = new Range();
+      range.setStart(label, index);
+      range.setEnd(label, index + 1);
+      const suffix = range.getBoundingClientRect();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return el.matches(':focus-visible') && getComputedStyle(el).fontSize === '28px' &&
+        style.outlineWidth === '3px' && style.outlineOffset === '2px' && style.outlineStyle === 'solid' &&
+        text.width > 0 && text.left >= 0 && text.right <= innerWidth && text.top >= 0 && text.bottom <= innerHeight &&
+        getComputedStyle(label.parentElement).fontSize === '28px' &&
+        box.left >= 5 && box.right <= innerWidth - 5 && box.top >= 5 && box.bottom <= innerHeight - 5 &&
+        suffix.width > 0 && suffix.left >= 0 && suffix.right <= innerWidth &&
+        suffix.top >= 0 && suffix.bottom <= innerHeight;
+    };
+    el.addEventListener('focusin', () => { window.atFocus = window.targetVisible(); });
+  });
+  await field('picker').focus();
+  await page.keyboard.press('Tab');
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    assert.ok(await page.evaluate(() => window.atFocus), key);
+    await page.waitForTimeout(670);
+    assert.ok(await page.evaluate(() => window.targetVisible()), key);
+    assert.equal(await button.getAttribute('aria-label'), '保存条件を削除（' + name('乙') + '）');
+    if (key === 'Tab') {
+      await page.keyboard.press('Tab');
+      assert.ok(await field('q').evaluate(el => el === document.activeElement));
+      assert.equal(await field('picker').inputValue(), name('乙'));
+    }
+  }
+  // Reverse Tab while Chrome would still be scrolling to the query field.
+  for (const delay of [50, 60, 70]) {
+    await field('label').evaluate(el => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+    assert.ok(await page.evaluate(() => window.targetVisible()));
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(delay);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await page.evaluate(() => window.atFocus), 'return after ' + delay);
+    await page.waitForTimeout(670);
+    assert.ok(await page.evaluate(() => window.targetVisible()), 'settled after ' + delay);
+  }
+  assert.equal(requests.length, before);
+  await style.evaluate(el => el.remove());
 }
