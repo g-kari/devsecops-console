@@ -47,7 +47,7 @@ export async function checkIdentity(browser, origin, width) {
         };
       }, owner);
       assert.deepEqual(result, { tail: true, state, outlined: true, fits: true },
-        [browser.browserType().name(), width, page.viewportSize().height, suffix, phase, JSON.stringify(result)].join(' '));
+        [browser.browserType().name(), page.viewportSize().width, page.viewportSize().height, suffix, phase, JSON.stringify(result)].join(' '));
       const focused = page.getByRole('button', { name, exact: true }).and(page.locator(':focus-visible'));
       assert.equal(await focused.count(), 1, name);
     }
@@ -62,19 +62,22 @@ export async function checkIdentity(browser, origin, width) {
       await page.goto('about:blank');
       await page.goto(origin + '/settings#observed-repos');
       if (width === 640) await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+      await tabThroughRows(checkSettled);
+    }
+    async function tabThroughRows(check) {
       // From the section, Tab through search and a to b without preparing the scroll position.
       await press('Tab');
       await press('Tab');
       await press('Tab');
-      await checkSettled('b', 'forward');
+      await check('b', 'forward');
       await press('Tab');
-      await checkSettled('c', 'forward');
+      await check('c', 'forward');
       await press('Shift+Tab');
-      await checkSettled('b', 'reverse');
+      await check('b', 'reverse');
       await press('Tab');
       await press('Tab');
       await press('Shift+Tab');
-      await checkSettled('c', 'reverse');
+      await check('c', 'reverse');
     }
     const resize = async height => {
       await page.setViewportSize({ width, height });
@@ -104,6 +107,18 @@ export async function checkIdentity(browser, origin, width) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await resize(150);
     assert.equal(await page.evaluate(() => scrollY), 0);
+    // Keep the viewport fixed while increasing text and rem-based spacing together.
+    await page.setViewportSize({ width: width === 320 ? 320 : 1440, height: 160 });
+    for (const percent of [100, 150, 200]) {
+      await page.goto('about:blank');
+      await page.goto(origin + '/settings#observed-repos');
+      const size = await page.evaluate(percent => {
+        document.documentElement.style.fontSize = percent + '%';
+        return getComputedStyle(document.querySelector('#list-repos strong')).fontSize;
+      }, percent);
+      assert.equal(size, 16 * percent / 100 + 'px');
+      await tabThroughRows((suffix, direction) => checkAction(suffix, percent + '% ' + direction));
+    }
     assert.deepEqual(unexpected, []);
     console.log('Repository identity passed ' + browser.browserType().name() + ' ' + width);
   } finally {
