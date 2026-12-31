@@ -29,6 +29,7 @@ function syntheticPage(width = 1366) {
   field('access').scrollIntoView = () => {};
   page.innerWidth = width;
   page.innerHeight = 900;
+  page.scrollBy = () => {};
   const document = Object.assign(field('document'), {
     createElement: () => ({ dataset: {} }),
     // The link-free result below has no detail-tab hint.
@@ -541,6 +542,33 @@ for (const [scenario, target] of [
   });
 }
 
+for (const action of ['name', 'q', 'search', 'hidden']) {
+  test('temporary deletion notice expires on ' + action, async () => {
+    const { field, page, saveLocal } = await openSyntheticTab(mockSession(), 320);
+    await saveLocal();
+    const scrolls = [];
+    page.scrollBy = ({ top, behavior }) => scrolls.push([top, behavior]);
+    field('clear').click();
+    assert.match(field('label').textContent, /local-only-name/);
+    if (action === 'hidden') {
+      field('document').hidden = true;
+      field('document').visibilitychange();
+    } else if (action === 'search') {
+      field('form').submit({ preventDefault() {} });
+      assert.equal(field('message').textContent, '検索中です。');
+      await settle();
+      assert.ok(field('output').child);
+    } else {
+      field(action).value = 'next';
+      field('form').input({ target: field(action) });
+      assert.equal(field(action).value, 'next');
+      assert.equal(field('message').textContent, '');
+    }
+    assert.equal(field('label').textContent, '保存した条件はありません。');
+    assert.deepEqual(scrolls, [[0, 'instant']]);
+  });
+}
+
 test('deleting a temporary search keeps a different draft name', async () => {
   const { field, start } = syntheticPage();
   start(async () => ({ ok: true, status: 200, text: async () => 'results' }));
@@ -550,6 +578,12 @@ test('deleting a temporary search keeps a different draft name', async () => {
   field('name').value = ' new name ';
   field('clear').click();
   assert.equal(field('picker').disabled, true);
+  assert.equal(field('name').value, ' new name ');
+  assert.equal(field('q').value, 'term');
+  field('document').hidden = true;
+  field('document').visibilitychange();
+  assert.equal(field('label').textContent, '保存した条件はありません。');
+  assert.equal(field('message').textContent, '');
   assert.equal(field('name').value, ' new name ');
   assert.equal(field('q').value, 'term');
 });
