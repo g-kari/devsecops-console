@@ -40,6 +40,29 @@ function syntheticPage(width = 1366) {
   return { field, page, start };
 }
 
+test('keyboard rerun shows the focus ring and selected name before Enter', () => {
+  const { field, page, start } = syntheticPage(320);
+  page.innerHeight = 800;
+  start();
+  const button = field('recall');
+  const scrolls = [];
+  button.scrollIntoView = options => scrolls.push([options.behavior, options.block]);
+  function tab(top, bottom, labelBottom, keyboard = true) {
+    button.matches = selector => keyboard && selector === ':focus-visible';
+    button.getBoundingClientRect = () => ({ top, bottom });
+    field('label').getBoundingClientRect = () => ({ top: bottom + 12, bottom: labelBottom });
+    button.focusin?.({ target: button });
+  }
+  // The button can already be fully visible while the final glyph is below the fold.
+  tab(700, 744, 870);
+  assert.deepEqual(scrolls, [['instant', 'center']]);
+  tab(350, 394, 520);
+  tab(700, 744, 870, false);
+  assert.equal(scrolls.length, 1);
+  tab(2, 46, 172);
+  assert.equal(scrolls.length, 2);
+});
+
 test('Tab reveals the distinguishing suffix of a wrapped saved asset link', () => {
   const { field, page, start } = syntheticPage(1440);
   page.innerHeight = 900;
