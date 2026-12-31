@@ -153,7 +153,7 @@ func checkTemporaryDelete(t *testing.T, origin string) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "node", "../../design-system/test/temporary-delete.mjs", origin).CombinedOutput()
 	t.Logf("%s", out)
-	if err != nil || strings.TrimSpace(string(out)) != "PASS temporary delete 32" {
+	if err != nil || strings.TrimSpace(string(out)) != "PASS temporary delete 48" {
 		t.Fatalf("temporary delete browser scenarios incomplete (exit error: %v)", err)
 	}
 }
