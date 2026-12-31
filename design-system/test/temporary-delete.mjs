@@ -175,8 +175,13 @@ async function checkDeleteTarget(page, field, requests) {
       range.setStart(label, index);
       range.setEnd(label, index + 1);
       const suffix = range.getBoundingClientRect();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
       const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
       return el.matches(':focus-visible') && getComputedStyle(el).fontSize === '28px' &&
+        style.outlineWidth === '3px' && style.outlineOffset === '2px' && style.outlineStyle === 'solid' &&
+        text.width > 0 && text.left >= 0 && text.right <= innerWidth && text.top >= 0 && text.bottom <= innerHeight &&
         getComputedStyle(label.parentElement).fontSize === '28px' &&
         box.left >= 5 && box.right <= innerWidth - 5 && box.top >= 5 && box.bottom <= innerHeight - 5 &&
         suffix.width > 0 && suffix.left >= 0 && suffix.right <= innerWidth &&
@@ -197,6 +202,17 @@ async function checkDeleteTarget(page, field, requests) {
       assert.ok(await field('q').evaluate(el => el === document.activeElement));
       assert.equal(await field('picker').inputValue(), name('乙'));
     }
+  }
+  // Reverse Tab while Chrome would still be scrolling to the query field.
+  for (const delay of [50, 60, 70]) {
+    await field('label').evaluate(el => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+    assert.ok(await page.evaluate(() => window.targetVisible()));
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(delay);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await page.evaluate(() => window.atFocus), 'return after ' + delay);
+    await page.waitForTimeout(670);
+    assert.ok(await page.evaluate(() => window.targetVisible()), 'settled after ' + delay);
   }
   assert.equal(requests.length, before);
   await style.evaluate(el => el.remove());
