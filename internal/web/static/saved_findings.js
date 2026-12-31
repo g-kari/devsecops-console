@@ -662,6 +662,13 @@
   });
   nameInput.addEventListener('input', updateSaveLabel);
   picker.addEventListener('change', () => restore());
+  // After tab restoration Firefox can leave the brand partly above the viewport.
+  // Reveal its 3px outline and 2px offset once, without tracking later scrolling.
+  document.addEventListener('focusin', ({ target }) => {
+    if (!target.matches('.finding-brand:focus-visible')) return;
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 5 && bottom > 0) target.scrollIntoView({ block: 'center', behavior: 'instant' });
+  });
   // Native Tab scrolling can leave the distinguishing end of the name offscreen.
   // Check once on keyboard focus so later manual scrolling stays under user control.
   function revealSelection({ target }) {
