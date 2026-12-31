@@ -110,8 +110,10 @@ async function run(engine, html) {
       for (const theme of ['light', 'dark']) {
         for (const suffix of ['a', 'b']) {
           for (const reverse of [false, true]) {
+            const key = JSON.stringify([width, theme, suffix, reverse]);
+            assert.ok(!passed.has(key), `Duplicate ${engine.name()} case: ${key}`);
             await check(page, width, theme, suffix, reverse);
-            passed.add(JSON.stringify([width, theme, suffix, reverse]));
+            passed.add(key);
           }
         }
       }

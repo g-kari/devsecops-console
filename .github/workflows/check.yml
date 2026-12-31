@@ -153,8 +153,8 @@ jobs:
             env HOME="$HOME" PATH="$PATH" GOPROXY=off NODE_PATH="$PWD/design-system/node_modules" \
             CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
             node scripts/check_repo_csv.cjs | tee "$RUNNER_TEMP/repo-csv.log"
-          grep -Fx 'firefox passed 32' "$RUNNER_TEMP/repo-csv.log"
-          grep -Fx 'chromium passed 32' "$RUNNER_TEMP/repo-csv.log"
+          test "$(grep -Fxc 'firefox passed 32' "$RUNNER_TEMP/repo-csv.log")" = 1
+          test "$(grep -Fxc 'chromium passed 32' "$RUNNER_TEMP/repo-csv.log")" = 1
 
   windows-check:
     runs-on: windows-latest
