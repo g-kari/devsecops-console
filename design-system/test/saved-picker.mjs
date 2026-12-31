@@ -8,6 +8,7 @@ const browser = await firefox.launch();
 try {
   for (const width of [320, 1440]) {
     await checkPicker(width, 'success');
+    await checkPicker(width, 'suffix');
     await checkPicker(width, 'retry');
     await checkPicker(width, 'manual');
   }
@@ -34,13 +35,16 @@ async function checkPicker(width, scenario) {
     const query = page.locator('#saved-q');
     const picker = page.locator('#saved-picker');
     const focusID = () => page.evaluate(() => document.activeElement.id);
-    for (const [name, term] of [['first', 'browser'], ['second', 'unmatched']]) {
+    const suffix = scenario === 'suffix';
+    const first = suffix ? 'W'.repeat(59) + '甲' : 'first';
+    const second = suffix ? 'W'.repeat(59) + '乙' : 'second';
+    for (const [name, term] of [[first, 'browser'], [second, 'unmatched']]) {
       await query.fill(term);
       await page.locator('#saved-name').fill(name);
       await page.locator('#saved-save').click();
       await page.locator('#saved-picker option[value="' + name + '"]').waitFor({ state: 'attached' });
     }
-    assert.equal(await picker.inputValue(), 'second');
+    assert.equal(await picker.inputValue(), second);
     const results = saved + '/results';
     const setup = [[results, 'browser'], [results, 'unmatched']];
     assert.deepEqual(searches, setup);
@@ -63,12 +67,12 @@ async function checkPicker(width, scenario) {
         await page.keyboard.press('Shift+Tab');
         assert.ok(await back.evaluate(link => link === document.activeElement));
       }
-      if (scenario === 'success') return route.continue();
+      if (suffix || scenario === 'success') return route.continue();
       await route.fulfill({ status: 503 });
     }, { times: 1 });
     const check = page.waitForResponse(catalog);
     await page.keyboard.press('ArrowUp');
-    if (scenario !== 'success') {
+    if (!suffix && scenario !== 'success') {
       assert.equal((await check).status(), 503);
       await page.getByText('保存状況を確認できません。一覧を再取得してください。', { exact: true }).waitFor();
       assert.deepEqual(requests, ['GET']);
@@ -91,15 +95,37 @@ async function checkPicker(width, scenario) {
     assert.equal((await check).status(), 200);
     // Wait for the restored term, not just the response headers.
     await page.waitForFunction(() => document.querySelector('#saved-q').value === 'browser');
-    assert.equal(await picker.inputValue(), 'first');
+    assert.equal(await picker.inputValue(), first);
     const restored = await focusID();
     await page.keyboard.press('Tab');
     assert.deepEqual([restored, await focusID()], ['saved-picker', 'saved-recall'], 'Tab at ' + width);
+    if (suffix) {
+      for (const reverse of [false, true]) {
+        if (reverse) {
+          await page.keyboard.press('Tab');
+          await page.keyboard.press('Shift+Tab');
+        }
+        assert.equal(await focusID(), 'saved-recall');
+        assert.equal(await page.getByRole('button', { name: '保存条件で再検索（' + first + '）', exact: true }).count(), 1);
+        const label = page.locator('#saved-label');
+        const text = await label.innerText();
+        assert.ok(text.includes(first) && !text.includes('browser'));
+        const clip = await label.boundingBox();
+        assert.ok(clip.x >= 0 && clip.x + clip.width <= width && clip.y >= 0 &&
+          clip.y + clip.height <= page.viewportSize().height);
+        // Change just the last glyph. A clipped suffix would paint identical pixels.
+        const original = await page.screenshot({ clip });
+        await label.evaluate((el, value) => el.textContent = value, text.replace(first, second));
+        const changed = await page.screenshot({ clip });
+        await label.evaluate((el, value) => el.textContent = value, text);
+        assert.ok(!original.equals(changed));
+      }
+    }
     assert.deepEqual(searches, setup);
     await page.keyboard.press('Enter');
     await page.locator('#saved-result .finding-item-main h3 a').waitFor();
     assert.deepEqual(searches, [...setup, [results, 'browser']]);
-    console.log('PASS Firefox', width);
+    console.log('PASS Firefox', width + (suffix ? ' suffix' : ''));
   } finally {
     await page.close();
   }

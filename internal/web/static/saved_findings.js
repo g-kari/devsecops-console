@@ -48,7 +48,7 @@
     labelTarget('recall', selected && picker.value);
     labelTarget('clear', selected && picker.value);
     element('label').textContent = selected
-      ? '保存中の項目　' + keys.filter(k => selected[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
+      ? '選択中の保存名　' + picker.value + '\n保存中の項目　' + keys.filter(k => selected[k] && k !== 'limit').map(k => element(k).labels[0].textContent).join('・')
       : saved.size ? 'この画面に' + saved.size + '件保存中です。' : '保存した条件はありません。';
     updateSaveLabel();
   }
