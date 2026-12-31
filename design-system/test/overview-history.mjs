@@ -36,19 +36,21 @@ async function back(page, cached) {
   assert.equal(page.url(), start);
 }
 
-async function check(page, index, cached) {
+async function check(page, index, cached, resizeTo) {
   const { href, before } = await open(page, index);
+  if (resizeTo) await page.setViewportSize({ width: resizeTo, height: 844 });
   await back(page, cached);
   const after = await page.locator(selector).nth(index).evaluate(a => [scrollY, a.getBoundingClientRect().top]);
   console.log(index + 1, { before, after, cached });
-  assert.deepEqual(after, before);
+  if (!resizeTo) assert.deepEqual(after, before);
   assert.equal(await active(page), href);
   assert.equal(await page.locator('.console-severe-item [data-snapshot]:visible').count(), cached ? 8 : 0);
   if (cached) {
     await page.waitForFunction(() => window.snapshotFrames?.length === 2);
     const frames = await page.evaluate(() => window.snapshotFrames);
     console.log('restored notice', frames);
-    for (const { text, visible, clear } of frames) {
+    for (const { text, visible, clear, ring } of frames) {
+      if (resizeTo) assert.ok(ring, JSON.stringify(frames));
       assert.match(text, /前回表示.*再読み込み/);
       assert.ok(visible && clear);
     }
@@ -185,12 +187,18 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
       if (e.persisted && location.pathname === '/security') {
         window.snapshotFrames = [];
         const measure = () => {
-          const label = document.activeElement.closest('article').querySelector('[data-snapshot]');
+          const link = document.activeElement;
+          const box = link.getBoundingClientRect();
+          const css = getComputedStyle(link);
+          const edge = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
+          const ring = link.matches(':focus-visible') && box.top >= edge && box.bottom <= innerHeight - edge &&
+            box.left >= edge && box.right <= innerWidth - edge;
+          const label = link.closest('article').querySelector('[data-snapshot]');
           const { left, right, top, bottom, width, height } = label.getBoundingClientRect();
           const visible = width > 0 && height > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
           const clear = [left + 1, right - 1, left + width / 2].every(x =>
             label.contains(document.elementFromPoint(x, top + height / 2)));
-          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear });
+          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear, ring });
         };
         requestAnimationFrame(measure);
         setTimeout(measure, 320);
@@ -216,6 +224,12 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
     if (javaScriptEnabled) {
       if (!cached && width === 1440 && browser.browserType() === chromium) await checkDensity(page);
       for (const index of [3, 7]) await check(page, index, cached);
+      if (cached && width !== 320 && colorScheme === 'light') {
+        for (const index of [3, 7]) {
+          await check(page, index, true, width === 390 ? 1440 : 390);
+          await page.setViewportSize({ width, height: 844 });
+        }
+      }
       if (!cached && width === 390) await guards(page);
       if (!cached) {
         for (const index of [3, 7]) await resized(page, width, index);
