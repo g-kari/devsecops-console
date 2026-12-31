@@ -67,6 +67,77 @@ async function check(page, index, cached) {
   await page.waitForURL(href);
 }
 
+async function resized(page, width, index, mode = '') {
+  const { href } = await open(page, index);
+  if (mode) await page.evaluate(mode => { sessionStorage.mode = mode; }, mode);
+  await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 844 });
+  await back(page, false);
+  const button = page.getByRole('button', { name: '直前に開いた検出に戻る' });
+  const target = page.locator(selector).and(page.locator('a[href="' + new URL(href).pathname + '"]'));
+  const position = () => target.evaluate(a => {
+    const { top, bottom } = a.getBoundingClientRect();
+    return { top, bottom, y: scrollY, focused: a.matches(':focus-visible') };
+  });
+  try {
+    if (mode === 'remove' || mode === 'exclude') {
+      assert.equal(await button.count(), 0);
+      assert.equal(await active(page), 'BODY');
+      return;
+    }
+    const before = await position();
+    console.log('resize', width, index + 1, mode, before);
+    if (!mode && before.top >= 0 && before.bottom <= 844) {
+      assert.equal(await active(page), href);
+      assert.equal(await button.count(), 0);
+      return;
+    }
+    assert.equal(await active(page), 'BODY');
+    assert.ok(before.top >= 844 || before.bottom <= 0);
+    if (mode === 'manual') {
+      await page.mouse.wheel(0, 180);
+      await page.waitForFunction(y => scrollY !== y, before.y);
+      assert.equal(await active(page), 'BODY');
+      assert.equal(await button.count(), 0);
+      return;
+    }
+    if (mode === 'reorder') {
+      await page.keyboard.press('Enter');
+      assert.equal(page.url(), start);
+      assert.equal(await active(page), 'BODY');
+    }
+    await page.keyboard.press('Tab');
+    assert.ok(await button.evaluate(b => {
+      const box = b.getBoundingClientRect();
+      return b.matches(':focus-visible') && box.top >= 0 && box.bottom <= innerHeight &&
+        box.left >= 0 && box.right <= innerWidth;
+    }));
+    assert.deepEqual(await position(), before);
+    if (mode === 'skip') {
+      await page.keyboard.press('Tab');
+      assert.equal(await active(page), start + '#main-content');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(start + '#main-content');
+      return;
+    }
+    if (mode === 'replace') await target.evaluate(a => { a.href = '/findings/other'; });
+    await page.keyboard.press('Enter');
+    assert.equal(page.url(), start);
+    assert.equal(await button.count(), 0);
+    if (mode === 'replace') {
+      assert.equal(await active(page), 'BODY');
+      assert.equal(await page.evaluate(() => scrollY), before.y);
+      return;
+    }
+    assert.equal(await active(page), href);
+    const after = await position();
+    assert.ok(after.focused && after.top >= 0 && after.bottom <= 844);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(href);
+  } finally {
+    await page.setViewportSize({ width, height: 844 });
+  }
+}
+
 async function guards(page) {
   for (const mode of ['remove', 'swap', 'offscreen', 'focus', 'wheel']) {
     const { href } = await open(page, 7);
@@ -76,6 +147,7 @@ async function guards(page) {
       ? await page.locator('.console-severe-item a[href^="/assets/"]').last().evaluate(a => a.href)
       : 'BODY';
     assert.equal(await active(page), expected, mode);
+    assert.equal(await page.locator('button.finding-skip').count(), 0);
     if (expected === 'BODY') {
       await page.keyboard.press('Enter');
       assert.equal(page.url(), start);
@@ -128,6 +200,12 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
       delete sessionStorage.mode;
       const rows = document.querySelectorAll('.console-severe-item');
       if (mode === 'remove') rows[7].remove();
+      if (mode === 'exclude') rows[7].hidden = true;
+      if (['reorder', 'replace', 'manual', 'skip'].includes(mode)) {
+        // Keep the same ID offscreen even when the browser anchors to the old scroll position.
+        rows[6].before(rows[7]);
+        rows[7].style.transform = 'translateY(200vh)';
+      }
       if (mode === 'swap') rows[6].before(rows[7]);
       if (mode === 'offscreen') rows[0].before(rows[7]);
       if (mode === 'focus') rows[7].querySelector('a[href^="/assets/"]').focus({ preventScroll: true });
@@ -139,6 +217,14 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
       if (!cached && width === 1440 && browser.browserType() === chromium) await checkDensity(page);
       for (const index of [3, 7]) await check(page, index, cached);
       if (!cached && width === 390) await guards(page);
+      if (!cached) {
+        for (const index of [3, 7]) await resized(page, width, index);
+        if (width === 1440) {
+          for (const mode of ['remove', 'exclude', 'reorder', 'replace', 'manual', 'skip']) {
+            await resized(page, width, 7, mode);
+          }
+        }
+      }
     } else {
       await open(page, 7);
       await page.goBack();
