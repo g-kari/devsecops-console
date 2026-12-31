@@ -110,18 +110,21 @@ export async function checkIdentity(browser, origin, width) {
     // Keep the viewport fixed while increasing text and rem-based spacing together.
     const textWidth = width === 320 ? 320 : 1440;
     const sizes = [[160, 100], [160, 150], [160, 200]];
+    // Exercise wider Japanese glyph advances even on machines with narrower fallback fonts.
+    if (textWidth === 320) sizes.unshift([160, 200, true]);
     // With CJK fonts the longer action can wrap below its status and hide both suffixes.
     if (textWidth === 320) sizes.push([150, 200], [155, 200], [165, 200]);
-    for (const [height, percent] of sizes) {
+    for (const [height, percent, wider] of sizes) {
       await page.setViewportSize({ width: textWidth, height });
       await page.goto('about:blank');
       await page.goto(origin + '/settings#observed-repos');
+      if (wider) await page.addStyleTag({ content: '#list-repos .btn-reject { letter-spacing: 0.5px }' });
       const size = await page.evaluate(percent => {
         document.documentElement.style.fontSize = percent + '%';
         return getComputedStyle(document.querySelector('#list-repos strong')).fontSize;
       }, percent);
       assert.equal(size, 16 * percent / 100 + 'px');
-      await tabThroughRows((suffix, direction) => checkAction(suffix, percent + '% ' + direction));
+      await tabThroughRows((suffix, direction) => checkAction(suffix, percent + (wider ? '% wider ' : '% ') + direction));
     }
     assert.deepEqual(unexpected, []);
     console.log('Repository identity passed ' + browser.browserType().name() + ' ' + width);
