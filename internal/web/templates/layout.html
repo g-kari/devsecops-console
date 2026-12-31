@@ -1596,11 +1596,15 @@
       main > .card, .finding-overview > .card, .settings-page .card {
         padding-inline: var(--space-3);
       }
-      /* At 320px, leave 292px for the enlarged status, gap and action (96 + 8 + 186). */
+      /* At 320px and 200% text, leave 188px for the action after the status and gap.
+         Wider fallback fonts can take over 173px for the six characters alone. */
       #observed-repos {
         margin-inline: min(0px, 6px - var(--space-4));
         padding-inline: 8px;
       }
+      #list-repos .btn-reject { padding-inline: 4px; }
+      /* Keep two hint lines and the focus outline in 150px even with fractional scrolling. */
+      #list-repos .settings-entry { row-gap: 5px; }
       [aria-labelledby="asset-findings"] .section-heading { row-gap: var(--space-1); margin-bottom: 0; }
       #asset-findings { margin-bottom: 0; }
       [aria-labelledby="asset-findings"] > .display-help { margin-block: var(--space-2); }
