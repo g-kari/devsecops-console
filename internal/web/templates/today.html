@@ -4,11 +4,13 @@
   <input type="hidden" name="today" value="1">
   <div class="finding-filter-grid">
     <div class="field"><label for="today-owner">担当</label>
-      <select id="today-owner" name="owner">
+      <select id="today-owner" name="owner"{{if .OwnerUnavailable}} aria-describedby="today-owner-unavailable"{{end}}>
         <option value="">すべて</option>
         <option value="0" {{if eq .Owner 0}}selected{{end}}>未割当</option>
         {{range .Page.Owners}}<option value="{{.}}" {{if eq $.Owner .}}selected{{end}}>担当グループ {{.}}</option>{{end}}
+        {{if .OwnerUnavailable}}<option value="{{.Owner}}" selected>現在存在しない担当グループ {{.Owner}}</option>{{end}}
       </select>
+      {{if .OwnerUnavailable}}<p id="today-owner-unavailable" class="finding-section-note">選択した担当グループは現在の監視範囲にありません。担当を選び直してください。</p>{{end}}
     </div>
     <div class="field"><label for="today-due">確認する項目</label>
       <select id="today-due" name="due">

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 type todayView struct {
 	Title, Filter, Previous, Next string
 	Owner                         int
+	OwnerUnavailable              bool
 	At                            time.Time
 	Page                          store.TodayPage
 }
@@ -46,6 +48,7 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		s.overviewUnavailable(w, r, "今日の対応を集計できません", "対応一覧で確認してください。対象が5万件を超える場合は集計を中断します。")
 		return
 	}
+	data.OwnerUnavailable = owner > 0 && !slices.Contains(data.Page.Owners, owner)
 	data.Previous, data.Next = nativeFindingPagination("/security", v, data.Page.Total, limit, offset)
 	s.renderNativeFindings(w, r, http.StatusOK, "today.html", data)
 }
