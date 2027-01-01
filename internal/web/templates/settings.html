@@ -52,6 +52,7 @@
       <strong>共通</strong>
       <a href="#appearance" data-terms="端末に合わせる ライト ダーク モード テーマ 配色を保存 文字サイズ 表示密度 コンパクト シンプル 詳細" class="interactive-scale">表示・配色</a>
       <a href="#startup" data-terms="スタートアップ サインイン 起動 登録 解除" class="interactive-scale">Windows 自動起動</a>
+      <a href="#business-calendar" data-terms="営業日 休日 祝日 対応期限 タイムゾーン timezone holidays" class="interactive-scale">営業日カレンダー</a>
       <a href="#settings-all" data-terms="全項目" class="interactive-scale">すべての設定を表示</a>
       <a href="#settings-save" data-terms="リセット 設定を保存 変更を取り消す" class="interactive-scale">保存・取り消し</a>
     </div>
@@ -140,6 +141,27 @@
   </form>
   <p id="display-status" role="status"></p>
   <p class="field-hint" id="appearance-hint">このブラウザの全画面に適用します。ほかの設定は一緒に保存されません。</p>
+</section>
+
+<section class="card" id="business-calendar" tabindex="-1" aria-labelledby="business-calendar-title">
+  <h2 id="business-calendar-title">営業日カレンダー</h2>
+  <p>対応期限の「翌営業日」を計算するときのタイムゾーンと休日を設定します。土曜日と日曜日は自動で除外されます。</p>
+  <form method="POST" action="/settings/business-calendar" class="form-row">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="business-calendar-timezone">タイムゾーン</label>
+      <input type="text" id="business-calendar-timezone" name="timezone" value="{{.Config.BusinessCalendar.Timezone}}" placeholder="Asia/Tokyo" aria-describedby="business-calendar-timezone-hint">
+      <span id="business-calendar-timezone-hint" class="field-hint">IANA名（例: Asia/Tokyo）。空欄は既定のAsia/Tokyoです。</span>
+    </div>
+    <div class="field field-grow">
+      <label for="business-calendar-holidays">休日（日付）</label>
+      <textarea id="business-calendar-holidays" name="holidays" rows="4" aria-describedby="business-calendar-holidays-hint">{{joinStrings .Config.BusinessCalendar.Holidays "\n"}}</textarea>
+      <span id="business-calendar-holidays-hint" class="field-hint">YYYY-MM-DD形式で1行に1日。空欄で登録した休日をすべて解除します。祝日は自動登録されません。</span>
+    </div>
+    <button type="submit" class="btn btn-primary interactive-scale">営業日カレンダーを保存</button>
+  </form>
+  <p class="field-hint">保存後の再計算に使われます。すでに設定された対応期限は、この変更を理由に延長されません。</p>
 </section>
 
 <section class="card" id="monitor-targets" tabindex="-1">
