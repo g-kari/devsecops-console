@@ -20,9 +20,9 @@ import (
 	"unicode/utf8"
 )
 
-const usage = `ai models --provider saved|hermes|compatible|compatible-2...compatible-8
-ai generate --provider saved|hermes|compatible|compatible-2...compatible-8 --model <id> --public < public.json
-saved は端末で保存したモデルを使用します（--model 省略可）。公開情報のみを対象とし、出典の URL はローカルに保持します。手順は docs/ai-summary.md を参照してください。`
+const usage = `ai models --provider saved|managed-1...managed-8|hermes|compatible|compatible-2...compatible-8
+ai generate --provider saved|managed-1...managed-8|hermes|compatible|compatible-2...compatible-8 --model <id> --public < public.json
+saved と managed-1...managed-8 はそれぞれの端末保存モデルを使用します（--model 省略可）。公開情報のみを対象とし、出典の URL はローカルに保持します。手順は docs/ai-summary.md を参照してください。`
 
 // Run executes only the requested operation. Neither command persists any
 // settings, and generation requires an explicit declaration of public input.
@@ -44,6 +44,10 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv
 }
 
 func runWithVault(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv func(string) string, httpClient requester, v Vault) error {
+	return runWithVaultAndManaged(ctx, args, in, out, getenv, httpClient, v, newManagedVault(v, httpClient))
+}
+
+func runWithVaultAndManaged(ctx context.Context, args []string, in io.Reader, out io.Writer, getenv func(string) string, httpClient requester, v Vault, managed *ManagedVault) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(out, usage)
 		return err
@@ -65,6 +69,18 @@ func runWithVault(ctx context.Context, args []string, in io.Reader, out io.Write
 	if *provider == "saved" {
 		var info SavedInfo
 		info, c, err = v.load(httpClient)
+		if args[0] == "generate" && *model == "" {
+			*model = info.Model
+		}
+	} else if validManagedID(*provider) {
+		if args[0] == "generate" && !*public {
+			return errors.New("公開情報だけを送ることを確認して --public を指定してください")
+		}
+		if args[0] == "models" && (*public || *model != "") {
+			return errors.New(usage)
+		}
+		var info SavedInfo
+		info, c, err = managed.loadForCLI(*provider, httpClient)
 		if args[0] == "generate" && *model == "" {
 			*model = info.Model
 		}

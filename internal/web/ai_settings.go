@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"slices"
@@ -13,15 +14,59 @@ import (
 const lastAIProfile = "console_last_ai_profile"
 
 type aiSettingsPage struct {
-	CSRF            string
-	Profiles        []summary.Profile
-	Last            string
-	Checked         summary.Profile
-	Failed          bool
-	Models          []string
-	ModelCount      int
-	Saved           summary.SavedInfo
-	Notice, Problem string
+	CSRF               string
+	Profiles           []summary.Profile
+	Last               string
+	Checked            summary.Profile
+	Failed             bool
+	Models             []string
+	ModelCount         int
+	Saved              summary.SavedInfo
+	Notice, Problem    string
+	ManagedIDs         []string
+	ManagedSelected    string
+	ManagedInfo        summary.ManagedInfo
+	ManagedReady       bool
+	ManagedCheckFailed bool
+	ManagedModels      []string
+	ManagedModelCount  int
+}
+
+type aiManagedCard struct{ ID, Name string }
+
+func (d aiSettingsPage) ManagedCards() []aiManagedCard {
+	cards := make([]aiManagedCard, 0, len(d.ManagedIDs))
+	for _, id := range d.ManagedIDs {
+		cards = append(cards, aiManagedCard{ID: id, Name: "端末管理 " + strings.TrimPrefix(id, "managed-")})
+	}
+	return cards
+}
+
+func (d aiSettingsPage) ManagedName() string {
+	return "端末管理 " + strings.TrimPrefix(d.ManagedSelected, "managed-")
+}
+
+// ProviderGroups separates app/locally provided connections from externally
+// provisioned environment settings. It only groups existing display metadata.
+func (d aiSettingsPage) ProviderGroups() []aiProviderGroup {
+	groups := []aiProviderGroup{
+		{HeadingID: "local-provider-heading", Local: true},
+		{HeadingID: "external-provider-heading"},
+	}
+	for _, profile := range d.Profiles {
+		index := 0
+		if profile.BaseVariable != "" {
+			index = 1
+		}
+		groups[index].Profiles = append(groups[index].Profiles, profile)
+	}
+	return groups
+}
+
+type aiProviderGroup struct {
+	HeadingID string
+	Local     bool
+	Profiles  []summary.Profile
 }
 
 func (s *Server) registerAISettings(mux *http.ServeMux) {
@@ -55,7 +100,7 @@ func localAISettingsRequest(r *http.Request) bool {
 }
 
 func (s *Server) aiSettingsHandler(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error)) http.Handler {
-	return s.aiHandler(profiles, list, summary.SystemVault())
+	return s.aiHandlerWithManaged(profiles, list, summary.SystemVault(), summary.SystemManagedVault())
 }
 
 type aiVault interface {
@@ -65,6 +110,25 @@ type aiVault interface {
 }
 
 func (s *Server) aiHandler(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error), vault aiVault) http.Handler {
+	return s.aiHandlerWithManaged(profiles, list, vault, nil)
+}
+
+type managedAIVault interface {
+	Show(string) (summary.ManagedInfo, error)
+	Save(string, string, string, string, string) (summary.ManagedInfo, error)
+	Check(context.Context, string, string) (summary.ManagedInfo, []string, error)
+	Delete(string, string) error
+}
+
+func newAISettingsPage(r *http.Request, w http.ResponseWriter, profiles func() []summary.Profile, managed managedAIVault) aiSettingsPage {
+	data := aiSettingsPage{CSRF: issueCSRF(w, r), Profiles: profiles()}
+	if managed != nil {
+		data.ManagedIDs = summary.ManagedProfileIDs()
+	}
+	return data
+}
+
+func (s *Server) aiHandlerWithManaged(profiles func() []summary.Profile, list func(context.Context, string) ([]string, error), vault aiVault, managed managedAIVault) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -83,8 +147,14 @@ func (s *Server) aiHandler(profiles func() []summary.Profile, list func(context.
 				return
 			}
 			if r.PostForm.Has("action") {
-				data := aiSettingsPage{CSRF: issueCSRF(w, r), Profiles: profiles()}
-				if !data.savedAction(r, vault) {
+				data := newAISettingsPage(r, w, profiles, managed)
+				var valid bool
+				if strings.HasPrefix(r.PostForm.Get("action"), "managed-") {
+					valid = managed != nil && data.managedAction(r, managed)
+				} else {
+					valid = data.savedAction(r, vault)
+				}
+				if !valid {
 					http.Error(w, "操作と入力項目を確認してください", http.StatusBadRequest)
 					return
 				}
@@ -97,7 +167,7 @@ func (s *Server) aiHandler(profiles func() []summary.Profile, list func(context.
 			}
 		}
 
-		data := aiSettingsPage{CSRF: issueCSRF(w, r), Profiles: profiles()}
+		data := newAISettingsPage(r, w, profiles, managed)
 		last, cookieErr := r.Cookie(lastAIProfile)
 		for _, p := range data.Profiles {
 			if !p.Configured {
@@ -182,6 +252,109 @@ func (d *aiSettingsPage) savedAction(r *http.Request, v aiVault) bool {
 		}
 	default:
 		return false
+	}
+	return true
+}
+
+// managedAction handles explicit user operations for a single fixed slot.
+// No request may select a URL or key for a model-list test.
+func (d *aiSettingsPage) managedAction(r *http.Request, v managedAIVault) bool {
+	form := r.PostForm
+	action := form.Get("action")
+	fields := []string{"action", "csrf_token", "slot"}
+	switch action {
+	case "managed-show":
+	case "managed-save":
+		fields = append(fields, "revision", "base", "model", "key")
+	case "managed-test", "managed-delete":
+		fields = append(fields, "revision")
+	default:
+		return false
+	}
+	if len(form) != len(fields) {
+		return false
+	}
+	for _, field := range fields {
+		if len(form[field]) != 1 {
+			return false
+		}
+	}
+	id := form.Get("slot")
+	if !slices.Contains(summary.ManagedProfileIDs(), id) {
+		return false
+	}
+	d.ManagedSelected = id
+	switch action {
+	case "managed-show":
+		info, err := v.Show(id)
+		switch {
+		case errors.Is(err, summary.ErrManagedMissing):
+			d.ManagedReady = true
+			d.Notice = "この接続先は未設定です。接続情報を入力して保存してください。"
+		case err != nil:
+			d.Problem = "保存情報を読み込めませんでした。OS の資格情報ストアを確認してください。"
+		default:
+			d.ManagedReady = true
+			d.ManagedInfo = info
+			d.Notice = "保存した URL とモデルを読み込みました。キーは表示しません。"
+		}
+	case "managed-save":
+		info, err := v.Save(id, form.Get("revision"), form.Get("base"), form.Get("model"), form.Get("key"))
+		switch {
+		case errors.Is(err, summary.ErrManagedChanged):
+			d.Problem = "接続設定が変更されました。設定を開き直してください。"
+		case err != nil:
+			d.Problem = "保存できませんでした。設定を開き直してから再入力してください。"
+		default:
+			d.ManagedReady = true
+			d.ManagedInfo = info
+			d.Notice = "この接続先に保存しました。モデル一覧は未確認です。"
+		}
+	case "managed-delete":
+		revision := form.Get("revision")
+		if revision == "" {
+			return false
+		}
+		err := v.Delete(id, revision)
+		switch {
+		case errors.Is(err, summary.ErrManagedChanged) || errors.Is(err, summary.ErrManagedMissing):
+			d.Problem = "接続設定が変更されました。設定を開き直してください。"
+		case err != nil:
+			d.Problem = "削除できませんでした。保存情報を開き直してください。"
+		default:
+			d.ManagedReady = true
+			d.Notice = "この接続先の設定だけを削除しました。"
+		}
+	case "managed-test":
+		revision := form.Get("revision")
+		if revision == "" {
+			return false
+		}
+		info, models, err := v.Check(r.Context(), id, revision)
+		switch {
+		case errors.Is(err, summary.ErrManagedChanged) || errors.Is(err, summary.ErrManagedMissing):
+			d.Problem = "接続設定が変更されました。設定を開き直してください。"
+		case err != nil || len(models) == 0:
+			if info.Revision == revision {
+				d.ManagedReady = true
+				d.ManagedInfo = info
+				d.ManagedCheckFailed = true
+				d.Problem = "モデル一覧を取得できませんでした。保存設定は維持しています。"
+			} else {
+				d.Problem = "モデル一覧を取得できませんでした。設定を開き直して再確認してください。"
+			}
+		case info.Revision != revision:
+			d.Problem = "接続設定が変更されました。設定を開き直してください。"
+		default:
+			d.ManagedReady = true
+			d.ManagedInfo = info
+			d.ManagedModelCount = len(models)
+			d.ManagedModels = models[:min(100, len(models))]
+			d.Notice = "保存版のモデル一覧を取得しました。生成可否は未確認です。"
+			if !slices.Contains(models, info.Model) {
+				d.Problem = "保存したモデル ID は一覧にありません。設定内容を確認してください。"
+			}
+		}
 	}
 	return true
 }
