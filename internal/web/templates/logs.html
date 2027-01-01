@@ -63,12 +63,17 @@
         '<span class="badge badge-' + log.level + '">' + log.level + '</span>' +
         (log.alert_id ? '<span style="color:var(--color-muted);font-size:0.8rem">[#' + log.alert_id + ']</span>' : '') +
         '<span class="log-msg">' + escapeHtml(log.message) + '</span>';
-      if (replay) {
-        replay.prepend(div);
-        return;
+      // Bound repaint work on prepend without estimating heights or dropping history.
+      const target = replay || container;
+      let group = target.firstElementChild;
+      if (!group || group.childElementCount >= 100) {
+        group = document.createElement('div');
+        group.className = 'log-group';
+        target.prepend(group);
       }
+      group.prepend(div);
+      if (replay) return;
       emptyMsg.hidden = true;
-      container.prepend(div);
       setTimeout(function() { div.classList.remove('log-entry-new'); }, 600);
     };
 
