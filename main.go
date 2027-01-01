@@ -270,13 +270,8 @@ func runApplication() string {
 		slog.Warn("Seeder feedback not configured")
 	}
 	webSrv.SetResolutionProofs(proofs)
-	notificationSettingsChanged := make(chan struct{}, 1)
-	webSrv.SetEvaluatorConfigChanged(func(next config.Config) {
+	notificationSettingsChanged, pollSettingsChanged := bindSettingsChangeSignals(webSrv, func(next config.Config) {
 		eval.Set(evaluator.New(&next))
-		select {
-		case notificationSettingsChanged <- struct{}{}:
-		default:
-		}
 	})
 	if slackClient != nil {
 		slackClient.SetConfigSource(webSrv.ConfigurationSnapshot)
@@ -423,7 +418,7 @@ func runApplication() string {
 		}
 		q.Stop()
 	} else {
-		pollLoop(ctx, cfg, q, guard)
+		pollLoopWithChanges(ctx, cfg, q, pollSettingsChanged, guard)
 		q.Stop()
 	}
 	cancel()
@@ -987,27 +982,86 @@ func setupLogger(level string) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: l})))
 }
 
-func pollLoop(ctx context.Context, cfg *config.Config, q *queue.Queue, guards ...*policy.Guard) {
-	if len(guards) > 0 && guards[0] != nil {
-		snapshot, err := guards[0].Snapshot()
-		if err != nil {
-			slog.Error("ポーリング設定取得失敗", "error", err)
-			return
+// bindSettingsChangeSignals connects successful Web/TUI settings commits to
+// runtime consumers without blocking the settings lock.
+func bindSettingsChangeSignals(server *web.Server, updateEvaluator func(config.Config)) (<-chan struct{}, <-chan struct{}) {
+	notifications, polling := make(chan struct{}, 1), make(chan struct{}, 1)
+	server.SetEvaluatorConfigChanged(func(next config.Config) {
+		updateEvaluator(next)
+		for _, ch := range []chan struct{}{notifications, polling} {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
 		}
-		cfg = &snapshot.Config
-	}
-	slog.Info("ポーリング開始", "interval", cfg.PollInterval)
+	})
+	return notifications, polling
+}
 
-	ticker := time.NewTicker(cfg.PollInterval)
+// pollLoopWithChanges runs one scheduler. Successful settings saves wake it;
+// other settings changes do not reset an unchanged polling interval.
+func pollLoopWithChanges(ctx context.Context, cfg *config.Config, q *queue.Queue, changed <-chan struct{}, guards ...*policy.Guard) {
+	current := func() (time.Duration, bool) {
+		if len(guards) > 0 && guards[0] != nil {
+			snapshot, err := guards[0].Snapshot()
+			if err != nil || snapshot.Config.PollInterval <= 0 {
+				return 0, false
+			}
+			return snapshot.Config.PollInterval, true
+		}
+		if cfg == nil || cfg.PollInterval <= 0 {
+			return 0, false
+		}
+		return cfg.PollInterval, true
+	}
+	interval, ok := current()
+	if !ok {
+		slog.Error("ポーリング設定取得失敗または監視間隔が不正です")
+		return
+	}
+	slog.Info("ポーリング開始", "interval", interval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	// Also re-read before a tick so an old tick selected while a settings
+	// notification is pending cannot cause an early collection.
+	refresh := func() (valid, reset bool) {
+		next, ok := current()
+		if !ok {
+			slog.Warn("ポーリング設定取得失敗または監視間隔が不正です")
+			return false, false
+		}
+		if next != interval {
+			interval = next
+			ticker.Reset(interval)
+			slog.Info("ポーリング間隔反映", "interval", interval)
+			return true, true
+		}
+		return true, false
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			slog.Info("シャットダウン")
 			return
+		case _, open := <-changed:
+			if !open {
+				changed = nil
+				continue
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			refresh()
 		case <-ticker.C:
-			slog.Debug("ポーリング実行", "interval", cfg.PollInterval)
+			if ctx.Err() != nil {
+				return
+			}
+			valid, reset := refresh()
+			if !valid || reset || ctx.Err() != nil {
+				continue
+			}
+			slog.Debug("ポーリング実行", "interval", interval)
 			enqueueFetchAll(cfg, q, guards...)
 		}
 	}

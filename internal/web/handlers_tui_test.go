@@ -142,6 +142,21 @@ func TestTUIRestartRequiredForStaticSettings(t *testing.T) {
 	}
 }
 
+func TestTUIPollIntervalSaveDoesNotRequireRestart(t *testing.T) {
+	s := tuiServer(t)
+	notified := 0
+	s.SetEvaluatorConfigChanged(func(cfg config.Config) { notified++ })
+	w := tuiRequest(t, s, "PUT", "/api/tui/config", control.Settings{YAML: "poll_interval: 5m"}, true)
+	var saved control.Saved
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.RestartRequired || saved.Revision != 1 || notified != 1 || s.cfg.PollInterval != 5*time.Minute {
+		t.Fatalf("poll-only save must not require restart: status=%d body=%s callbacks=%d", w.Code, w.Body.String(), notified)
+	}
+	w = tuiRequest(t, s, "PUT", "/api/tui/config", control.Settings{Revision: 1, YAML: "poll_interval: 10m\nweb: {port: 9010}"}, true)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || !saved.RestartRequired || saved.Revision != 2 || notified != 2 {
+		t.Fatalf("mixed static change must still require restart: status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
 func TestTUIEndToEndSettingsAndClientExit(t *testing.T) {
 	s := tuiServer(t)
 	s.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
@@ -156,7 +171,7 @@ func TestTUIEndToEndSettingsAndClientExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.PollInterval != 45*time.Minute || !strings.Contains(out.String(), "再起動") {
+	if cfg.PollInterval != 45*time.Minute || strings.Contains(out.String(), "本体の再起動が必要") || !strings.Contains(out.String(), "設定を保存しました") {
 		t.Fatalf("setting not persisted: %s", out.String())
 	}
 	w := tuiRequest(t, s, "GET", "/api/tui/status", nil, false)

@@ -49,7 +49,7 @@ func newTestServer(t *testing.T) (*Server, *store.Store, *mockMerger) {
 	t.Helper()
 	s := store.New()
 	m := &mockMerger{}
-	cfg := &config.Config{Web: config.WebConfig{Port: 0}, Targets: []config.Target{{Owner: "testorg"}, {Owner: "org"}}}
+	cfg := &config.Config{PollInterval: config.Defaults().PollInterval, Web: config.WebConfig{Port: 0}, Targets: []config.Target{{Owner: "testorg"}, {Owner: "org"}}}
 	srv := New(cfg, "", s, m)
 	return srv, s, m
 }
