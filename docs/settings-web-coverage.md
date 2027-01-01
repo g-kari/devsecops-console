@@ -94,7 +94,7 @@
 |`service_profiles[].exposure`|Web編集未確認|`model.ServiceProfile` の露出区分。自動観測・手入力・不明を区別する導線を確認。|
 |`service_profiles[].authentication`|Web編集未確認|`model.ServiceProfile` の認証境界。設定値と実際の観測を区別して表示する導線を確認。|
 |`service_profiles[].business_criticality`|Web編集未確認|`model.ServiceProfile` の業務重要度。試算入力と保存済み設定変更を分けて確認。|
-|`service_profiles[].max_outage_minutes`|Web編集未確認|`model.ServiceProfile` の許容停止時間（分）。単位・入力制約・変更の反映先を確認。|
+|`service_profiles[].max_outage_minutes`|Web編集未確認|既存末端プロファイルは専用 `POST /settings/service-profiles/outage` で許容停止時間（分）を保存可能。保存値・継承後の実効値を区別し、0は継承または未指定。共有・継承元の編集は対象外のため全件Web編集確認とはしない。|
 |`service_profiles[].data_classification`|Web編集未確認|`model.ServiceProfile` のデータ分類。許可された分類値と資産設定導線を確認。|
 |`service_profiles[].integrity_impact`|Web編集未確認|`model.ServiceProfile` の完全性への影響。影響値を保存する導線と試算の違いを確認。|
 |`service_profiles[].privilege_scope`|Web編集未確認|`model.ServiceProfile` の権限影響範囲。候補値と編集・表示可否を確認。|
