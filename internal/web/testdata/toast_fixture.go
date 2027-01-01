@@ -74,6 +74,15 @@ func TestToastFixture(t *testing.T) {
 			render(fmt.Sprintf("/?view=%s&page=%d&q=paged-", view, page))
 		}
 	}
+	alert := model.Alert{
+		Number: 42, Owner: "testorg", Repo: "mobile-dashboard", PackageName: "demo",
+		CVEID: "CVE-2026-12345", Severity: model.SeverityHigh, CreatedAt: time.Now(),
+		DefaultBranch: "release/stable-2026", Contributors: []string{"dashboard-maintainer"},
+	}
+	if !db.Save(&model.AlertRecord{Alert: alert, State: model.AlertStatePending}) {
+		t.Fatal("save mobile dashboard row")
+	}
+	render("/?view=cve&q=mobile-dashboard")
 	data, err := json.Marshal(pages)
 	if err != nil {
 		t.Fatal(err)
