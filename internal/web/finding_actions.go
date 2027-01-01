@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,10 +65,12 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 	}
 	queueOffset := v.Get("queue_offset")
 	if v.Has("queue_offset") {
-		if _, _, err := findingsAPIPagination(url.Values{"offset": {queueOffset}}); err != nil {
+		_, offset, err := findingsAPIPagination(url.Values{"offset": {queueOffset}})
+		if err != nil {
 			s.nativeFindingsError(w, r, http.StatusBadRequest)
 			return
 		}
+		queueOffset = strconv.Itoa(offset)
 		v.Del("queue_offset")
 	}
 	state, err := parseFindingList(v.Encode())
@@ -92,6 +95,14 @@ func (s *Server) handleFindingActions(w http.ResponseWriter, r *http.Request) {
 		back.Set("offset", queueOffset)
 		data.BackURL = "/findings?" + back.Encode()
 		paging.Set("queue_offset", queueOffset)
+		// The existing deployment editor returns to this action card page.
+		// Carry only the validated original queue position, never a return URL.
+		for i := range data.Groups {
+			for j := range data.Groups[i].Rows {
+				row := &data.Groups[i].Rows[j]
+				row.Context.EditURL += "&queue_offset=" + url.QueryEscape(queueOffset)
+			}
+		}
 	}
 	paging.Set("offset", "0")
 	data.FirstURL = "/findings/actions?" + paging.Encode()

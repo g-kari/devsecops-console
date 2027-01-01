@@ -107,7 +107,7 @@ func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
 		}
 		return back + "#deployment-" + id, nil
 	}
-	values, err := parseFindingsAPIValues(r.URL.RawQuery, "list", "panel")
+	values, err := parseFindingsAPIValues(r.URL.RawQuery, "list", "panel", "queue_offset")
 	if err != nil {
 		return "", err
 	}
@@ -118,6 +118,9 @@ func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
 	if values.Get("list") == "" {
 		return "", store.ErrInvalidFindingContext
 	}
+	if values.Has("queue_offset") && values.Get("panel") != "actions" {
+		return "", store.ErrInvalidFindingContext
+	}
 	state, err := parseFindingList(values.Get("list"))
 	if err != nil {
 		return "", err
@@ -125,7 +128,15 @@ func deploymentBackURL(r *http.Request, id, assetID string) (string, error) {
 	list := state.values().Encode()
 	switch values.Get("panel") {
 	case "actions":
-		return "/findings/actions?" + list + "#action-" + id, nil
+		back := state.values()
+		if values.Has("queue_offset") {
+			_, offset, err := findingsAPIPagination(url.Values{"offset": {values.Get("queue_offset")}})
+			if err != nil {
+				return "", err
+			}
+			back.Set("queue_offset", strconv.Itoa(offset))
+		}
+		return "/findings/actions?" + back.Encode() + "#action-" + id, nil
 	case "queue":
 		return "/findings?" + list + "#row-" + id, nil
 	case "decision", "versions":
