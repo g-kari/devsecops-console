@@ -31,22 +31,24 @@ type ConnectorCoverageGroup struct {
 // ConnectorCoveragePage reports group totals for the whole snapshot. Scope
 // filtering and pagination affect only Items and the matching Total.
 type ConnectorCoveragePage struct {
-	Source         string                   `json:"source"`
-	AsOf           time.Time                `json:"as_of"`
-	Basis          string                   `json:"basis"`
-	InventoryState string                   `json:"inventory_state"`
-	Revision       *uint64                  `json:"config_revision"`
-	ValidFrom      *time.Time               `json:"valid_from"`
-	ValidUntil     *time.Time               `json:"valid_until"`
-	Groups         []ConnectorCoverageGroup `json:"groups"`
-	Items          []ConnectorCoverageItem  `json:"items"`
-	Total          int                      `json:"total"`
-	Limit          int                      `json:"limit"`
-	Offset         int                      `json:"offset"`
-	HasHistory     bool                     `json:"-"`
-	savedTargets   []ConnectorTarget
-	allTargets     []ConnectorCoverageItem
-	expired        bool
+	Source                 string                   `json:"source"`
+	AsOf                   time.Time                `json:"as_of"`
+	Basis                  string                   `json:"basis"`
+	InventoryState         string                   `json:"inventory_state"`
+	CurrentPolicyRevision  *uint64                  `json:"current_policy_revision,omitempty"`
+	Revision               *uint64                  `json:"config_revision"`
+	ValidFrom              *time.Time               `json:"valid_from"`
+	ValidUntil             *time.Time               `json:"valid_until"`
+	Groups                 []ConnectorCoverageGroup `json:"groups"`
+	Items                  []ConnectorCoverageItem  `json:"items"`
+	Total                  int                      `json:"total"`
+	Limit                  int                      `json:"limit"`
+	Offset                 int                      `json:"offset"`
+	HasHistory             bool                     `json:"-"`
+	savedTargets           []ConnectorTarget
+	allTargets             []ConnectorCoverageItem
+	expired                bool
+	summaryUsesPageTargets bool // the selected view has already established the summary scope
 }
 
 // ProjectTargets groups an already ordered, unpaged inventory before filtering.

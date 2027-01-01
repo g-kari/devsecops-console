@@ -12,34 +12,106 @@ import (
 	"github.com/g-kari/dependabot-alert-notice/internal/policy"
 )
 
+// RecordedMonitoringCoverage reads the saved inventory at the evaluation time,
+// without projecting the current configuration onto historical evidence.
+func (s *Store) RecordedMonitoringCoverage(ctx context.Context, q ConnectorStatusQuery) (ConnectorCoveragePage, error) {
+	page, err := s.QueryConnectorCoverage(ctx, q)
+	if err == nil {
+		page.summaryUsesPageTargets = true
+	}
+	return page, err
+}
+
 // MonitoringCoverage checks the saved revision before falling back to current settings.
 func (s *Store) MonitoringCoverage(ctx context.Context, q ConnectorStatusQuery, snapshot *config.Snapshot, now time.Time) (ConnectorCoveragePage, error) {
 	page, err := s.QueryConnectorCoverage(ctx, q)
-	if err == nil && snapshot != nil && q.Source == "dependabot" && page.Basis == "inventory" {
-		// Apply explicit exclusions before totals, scope filters and pagination.
-		// Keep the raw inventory intact for independent historical reads.
+	if err == nil && snapshot != nil && q.Source == "dependabot" && page.Basis == "inventory" && page.InventoryState != "unknown" {
+		// Filter once, before grouping and pagination. This is an overlay of
+		// retained evidence on today's policy, not a rewrite of the inventory.
+		settings := MonitoringSettings(snapshot)
+		if settings.State == "unknown" {
+			return ConnectorCoveragePage{Source: q.Source, AsOf: page.AsOf, Basis: "current_settings", InventoryState: "unknown", Groups: []ConnectorCoverageGroup{}, Items: []ConnectorCoverageItem{}, Limit: q.Limit, Offset: q.Offset}, nil
+		}
+		allowed := policy.MonitoringMatcher(snapshot.Config.Targets)
+		owners := make(map[string]bool)
+		for _, target := range settings.Targets {
+			if target.Kind == "owner" {
+				owners[strings.ToLower(target.Scope)] = true
+			}
+		}
 		var kept []ConnectorCoverageItem
+		seenRepos := make(map[string]bool)
+		seenOwners := make(map[string]bool)
 		for _, item := range page.allTargets {
-			owner, repo, ok := strings.Cut(item.Scope, "/")
-			excluded := false
-			if ok && item.Kind == "repository" {
-				for _, target := range snapshot.Config.Targets {
-					if policy.Matches(target, owner, repo) && target.IsExcluded(repo) {
-						excluded = true
-						break
-					}
+			if item.Kind == "repository" {
+				owner, repo, ok := strings.Cut(item.Scope, "/")
+				if !ok || !allowed(owner, repo) {
+					continue
 				}
+				seenRepos[strings.ToLower(item.Scope)] = true
+			} else if item.Kind == "owner" {
+				if !owners[strings.ToLower(item.Scope)] {
+					continue
+				}
+				seenOwners[strings.ToLower(item.Scope)] = true
+			} else {
+				// Dependabot's configured target kinds are repository and owner.
+				continue
 			}
-			if !excluded {
-				kept = append(kept, item)
+			kept = append(kept, item)
+		}
+		// A valid complete/known-empty inventory already represents the
+		// enumerated targets (owner placeholders are forbidden in such
+		// inventories). Trust that enumeration only if it is bound to the
+		// same applied revision and no item conflicts with today's policy.
+		sameEnumeration := page.Revision != nil && *page.Revision == settings.Revision &&
+			(page.InventoryState == "complete" || page.InventoryState == "known_empty") &&
+			len(kept) == len(page.allTargets)
+		for _, target := range settings.Targets {
+			if target.Kind == "repository" && !seenRepos[strings.ToLower(target.Scope)] {
+				sameEnumeration = false
 			}
 		}
-		if len(kept) != len(page.allTargets) {
-			page.Groups = []ConnectorCoverageGroup{}
-			page.Items = []ConnectorCoverageItem{}
-			page.Total = 0
-			page.ProjectTargets(kept, q.Scope)
+		for _, target := range settings.Targets {
+			if target.Kind == "owner" && sameEnumeration {
+				continue
+			}
+			if target.Kind == "repository" && seenRepos[strings.ToLower(target.Scope)] || target.Kind == "owner" && seenOwners[strings.ToLower(target.Scope)] {
+				continue
+			}
+			// A newly selected scope has no attributable historic receipt.
+			// Show it separately as unknown rather than a successful zero.
+			kept = append(kept, ConnectorCoverageItem{ConnectorTarget: target, Status: "unknown"})
+			page.InventoryState = "open"
 		}
+		switch settings.State {
+		case "known_empty", "not_configured":
+			kept = nil
+			page.InventoryState = settings.State
+		case "open":
+			// Owner-wide scope can include repositories omitted by a previous
+			// explicit selection or exclusion. Do not treat old enumeration as
+			// complete after the policy revision changes.
+			if !sameEnumeration {
+				page.InventoryState = "open"
+			}
+		}
+		slices.SortFunc(kept, func(a, b ConnectorCoverageItem) int {
+			if n := strings.Compare(a.Kind, b.Kind); n != 0 {
+				return n
+			}
+			if n := strings.Compare(a.Subject, b.Subject); n != 0 {
+				return n
+			}
+			return strings.Compare(a.Scope, b.Scope)
+		})
+		page.Groups, page.Items, page.Total = []ConnectorCoverageGroup{}, []ConnectorCoverageItem{}, 0
+		page.summaryUsesPageTargets = true
+		page.CurrentPolicyRevision = &settings.Revision
+		page.ProjectTargets(kept, q.Scope)
+	}
+	if err == nil && snapshot == nil && q.Source == "dependabot" && page.Basis == "inventory" {
+		page.summaryUsesPageTargets = true
 	}
 	if err != nil || q.Source != "dependabot" || (page.HasHistory && (page.Basis != "saved_settings" || page.ValidUntil != nil)) {
 		return page, err
@@ -131,7 +203,7 @@ func (p ConnectorCoveragePage) MonitoringSummary(targets []config.Target) string
 	for _, item := range p.allTargets {
 		// Only Dependabot has the current repository policy represented by targets.
 		// Other sources supply their own independent recorded inventory.
-		if p.Source == "dependabot" && item.Kind == "repository" {
+		if p.Source == "dependabot" && !p.summaryUsesPageTargets && item.Kind == "repository" {
 			owner, repo, ok := strings.Cut(item.Scope, "/")
 			if !ok || !allowed(owner, repo) {
 				continue

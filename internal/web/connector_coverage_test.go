@@ -23,7 +23,9 @@ func syntheticCoverageServer(t *testing.T) (*Server, *store.Store) {
 	at := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
 	s.consoleNow = func() time.Time { return at }
 	inv := store.ConnectorInventory{Source: "dependabot", Revision: 12, ValidFrom: at.Add(-time.Hour), ValidUntil: at.Add(time.Hour), State: "complete"}
+	s.cfg.Targets = nil
 	for _, name := range []string{"api", "batch", "console", "jobs", "tools"} {
+		s.cfg.Targets = append(s.cfg.Targets, config.Target{Owner: "example", Repo: name})
 		inv.Targets = append(inv.Targets, store.ConnectorTarget{Kind: "repository", Subject: "10000000-0000-4000-8000-000000000001", Scope: "example/" + name})
 	}
 	ctx := context.Background()
@@ -75,7 +77,7 @@ func TestConnectorCoverageReadOnlyContractAndNavigation(t *testing.T) {
 		t.Error("API leaked private data")
 	}
 	body := nativeConsoleRequest(t, s, http.MethodGet, path+query, 200)
-	for _, want := range []string{"設定対象台帳", "正常・検出ゼロ", "権限不足", "一部取得", "取得失敗", "未取得", "example/tools", "20%", "設定の版 12", "最後の成功"} {
+	for _, want := range []string{"設定対象台帳", "正常・検出ゼロ", "権限不足", "一部取得", "取得失敗", "未取得", "example/tools", "20%", "記録済み台帳版 12", "最後の成功"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -167,7 +169,7 @@ func TestInventorySummaryUsesWholeMonitoredSnapshot(t *testing.T) {
 	s, _ := syntheticCoverageServer(t)
 	s.cfg.Targets = []config.Target{{Owner: "example", Excludes: []string{"jobs"}}}
 	body := nativeConsoleRequest(t, s, "GET", "/integrations/inventory?source=dependabot&as_of="+coverageClock+"&limit=1&offset=1", 200)
-	if !strings.Contains(body, "対象4 ／ 確認成功1（うち0件確認1） ／ 権限不足1 ／ 未取得1 ／ 部分成功1 ／ 失敗0") || strings.Contains(body, "private_error") {
+	if !strings.Contains(body, "対象不明（個別指定4件） ／ 確認成功1（うち0件確認1） ／ 権限不足1 ／ 未取得1 ／ 部分成功1 ／ 失敗0") || strings.Contains(body, "private_error") {
 		t.Error("wrong monitored totals")
 	}
 	for _, path := range []string{"/integrations/inventory", "/api/v2/connectors/coverage"} {
@@ -215,8 +217,17 @@ func TestTwentyMonitoredTargetsBeforePaging(t *testing.T) {
 
 	srv.cfg.Targets = []config.Target{{Owner: "org", Excludes: []string{"r20"}}}
 	body := nativeConsoleRequest(t, srv, "GET", "/integrations/inventory?source=dependabot&as_of="+coverageClock+"&limit=1", 200)
-	if !strings.Contains(body, "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(body, "private_reason") {
+	if !strings.Contains(body, "対象不明（個別指定20件） ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") || strings.Contains(body, "private_reason") {
 		t.Fatal("unexpected monitoring summary")
+	}
+	// Explicitly configured 20 repositories have a known denominator.
+	srv.cfg.Targets = nil
+	for i := range 20 {
+		srv.cfg.Targets = append(srv.cfg.Targets, config.Target{Owner: "org", Repo: fmt.Sprintf("r%d", i)})
+	}
+	body = nativeConsoleRequest(t, srv, "GET", "/integrations/inventory?source=dependabot&as_of="+coverageClock+"&limit=1", 200)
+	if !strings.Contains(body, "対象20 ／ 確認成功18（うち0件確認18） ／ 権限不足1 ／ 未取得1") {
+		t.Fatal("explicit scope denominator lost")
 	}
 }
 
@@ -256,5 +267,49 @@ func TestInventorySummaryIndependentOfDependabotSettings(t *testing.T) {
 				t.Fatal("summary must reflect independent recorded inventory, not Dependabot scope")
 			}
 		})
+	}
+}
+
+func TestK422InventoryRecordsNavigation(t *testing.T) {
+	s, _ := syntheticCoverageServer(t)
+	for _, source := range []string{"dependabot", "github_code_scanning", "github_secret_scanning", "trivy", "epss_offline", "kev_offline", "epss_feed", "kev_feed"} {
+		t.Run(source, func(t *testing.T) {
+			body := nativeConsoleRequest(t, s, "GET", "/integrations/inventory?source="+source+"&as_of="+coverageClock+"&scope=example%2Fapi&limit=2&offset=2", 200)
+			path := "/integrations?"
+			if !store.IsConnectorStatusSource(source) {
+				path = "/api/v2/connectors/status?"
+			}
+			_, tail, ok := strings.Cut(html.UnescapeString(body), `href="`+path)
+			raw, _, _ := strings.Cut(tail, `"`)
+			values, err := url.ParseQuery(raw)
+			if !ok || err != nil || values.Get("source") != source || values.Get("scope") != "example/api" || values.Get("as_of") != coverageClock || values.Get("offset") != "0" {
+				t.Fatalf("record navigation lost filters: %q", raw)
+			}
+			if store.IsConnectorStatusSource(source) {
+				nativeConsoleRequest(t, s, "GET", strings.TrimSuffix(path, "?")+"?"+raw, 200)
+			} else {
+				findingsAPIRequest(t, s, "GET", strings.TrimSuffix(path, "?")+"?"+raw, 200)
+			}
+		})
+	}
+}
+
+func TestK422InventorySeparatePolicyAndEvidence(t *testing.T) {
+	s, _ := syntheticCoverageServer(t)
+	s.cfg.ConfigRevision = 13
+	s.cfg.Targets = []config.Target{{Owner: "example", Repo: "api"}}
+	path := "/integrations/inventory?source=dependabot&as_of=" + coverageClock
+	body := nativeConsoleRequest(t, s, "GET", path, 200)
+	for _, want := range []string{"設定版 13", "台帳版 12", "現在の取得成功を証明するものではありません", "正常・検出ゼロ"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "example/batch") {
+		t.Fatal("removed target visible")
+	}
+	api := findingsAPIRequest(t, s, "GET", "/api/v2/connectors/coverage?source=dependabot&as_of="+coverageClock, 200).Body.String()
+	if !strings.Contains(api, `"current_policy_revision":13`) || !strings.Contains(api, `"config_revision":12`) {
+		t.Fatal("wrong revision metadata")
 	}
 }
