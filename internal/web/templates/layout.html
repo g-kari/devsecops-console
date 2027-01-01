@@ -111,8 +111,8 @@
     /* --- リセット & ベース --- */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
-    /* Fragment scrolling must not continue after Tab moves to a repository action. */
-    html:has(#observed-repos:target, #observed-repos :target) { scroll-behavior: auto; }
+    /* Do not let a smooth scroll outlast Tab navigation in these settings lists. */
+    html:has(#observed-repos:target, #observed-repos :target, #rss-feeds:focus-within) { scroll-behavior: auto; }
     body {
       font-family: var(--font);
       font-size: 0.875rem;
@@ -1280,6 +1280,8 @@
     }
     @media (max-height: 480px) {
       .settings-page .settings-directory.settings-searchable { position: static; }
+      /* Reserve room for the focus outline when Tab scrolls to unsubscribe. */
+      #list-feeds .settings-actions .btn-reject { scroll-margin-block-end: var(--space-4); }
     }
     /* The rail stays fixed. Measure the width left for actual work, also in Storybook. */
     .findings-console main.container:has(> .fc-board) { container: findings / inline-size; }

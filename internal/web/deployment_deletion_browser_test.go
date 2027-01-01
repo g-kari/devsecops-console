@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,16 @@ func TestDeploymentDeletionBrowser(t *testing.T) {
 	deletionCompleted := make(map[string]bool)
 	repoCompleted := make(map[string]bool)
 	rssCompleted := make(map[string]bool)
+	rssFocusCompleted := false
+	t.Run("RSSDeleteFocus", func(t *testing.T) {
+		for _, engine := range []string{"chromium", "firefox"} {
+			checkRSSDeleteFocus(t, engine)
+		}
+		rssFocusCompleted = true
+	})
+	if !rssFocusCompleted {
+		t.Error("RSS delete focus did not complete")
+	}
 	for _, width := range []string{"320", "1440"} {
 		t.Run(width, func(t *testing.T) {
 			srv, db := newFindingsAPITestServer(t)
@@ -97,6 +108,45 @@ func newSettingsBrowserServer(t *testing.T) (*Server, *store.Store, *browserQABo
 	srv.consoleNow = time.Now // Each persisted revision needs a distinct timestamp.
 	srv.cfgPath = filepath.Join(t.TempDir(), "config.yaml")
 	return srv, db, boundary
+}
+
+func checkRSSDeleteFocus(t *testing.T, engine string) {
+	srv, _, boundary := newSettingsBrowserServer(t)
+	srv.cfg.RSS = config.RSSConfig{
+		Enabled: true, RefreshInterval: time.Hour, RequestTimeout: 10 * time.Second, MaxItemsPerFeed: 100, RetentionDays: 90,
+	}
+	for _, suffix := range []string{"a", "b", "c", "d", "e", "f"} {
+		srv.cfg.RSS.Feeds = append(srv.cfg.RSS.Feeds, config.RSSFeed{
+			Name: "Shared", URL: "https://example.invalid/feeds/identical-prefix/" + suffix, Enabled: true,
+		})
+	}
+	mux := http.NewServeMux()
+	handler := srv.Handler()
+	mux.Handle("GET /settings", handler)
+	mux.Handle("POST /settings/rss/{index}/delete", handler)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	before := slices.Clone(srv.cfg.RSS.Feeds)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", "../../design-system/test/rss-delete-focus.mjs", server.URL, engine)
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "RSS delete focus passed "+engine {
+		t.Fatalf("RSS delete focus incomplete in %s: %v\n%s", engine, err, out)
+	}
+	saved, err := config.Load(srv.cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ConfigRevision != 1 || !saved.RSS.Enabled || !slices.Equal(saved.RSS.Feeds, slices.Delete(before, 2, 3)) {
+		t.Fatal("expected only the third feed to be removed")
+	}
+	boundary.mu.Lock()
+	defer boundary.mu.Unlock()
+	if len(boundary.calls) != 0 {
+		t.Fatalf("unexpected external operations: %v", boundary.calls)
+	}
 }
 
 func checkRSSReturn(t *testing.T, width string, completed map[string]bool) {

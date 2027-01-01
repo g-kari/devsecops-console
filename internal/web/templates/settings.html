@@ -880,6 +880,22 @@ function initSettings(root, view, signal) {
   }
   content.querySelectorAll('.settings-list-filter').forEach(initListFilter);
 
+  // Firefox may leave a partially visible button in place when tabbing from the toggle.
+  content.querySelector('#list-feeds')?.addEventListener('focusin', ({ target }) => {
+    if (!view || !target.matches('.settings-actions .btn-reject:focus-visible')) return;
+    const rect = target.getBoundingClientRect();
+    const style = view.getComputedStyle(target);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    // Firefox can paint the bottom stroke one pixel below the CSS outline.
+    // Centering respects scroll margins and can leave it on the same edge.
+    const overflow = rect.bottom + ring + 1 - view.innerHeight;
+    if (rect.top < ring) {
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    } else if (overflow > 0) {
+      view.scrollBy({ top: Math.ceil(overflow), behavior: 'instant' });
+    }
+  });
+
   // A cached document retains the old result, form actions and revision.
   // Refresh only this section so unrelated drafts keep their original revision.
   const repos = content.querySelector('#observed-repos');
