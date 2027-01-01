@@ -522,7 +522,7 @@ async function writeGroupCSV(btn, details, csv) {
         <form method="POST" action="/api/poll/repo" class="inline-form" onclick="event.stopPropagation()">
           <input type="hidden" name="owner" value="{{.Owner}}">
           <input type="hidden" name="repo" value="{{.Repo}}">
-          <button type="submit" class="btn btn-ghost btn-sm">今すぐ取得</button>
+          <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{.Owner}}/{{.Repo}} を今すぐ取得">今すぐ取得</button>
         </form>
       </div>
     </summary>
