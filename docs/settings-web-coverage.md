@@ -129,10 +129,14 @@
 |`threat.kev_url`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
 |`threat.epss_url`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
 |`threat.interval`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
-|`threat.timeout`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
+|`threat.timeout`|専用Web導線確認|`/settings#threat-timeout-settings` → `POST /settings/threat/timeout`（既存KEV/EPSSの待ち時間、次回取得から適用、保存で取得を開始しない）|
 |`business_calendar.timezone`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
 |`business_calendar.holidays`|Web編集未確認|既存の設定画面に対応フォーム未確認。TUIまたは別操作の実装を個別確認|
 |`notification_interval`|Webフォーム確認|`notification_interval` → `/settings`|
+
+## 脅威情報の取得タイムアウトの追加対応
+
+脅威情報の取得タイムアウトのWeb設定候補は、基準 `76830c35ee4ab37144aef7170ee57c915f5044b3` から、上記の1行だけを専用Web導線確認に更新する（単独差分: 専用Web導線11、Web編集未確認52、全101件。他の未統合PRは含めない）。正のGo durationを明示的に保存する。従来の0以下の設定は既存コレクターでは実効10秒で、画面には保存値と実効値を分けて表示する。変更しない限り従来の値を維持し、この専用フォームを保存する場合だけ入力した正の値にする。取得先、有効/無効、取得間隔、実行契機を変更しない。HTTP保存・再読込・設定スナップショットの回帰は合成fixtureで検証し、実際の外部取得や設定画面全体の網羅を意味しない。
 
 ## CLI・環境変数・別ストア
 
