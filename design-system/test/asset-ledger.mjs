@@ -114,14 +114,80 @@ async function check(width, colorScheme) {
   }
   await page.route(ledger, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: duplicateNames }));
   await page.goto(ledger);
+  await initial(page, 'duplicate');
   await traverse(page, rows.nth(1), 'function');
   await traverse(page, rows.nth(2), 'role');
   await page.close();
 }
 
+// Measure before focus or scrolling can bring the first row into view.
+async function initial(page, state) {
+  const metrics = await page.locator('tbody tr').first().evaluate(row => {
+    const links = row.querySelectorAll('a');
+    const name = links[0].getBoundingClientRect();
+    const count = links[links.length - 1].getBoundingClientRect();
+    return { top: name.top, bottom: name.bottom, count: count.bottom, scrollY,
+      width: document.documentElement.scrollWidth };
+  });
+  const { width, height } = page.viewportSize();
+  console.log(state, width, metrics);
+  assert.equal(metrics.scrollY, 0);
+  assert(metrics.width <= width && metrics.top >= 0 && metrics.bottom <= height);
+  assert(metrics.count <= height);
+}
+
+async function search(width, colorScheme) {
+  const page = await browser.newPage({ viewport: { width, height: width === 320 ? 640 : 844 },
+    colorScheme, javaScriptEnabled: false, serviceWorkers: 'block' });
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  const ledger = origin + '/assets';
+  await page.goto(ledger);
+  await initial(page, 'normal');
+  const query = page.locator('#asset-q');
+  const options = page.locator('.asset-options summary');
+  const submit = async locator => {
+    await Promise.all([page.waitForNavigation(), locator.press('Enter')]);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  await query.fill('aaa');
+  await page.keyboard.press('Tab');
+  assert(await page.locator('.asset-search-row button').evaluate(el => el.matches(':focus-visible')));
+  await page.keyboard.press('Tab');
+  assert(await options.evaluate(el => el.matches(':focus-visible')));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  const provider = page.locator('#asset-provider');
+  assert(await provider.evaluate(el => el.matches(':focus-visible')));
+  await provider.fill('github');
+  await page.locator('#asset-source').fill('dependabot');
+  await submit(provider);
+  assert.equal(await query.inputValue(), 'aaa');
+  assert.match(await options.innerText(), /Provider＝github.*検出元＝dependabot/);
+  assert(await provider.isHidden());
+  await initial(page, 'filtered');
+  assert.match(await page.locator('tbody a').last().getAttribute('href'), /^\/findings\?asset_id=[^&]+$/);
+  await page.goto(page.url() + '&offset=50');
+  assert(await page.getByText('このページに資産はありません').isVisible());
+  await submit(page.getByRole('button', { name: '検索条件で先頭へ戻る' }));
+  assert.equal(new URL(page.url()).searchParams.get('provider'), 'github');
+  assert(await page.locator('.asset-ledger').isVisible());
+  await query.fill('missing');
+  await submit(query);
+  assert(await page.getByText('一致する Asset がありません').isVisible());
+  await submit(page.locator('[aria-labelledby="asset-filters"] a'));
+  assert.equal(page.url(), ledger);
+  assert.equal(await query.inputValue(), '');
+  assert(await page.locator('.asset-ledger').isVisible());
+  await page.close();
+}
+
 try {
   for (const width of [390, 320, 768, 1440]) {
-    for (const scheme of ['light', 'dark']) await check(width, scheme);
+    for (const scheme of ['light', 'dark']) {
+      await search(width, scheme);
+      await check(width, scheme);
+    }
   }
 } finally {
   await browser.close();

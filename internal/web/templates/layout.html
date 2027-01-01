@@ -704,6 +704,16 @@
     .console-table td { vertical-align: top; overflow-wrap: anywhere; max-width: 320px; }
     /* 読み上げ用の補足も横スクロールする表の内側に収める。 */
     .console-table a:has(> .assistive) { position: relative; }
+    main .finding-page-heading.asset-heading { margin-bottom: var(--space-2); }
+    details.asset-help { margin-block: 0 var(--space-1); }
+    .asset-panel .section-heading { margin-bottom: var(--space-2); align-items: center; }
+    .asset-panel .display-help, .asset-panel .console-result-meta { margin-block: 0; }
+    .asset-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+    .asset-search-row input { min-width: 0; width: 100%; }
+    .asset-panel .asset-options { overflow-wrap: anywhere; }
+    .asset-options summary { padding-block: var(--space-2); }
+    .asset-applied { display: block; }
+    .asset-options:not([open]) .asset-applied { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .asset-ledger .ledger-label { display: none; }
     @media (max-width: 960px) {
       .asset-ledger table, .asset-ledger tbody { display: block; min-width: 0; }
@@ -717,6 +727,8 @@
       }
       main .table-wrap.asset-ledger tbody tr td { max-width: none; padding: 0; border: 0; }
       main .table-wrap.asset-ledger tbody tr :is(td, .finding-caption) { font-size: .875rem; line-height: 1.3; }
+      /* Keep the links together even when provider, account or region wraps. */
+      .asset-ledger .asset-provider-scope { order: 1; }
       .asset-ledger td br { display: none; }
       .asset-ledger .ledger-label { display: inline; color: var(--color-muted); }
       .asset-ledger td:nth-child(4) a + .finding-caption { display: inline; margin-inline-start: var(--space-2); }

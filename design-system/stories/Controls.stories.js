@@ -57,7 +57,8 @@ export const Keyboard = {
         <button type="submit" class="btn btn-primary interactive-scale">検索する</button>
         <button type="reset" class="btn btn-ghost interactive-scale">条件をリセット</button>
         <span role="status" class="text-muted">Tab キーでフォーカスの位置を確認できます。</span>
-      </div>`;
+      </div>
+      <p>資産台帳では、検索欄の下の「詳細条件」に適用中の条件数と表示件数が並びます。Tab で移動し、Enter で開くと省略された値も全文を確認・変更できます。「条件をリセット」で全件に戻ります。</p>`;
     const status = form.querySelector('[role=status]');
     form.onsubmit = event => {
       event.preventDefault();

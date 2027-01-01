@@ -31,6 +31,19 @@ type nativeAssetsPage struct {
 	PreviousURL, NextURL     string
 	PreviousRange, NextRange string
 }
+
+// AppliedFilterCount counts the exact-match fields inside the disclosure.
+func (p nativeAssetsPage) AppliedFilterCount() int {
+	q := p.Query
+	count := 0
+	for _, value := range []string{q.Provider, q.Account, q.Region, q.Environment, q.Criticality, q.Source} {
+		if value != "" {
+			count++
+		}
+	}
+	return count
+}
+
 type nativeAssetPage struct {
 	Title                                      string
 	Detail                                     store.ConsoleAssetDetail
