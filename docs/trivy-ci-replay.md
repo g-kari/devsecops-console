@@ -76,5 +76,6 @@ ORDER BY r.rowid, o.id;
 - `--ci-expected` には独立した信頼元で確認済みの値を渡す。[照合用 JSON の例](../cmd/import-trivy/testdata/ci/filesystem.expected.json) はテスト用の固定値。マニフェストや報告からこの入力を生成してはならない。CLI は署名や権限を検証しない。両方の補助ファイルはローカルの通常ファイルで各 8 KiB 以内、例と同じキーを重複なく指定する。
 - `trivy-ci-expected-v1` はリポジトリ、コミット、workflow、run、attempt、artifact、対象、スキャナー版、SHA-256、観測時刻を照合する。時刻は UTC の `Z` 表記。`run_started_at` から記録済みの `checked_at` までを正の `max_age`（例 `1h`）で制限する。`scan_status`、`export_status`、`retrieval_status` のすべてに `success` が必要。
 - 取得の失敗・部分取得・未確認、期限超過、入力欠落、内容の不一致は DB を開く前に拒否する。空の報告への置換や通常モードへの切替は行わない。取得に成功しても観測範囲は常に `partial`。明示的な `Results: []` も以前の検出を自動で閉じる根拠にはならない。
+- 未対応報告の案内は形式の識別のみ。既存の受理範囲（SchemaVersion 2 の filesystem / container_image）を拡張しない。Trivy の repository / cyclonedx / spdx 報告は未対応。SBOM 由来の Trivy 脆弱性報告と単独の CycloneDX 1.6 / SPDX 2.3 台帳文書は別物で、前者を `import-sbom` に渡さない。単独の CycloneDX であっても別の [SBOM 受領契約](cyclonedx-sbom.md) と独立した対象照合を満たす必要がある。未知・曖昧な形式は従来の一般エラーになる。案内は既存の報告拒否後だけ、CI では期待値・マニフェスト・報告 hash の照合後の報告形式エラーに限る。未対応報告は終了コード 1、標準出力に検出件数なし、DB を開かない。検出 0 や coverage として扱わない。
 - [取込準備](../internal/trivyingest/prepare.go) は照合済みの観測時刻を使う。CI モードでは `--run-id`、`--observed-at` は指定できない。同じ UUID で報告のバイト列や観測時刻が変わっても競合する。
 - dry-run は DB を開かず、既存の受領記録との競合も判定しない。書込み後の出力失敗など結果が不明なら、[再送前の確認手順](security-phase1.md#retry-after-an-uncertain-import-result) に従う。再送時は同じ scope、報告、マニフェスト、照合用 JSON、DB を使う。
