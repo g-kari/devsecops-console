@@ -19,6 +19,10 @@ async function open(page, index) {
   // Chrome can focus the link before Tab finishes scrolling it into view.
   await (await target.elementHandle()).waitForElementState('stable');
   const before = await target.evaluate(a => [scrollY, a.getBoundingClientRect().top]);
+  // A fractional overflow after Tab prevents focus restoration on history traversal.
+  const bottom = await target.evaluate(a => a.getBoundingClientRect().bottom);
+  assert.ok(before[1] >= 0 && bottom <= page.viewportSize().height,
+    `Finding ${index + 1} after Tab: top=${before[1]}, bottom=${bottom}, height=${page.viewportSize().height}`);
   await page.keyboard.press('Enter');
   await page.waitForURL(href);
   return { href, before };
@@ -32,19 +36,21 @@ async function back(page, cached) {
   assert.equal(page.url(), start);
 }
 
-async function check(page, index, cached) {
+async function check(page, index, cached, resizeTo) {
   const { href, before } = await open(page, index);
+  if (resizeTo) await page.setViewportSize({ width: resizeTo, height: 844 });
   await back(page, cached);
   const after = await page.locator(selector).nth(index).evaluate(a => [scrollY, a.getBoundingClientRect().top]);
   console.log(index + 1, { before, after, cached });
-  assert.deepEqual(after, before);
+  if (!resizeTo) assert.deepEqual(after, before);
   assert.equal(await active(page), href);
   assert.equal(await page.locator('.console-severe-item [data-snapshot]:visible').count(), cached ? 8 : 0);
   if (cached) {
     await page.waitForFunction(() => window.snapshotFrames?.length === 2);
     const frames = await page.evaluate(() => window.snapshotFrames);
     console.log('restored notice', frames);
-    for (const { text, visible, clear } of frames) {
+    for (const { text, visible, clear, ring } of frames) {
+      if (resizeTo) assert.ok(ring, JSON.stringify(frames));
       assert.match(text, /前回表示.*再読み込み/);
       assert.ok(visible && clear);
     }
@@ -63,6 +69,77 @@ async function check(page, index, cached) {
   await page.waitForURL(href);
 }
 
+async function resized(page, width, index, mode = '') {
+  const { href } = await open(page, index);
+  if (mode) await page.evaluate(mode => { sessionStorage.mode = mode; }, mode);
+  await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 844 });
+  await back(page, false);
+  const button = page.getByRole('button', { name: '直前に開いた検出に戻る' });
+  const target = page.locator(selector).and(page.locator('a[href="' + new URL(href).pathname + '"]'));
+  const position = () => target.evaluate(a => {
+    const { top, bottom } = a.getBoundingClientRect();
+    return { top, bottom, y: scrollY, focused: a.matches(':focus-visible') };
+  });
+  try {
+    if (mode === 'remove' || mode === 'exclude') {
+      assert.equal(await button.count(), 0);
+      assert.equal(await active(page), 'BODY');
+      return;
+    }
+    const before = await position();
+    console.log('resize', width, index + 1, mode, before);
+    if (!mode && before.top >= 0 && before.bottom <= 844) {
+      assert.equal(await active(page), href);
+      assert.equal(await button.count(), 0);
+      return;
+    }
+    assert.equal(await active(page), 'BODY');
+    assert.ok(before.top >= 844 || before.bottom <= 0);
+    if (mode === 'manual') {
+      await page.mouse.wheel(0, 180);
+      await page.waitForFunction(y => scrollY !== y, before.y);
+      assert.equal(await active(page), 'BODY');
+      assert.equal(await button.count(), 0);
+      return;
+    }
+    if (mode === 'reorder') {
+      await page.keyboard.press('Enter');
+      assert.equal(page.url(), start);
+      assert.equal(await active(page), 'BODY');
+    }
+    await page.keyboard.press('Tab');
+    assert.ok(await button.evaluate(b => {
+      const box = b.getBoundingClientRect();
+      return b.matches(':focus-visible') && box.top >= 0 && box.bottom <= innerHeight &&
+        box.left >= 0 && box.right <= innerWidth;
+    }));
+    assert.deepEqual(await position(), before);
+    if (mode === 'skip') {
+      await page.keyboard.press('Tab');
+      assert.equal(await active(page), start + '#main-content');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(start + '#main-content');
+      return;
+    }
+    if (mode === 'replace') await target.evaluate(a => { a.href = '/findings/other'; });
+    await page.keyboard.press('Enter');
+    assert.equal(page.url(), start);
+    assert.equal(await button.count(), 0);
+    if (mode === 'replace') {
+      assert.equal(await active(page), 'BODY');
+      assert.equal(await page.evaluate(() => scrollY), before.y);
+      return;
+    }
+    assert.equal(await active(page), href);
+    const after = await position();
+    assert.ok(after.focused && after.top >= 0 && after.bottom <= 844);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(href);
+  } finally {
+    await page.setViewportSize({ width, height: 844 });
+  }
+}
+
 async function guards(page) {
   for (const mode of ['remove', 'swap', 'offscreen', 'focus', 'wheel']) {
     const { href } = await open(page, 7);
@@ -72,6 +149,7 @@ async function guards(page) {
       ? await page.locator('.console-severe-item a[href^="/assets/"]').last().evaluate(a => a.href)
       : 'BODY';
     assert.equal(await active(page), expected, mode);
+    assert.equal(await page.locator('button.finding-skip').count(), 0);
     if (expected === 'BODY') {
       await page.keyboard.press('Enter');
       assert.equal(page.url(), start);
@@ -109,12 +187,18 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
       if (e.persisted && location.pathname === '/security') {
         window.snapshotFrames = [];
         const measure = () => {
-          const label = document.activeElement.closest('article').querySelector('[data-snapshot]');
+          const link = document.activeElement;
+          const box = link.getBoundingClientRect();
+          const css = getComputedStyle(link);
+          const edge = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
+          const ring = link.matches(':focus-visible') && box.top >= edge && box.bottom <= innerHeight - edge &&
+            box.left >= edge && box.right <= innerWidth - edge;
+          const label = link.closest('article').querySelector('[data-snapshot]');
           const { left, right, top, bottom, width, height } = label.getBoundingClientRect();
           const visible = width > 0 && height > 0 && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
           const clear = [left + 1, right - 1, left + width / 2].every(x =>
             label.contains(document.elementFromPoint(x, top + height / 2)));
-          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear });
+          window.snapshotFrames.push({ text: label.textContent, top, bottom, visible, clear, ring });
         };
         requestAnimationFrame(measure);
         setTimeout(measure, 320);
@@ -124,6 +208,12 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
       delete sessionStorage.mode;
       const rows = document.querySelectorAll('.console-severe-item');
       if (mode === 'remove') rows[7].remove();
+      if (mode === 'exclude') rows[7].hidden = true;
+      if (['reorder', 'replace', 'manual', 'skip'].includes(mode)) {
+        // Keep the same ID offscreen even when the browser anchors to the old scroll position.
+        rows[6].before(rows[7]);
+        rows[7].style.transform = 'translateY(200vh)';
+      }
       if (mode === 'swap') rows[6].before(rows[7]);
       if (mode === 'offscreen') rows[0].before(rows[7]);
       if (mode === 'focus') rows[7].querySelector('a[href^="/assets/"]').focus({ preventScroll: true });
@@ -134,7 +224,21 @@ async function run(browser, width, cached, javaScriptEnabled = true, colorScheme
     if (javaScriptEnabled) {
       if (!cached && width === 1440 && browser.browserType() === chromium) await checkDensity(page);
       for (const index of [3, 7]) await check(page, index, cached);
+      if (cached && width !== 320 && colorScheme === 'light') {
+        for (const index of [3, 7]) {
+          await check(page, index, true, width === 390 ? 1440 : 390);
+          await page.setViewportSize({ width, height: 844 });
+        }
+      }
       if (!cached && width === 390) await guards(page);
+      if (!cached) {
+        for (const index of [3, 7]) await resized(page, width, index);
+        if (width === 1440) {
+          for (const mode of ['remove', 'exclude', 'reorder', 'replace', 'manual', 'skip']) {
+            await resized(page, width, 7, mode);
+          }
+        }
+      }
     } else {
       await open(page, 7);
       await page.goBack();

@@ -31,6 +31,8 @@ export async function checkRssDrafts(page, base, theme, checkShortcutFocus) {
   await search('https://example.org/', 0, 2);
   await search('https://example.org/0', 1, 1);
   assert.equal(await page.locator('#list-feeds li:visible a').innerText(), 'https://example.org/0');
+  await search('https://example.org/1', 1, 1);
+  assert.match(await page.locator('#list-feeds li:visible').innerText(), /^配信元2 Twin/);
   await search(draft, 0, 2);
   const report = page.getByRole('link', { name: 'レポートを見る', exact: true });
   for (const [label, field, tabs] of [['配信元1のURLに戻る', first, 1], ['配信元2の名前に戻る', second, 2]]) {
@@ -45,6 +47,8 @@ export async function checkRssDrafts(page, base, theme, checkShortcutFocus) {
     await checkShortcutFocus(button);
     await page.keyboard.press('Enter');
     assert.ok(await field.evaluate(node => node === document.activeElement));
+    const row = page.locator('#list-feeds li').filter({ has: field });
+    assert.ok((await row.innerText()).startsWith(label.split('の')[0] + ' Twin'));
     assert.equal(await filter.inputValue(), '');
     assert.equal(await page.locator('#feed-url-0').inputValue(), draft);
     assert.equal(await page.locator('#feed-name-1').inputValue(), 'draft');

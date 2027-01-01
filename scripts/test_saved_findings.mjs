@@ -14,6 +14,7 @@ function syntheticPage(width = 1366) {
       textContent: labels[name],
       value: defaults[name] ?? '', validity: { valid: true }, labels: [{ textContent: name }],
       focus() { document.activeElement = this; }, setAttribute() {}, removeAttribute() {},
+      getBoundingClientRect() { return { top: 20, bottom: 64 }; },
       addEventListener(type, fn) { this[type] = fn; },
       replaceChildren(...items) { this.lastElementChild = items.at(-1); this.items = items; this.child = items[0]; },
       reset() {
@@ -25,9 +26,15 @@ function syntheticPage(width = 1366) {
     return controls.get(name);
   };
   const page = field('window');
+  field('access').scrollIntoView = () => {};
   page.innerWidth = width;
+  page.innerHeight = 900;
+  page.scrollY = 0;
+  page.scrollTo = () => {};
   const document = Object.assign(field('document'), {
-    createElement: () => ({ dataset: {} }), getElementById: id => field(id.slice(6)),
+    createElement: () => ({ dataset: {} }),
+    // The link-free result below has no detail-tab hint.
+    getElementById: id => id === 'saved-tab-hint' ? null : field(id.slice(6)),
   });
   class DOMParser {
     parseFromString(id) {
@@ -37,6 +44,49 @@ function syntheticPage(width = 1366) {
   const start = fetch => runInNewContext(source, { window: page, document, DOMParser, fetch, AbortController, URLSearchParams });
   return { field, page, start };
 }
+
+test('Tab from the skip link reveals a partially clipped brand ring only on keyboard focus', () => {
+  const { field, page, start } = syntheticPage(320);
+  page.innerHeight = 568;
+  start();
+  const brand = field('brand');
+  const scrolls = [];
+  brand.scrollIntoView = options => scrolls.push([options.block, options.behavior]);
+  function focus(top, keyboard = true) {
+    brand.matches = selector => keyboard && selector === '.finding-brand:focus-visible';
+    brand.getBoundingClientRect = () => ({ top, bottom: top + 44 });
+    field('document').focusin?.({ target: brand });
+  }
+  focus(-16, false);
+  focus(6);
+  focus(-917);
+  assert.deepEqual(scrolls, []);
+  focus(-16);
+  assert.deepEqual(scrolls, [['center', 'instant']]);
+});
+
+test('keyboard rerun shows the focus ring and selected name before Enter', () => {
+  const { field, page, start } = syntheticPage(320);
+  page.innerHeight = 800;
+  start();
+  const button = field('recall');
+  const scrolls = [];
+  button.scrollIntoView = options => scrolls.push([options.behavior, options.block]);
+  function tab(top, bottom, labelBottom, keyboard = true) {
+    button.matches = selector => keyboard && selector === ':focus-visible';
+    button.getBoundingClientRect = () => ({ top, bottom });
+    field('label').getBoundingClientRect = () => ({ top: bottom + 12, bottom: labelBottom });
+    button.focusin?.({ target: button });
+  }
+  // The button can already be fully visible while the final glyph is below the fold.
+  tab(700, 744, 870);
+  assert.deepEqual(scrolls, [['instant', 'center']]);
+  tab(350, 394, 520);
+  tab(700, 744, 870, false);
+  assert.equal(scrolls.length, 1);
+  tab(2, 46, 172);
+  assert.equal(scrolls.length, 2);
+});
 
 test('Tab reveals the distinguishing suffix of a wrapped saved asset link', () => {
   const { field, page, start } = syntheticPage(1440);
@@ -160,6 +210,8 @@ for (const remaining of [true, false]) {
     assert.equal(field('name').value, '');
     assert.equal(field('clear').disabled, true);
     assert.equal(field('clear').ariaLabel, null);
+    assert.equal(field('label').textContent, '一時保存を削除しました。入力はそのままです。\nsecond\n' +
+      (remaining ? 'この画面に1件保存中です。\nfirst' : '保存した条件はありません。'));
     if (remaining) {
       field('picker').value = 'first';
       await field('picker').change();
@@ -167,6 +219,8 @@ for (const remaining of [true, false]) {
       assert.equal(field('clear').ariaLabel, '保存条件を削除（first）');
       assert.equal(field('output').child, undefined);
     }
+    field('window').pagehide();
+    assert.equal(field('label').textContent, '保存した条件はありません。');
   });
 }
 
@@ -458,10 +512,15 @@ for (const [scenario, target] of [['saved', 'catalog'], ['failed', 'refresh'], [
     await settle();
     assert.equal(server.writes[0].action, 'update');
     assert.equal(field('document').activeElement === field(target), true);
+    if (scenario === 'saved') {
+      assert.equal(field('output').child?.id, 'result');
+      assert.equal(field('access').textContent, '本人用に保存しました。');
+    }
   });
 }
 
 for (const [scenario, target] of [
+  ['clipped', 'catalog'], ['above', 'catalog'], ['wheel', 'access'],
   ['remaining', 'catalog'], ['last', 'refresh'], ['failed', 'refresh'], ['moved', 'back'],
 ]) {
   test('private delete respects keyboard focus: ' + scenario, async () => {
@@ -472,17 +531,120 @@ for (const [scenario, target] of [
     const fetch = (url, options) => options.method === 'POST' ? post.promise : {
       ok: true, headers: contextHeaders(), json: async () => ({ items, csrf_token: 'once' }),
     };
-    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    const { field, page, selectPrivate } = await openSyntheticTab({ fetch }, 390);
+    page.innerHeight = 568;
+    const scrolls = [];
+    page.scrollBy = options => scrolls.push([options.top, options.behavior]);
+    field('catalog').getBoundingClientRect = () => ({ top: scenario === 'above' ? -137 : 262 });
+    field('access').getBoundingClientRect = () => ({ bottom: scenario === 'remaining' ? 560 : 590 });
     selectPrivate();
     field('delete').focus();
     field('delete').click();
     assert.equal(field('document').activeElement === field('access'), true);
     if (scenario === 'moved') field('back').focus();
+    if (scenario === 'wheel') {
+      page.wheel?.();
+      page.scrollY = 126;
+      page.scrollTo = options => { page.scrollY = options.top; };
+      const replace = field('catalog').replaceChildren;
+      field('catalog').replaceChildren = function (...options) {
+        replace.apply(this, options);
+        page.scrollY = 181; // Browser scroll anchoring as the draft expands.
+      };
+    }
     if (scenario !== 'failed') items = items.slice(1);
     post.resolve(scenario === 'failed' ? { ok: false, status: 500 } :
       { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
     await settle();
+    const shift = { clipped: 22, above: -142 }[scenario];
+    if (scenario === 'wheel') assert.equal(page.scrollY, 126);
+    assert.deepEqual(scrolls, shift ? [[shift, 'instant']] : []);
     assert.equal(field('document').activeElement === field(target), true);
+  });
+}
+
+for (const action of ['name', 'q', 'search', 'hidden']) {
+  test('temporary deletion notice expires on ' + action, async () => {
+    const { field, page, saveLocal } = await openSyntheticTab(mockSession(), 320);
+    await saveLocal();
+    const scrolls = [];
+    page.scrollY = 500;
+    page.scrollTo = ({ top, behavior }) => scrolls.push([top, behavior]);
+    field('clear').click();
+    assert.match(field('label').textContent, /local-only-name/);
+    if (action === 'hidden') {
+      field('document').hidden = true;
+      field('document').visibilitychange();
+    } else if (action === 'search') {
+      field('form').submit({ preventDefault() {} });
+      assert.equal(field('message').textContent, '検索中です。');
+      await settle();
+      assert.ok(field('output').child);
+    } else {
+      field(action).value = 'next';
+      field('form').input({ target: field(action) });
+      assert.equal(field(action).value, 'next');
+      assert.equal(field('message').textContent, '');
+    }
+    assert.equal(field('label').textContent, '保存した条件はありません。');
+    assert.deepEqual(scrolls, [[500, 'instant']]);
+  });
+}
+
+test('deleting a temporary search keeps a different draft name', async () => {
+  const { field, start } = syntheticPage();
+  start(async () => ({ ok: true, status: 200, text: async () => 'results' }));
+  field('name').value = 'saved';
+  field('q').value = 'term';
+  await field('save').click();
+  field('name').value = ' new name ';
+  field('clear').click();
+  assert.equal(field('picker').disabled, true);
+  assert.equal(field('name').value, ' new name ');
+  assert.equal(field('q').value, 'term');
+  field('document').hidden = true;
+  field('document').visibilitychange();
+  assert.equal(field('label').textContent, '保存した条件はありません。');
+  assert.equal(field('message').textContent, '');
+  assert.equal(field('name').value, ' new name ');
+  assert.equal(field('q').value, 'term');
+});
+
+for (const scenario of ['edited', 'filters only', 'unchanged', 'different session', 'readonly', 'hidden', 'conflict']) {
+  test('private deletion protects unsaved input: ' + scenario, async () => {
+    const post = Promise.withResolvers();
+    const item = { id: 'one', name: '初動確認', conditions: 'severity=high&limit=50', revision: 1 };
+    let items = [item];
+    let context = 'a'.repeat(64);
+    let token = 'once';
+    const fetch = (url, options) => options.method === 'POST' ? post.promise : {
+      ok: true, headers: contextHeaders(context), json: async () => ({ items, csrf_token: token }),
+    };
+    const { field, selectPrivate } = await openSyntheticTab({ fetch }, 320);
+    selectPrivate();
+    if (scenario !== 'unchanged') {
+      field('q').value = 'draft';
+      if (scenario !== 'filters only') field('name').value = ' new name ';
+    }
+    field('name').setSelectionRange = () => {};
+    field('delete').focus();
+    field('delete').click();
+    assert.equal(field('q').value, '');
+    assert.equal(field('name').value, '');
+    if (scenario === 'different session') context = 'b'.repeat(64);
+    if (scenario === 'readonly') token = undefined;
+    if (scenario === 'hidden') {
+      field('document').hidden = true;
+      field('document').visibilitychange();
+    }
+    items = [];
+    post.resolve(scenario === 'conflict' ? { ok: false, status: 409 } :
+      { ok: true, json: async () => ({ id: 'one', revision: 0 }) });
+    await settle();
+    assert.equal(field('q').value, ['edited', 'filters only'].includes(scenario) ? 'draft' : '');
+    assert.equal(field('name').value, scenario === 'edited' ? ' new name ' : '');
+    assert.equal(field('picker').value, '');
+    assert.equal(field('delete').disabled, true);
   });
 }
 
@@ -714,8 +876,11 @@ async function openSyntheticTab(server, width) {
     field('save').click();
     await settle();
     assert.equal(field('picker').value, 'local-only-name');
+    assert.match(field('label').textContent, /local-only-name/);
+    assert.doesNotMatch(field('label').textContent, /private-term/);
   }
   function noPreviousData() {
+    assert.doesNotMatch(field('label').textContent, /local-only-name|private-term/);
     assert.equal(field('picker').items.some(o => o.value === 'local-only-name'), false);
     assert.equal(field('q').value, '');
     assert.equal(field('name').value, '');
@@ -731,7 +896,9 @@ for (const [kind, phase] of [
   ['temporary', 'results'], ['private', 'results'],
   ['temporary', 'pending'], ['private', 'pending'],
 ]) {
-  for (const action of ['idle', 'focus', 'scroll', 'success']) {
+  const actions = ['idle', 'focus', 'scroll', 'success'];
+  if (phase === 'results') actions.push('detail layout shift', 'detail wheel');
+  for (const action of actions) {
     test('catalog on tab return: ' + kind + ' ' + phase + ' ' + action, async () => {
       const server = phase === 'pending' ? mockSession('severity=high&limit=1') : mockSession();
       const { field, page, selectPrivate, saveLocal, noPreviousData } = await openSyntheticTab(server, 390);
@@ -749,6 +916,12 @@ for (const [kind, phase] of [
       } else await saveLocal();
       const doc = field('document');
       doc.activeElement = doc.body = field('body');
+      if (action.startsWith('detail')) {
+        field('output').click({
+          isTrusted: true,
+          target: { closest: selector => selector === 'h3 a[aria-describedby="saved-tab-hint"]' },
+        });
+      }
       page.scrollY = 661;
       const refresh = field('refresh');
       const scrolls = [];
@@ -768,13 +941,16 @@ for (const [kind, phase] of [
       }
       if (action === 'focus') field('back').focus();
       if (action === 'scroll') page.scrollY -= 180;
+      if (action === 'detail layout shift') page.scrollY -= 22;
+      if (action === 'detail wheel') page.wheel(); // At a scroll boundary, the offset stays unchanged.
       pending.resolve(action === 'success'
         ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
         : { ok: false, status: 503 });
       await settle();
-      const expected = action === 'idle' ? refresh : action === 'focus' ? field('back') : doc.body;
+      const recover = action === 'idle' || action === 'detail layout shift';
+      const expected = recover ? refresh : action === 'focus' ? field('back') : doc.body;
       assert.equal(doc.activeElement, expected);
-      assert.deepEqual(scrolls, action === 'idle' ? ['center'] : []);
+      assert.deepEqual(scrolls, recover ? ['center'] : []);
       if (action !== 'success') {
         noPreviousData();
         assert.match(field('access').textContent, /一覧を再取得/);
@@ -787,6 +963,114 @@ for (const [kind, phase] of [
       assert.equal(server.searches.length, 1);
     });
   }
+}
+
+for (const action of ['idle', 'Tab', 'wheel', 'typing', 'edited before leaving', 'success']) {
+  test('tab return from the focused query after Firefox scrolls: ' + action, async () => {
+    const server = mockSession();
+    const { field, page, saveLocal, noPreviousData } = await openSyntheticTab(server, 320);
+    await saveLocal();
+    const doc = field('document');
+    doc.body = field('body');
+    field('q').focus();
+    if (action === 'edited before leaving') {
+      field('q').value += 'x';
+      field('form').input({ target: field('q') });
+      assert.equal(field('output').child, undefined);
+    }
+    page.innerHeight = 568;
+    page.scrollY = 826;
+    doc.hidden = true;
+    doc.visibilitychange();
+    noPreviousData();
+    doc.activeElement = doc.body;
+    const pending = server.delayed = Promise.withResolvers();
+    doc.hidden = false;
+    doc.visibilitychange();
+    page.scrollY = action === 'wheel' ? 0 : 22;
+    if (action === 'wheel') page.wheel();
+    if (action === 'typing') page.keydown({ key: 'a' });
+    if (action === 'Tab') {
+      page.keydown({ key: 'Tab' });
+      field('back').focus();
+    }
+    const refresh = field('refresh');
+    const scrolls = [];
+    refresh.getBoundingClientRect = () => ({ top: 518 });
+    field('access').getBoundingClientRect = () => ({ bottom: 670 });
+    refresh.scrollIntoView = options => scrolls.push(options.block);
+    pending.resolve(action === 'success'
+      ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
+      : { ok: false, status: 503 });
+    await settle();
+    const expected = action === 'idle' ? refresh : action === 'Tab' ? field('back') : doc.body;
+    assert.equal(doc.activeElement === expected, true);
+    assert.deepEqual(scrolls, action === 'idle' ? ['center'] : []);
+    if (action !== 'success') {
+      noPreviousData();
+      assert.match(field('access').textContent, /一覧を再取得/);
+    }
+    assert.equal(server.searches.length, 1);
+  });
+}
+
+for (const action of ['idle', 'focus', 'wheel', 'success', 'auto scroll', 'auto scroll then Tab']) {
+  test('tab return after temporary deletion in Firefox: ' + action, async () => {
+    const server = mockSession();
+    const { field, page, noPreviousData } = await openSyntheticTab(server, 320);
+    field('q').value = 'browser';
+    for (const name of ['first', 'local-only-name', 'third']) {
+      field('name').value = name;
+      field('save').click();
+      await settle();
+    }
+    field('picker').value = 'local-only-name';
+    field('picker').change();
+    await settle();
+    field('recall').click();
+    await settle();
+    field('clear').click();
+    const doc = field('document');
+    doc.body = field('body');
+    assert.equal(doc.activeElement, field('picker'));
+    doc.hidden = true;
+    doc.visibilitychange();
+    noPreviousData();
+    assert.equal(field('picker').disabled, true);
+    // Also exercise a wheel at the top boundary after focus has already cleared.
+    if (action === 'wheel') doc.activeElement = doc.body;
+    if (action.startsWith('auto scroll')) {
+      doc.activeElement = doc.body;
+      page.scrollY = 688;
+    }
+    const pending = server.delayed = Promise.withResolvers();
+    doc.hidden = false;
+    doc.visibilitychange();
+    doc.activeElement = doc.body;
+    if (action.startsWith('auto scroll')) page.scrollY = 22;
+    if (action === 'auto scroll then Tab') {
+      page.keydown({ key: 'Tab' });
+      field('back').focus();
+    }
+    if (action === 'focus') field('back').focus();
+    if (action === 'wheel') page.wheel?.();
+    pending.resolve(action === 'success'
+      ? { ok: true, headers: contextHeaders(server.context), json: async () => ({ items: [], csrf_token: server.token }) }
+      : { ok: false, status: 503 });
+    await settle();
+    const target = action === 'idle' || action === 'auto scroll' ? 'refresh'
+      : action === 'focus' || action === 'auto scroll then Tab' ? 'back' : 'body';
+    assert.equal(doc.activeElement === field(target), true);
+    if (action === 'success') {
+      assert.deepEqual(field('picker').items.map(option => option.value), ['', 'first', 'third']);
+      assert.equal(field('output').child, undefined);
+    } else {
+      noPreviousData();
+      assert.match(field('access').textContent, /一覧を再取得/);
+    }
+    assert.equal(server.searches.length, 4);
+    assert.equal(server.writes.length, 0);
+  });
 }
 
 const draftScenarios = ['same', 'moved', 'changed', 'readonly', 'failed', 'late', 'reset', 'erased'];
@@ -888,6 +1172,25 @@ for (const [status, scenario] of [
       assert.equal(field('environment').value, '');
       assert.equal(input.value, '');
     }
+  });
+}
+
+for (const [scenario, target] of [
+  ['same', 'picker'], ['moved', 'back'], ['changed', 'refresh'], ['failed', 'refresh'],
+]) {
+  test('temporary selection respects keyboard focus during session check: ' + scenario, async () => {
+    const server = mockSession();
+    const { field, saveLocal } = await openSyntheticTab(server, 390);
+    await saveLocal();
+    if (scenario === 'changed') server.context = 'b'.repeat(64);
+    if (scenario === 'failed') server.blocked = true;
+    field('picker').focus();
+    field('picker').change();
+    assert.equal(field('document').activeElement === field('access'), true);
+    if (scenario === 'moved') field('back').focus();
+    await settle();
+    assert.equal(field('document').activeElement === field(target), true);
+    assert.equal(server.searches.length, 1);
   });
 }
 

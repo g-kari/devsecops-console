@@ -19,6 +19,8 @@ const ledgerHistoryScript = `<script id="asset-history" data-cfasync="false">
   }
 </script>`
 
+const emptyBoardCount = `<span id="empty-page-count">このページの更新候補 0件</span>`
+
 func nativeScriptsAllowed(method, target string, status int, body string) bool {
 	path, _, _ := strings.Cut(target, "?")
 	var expected string
@@ -29,6 +31,8 @@ func nativeScriptsAllowed(method, target string, status int, body string) bool {
 		expected = ledgerHistoryScript
 	case path == "/findings/actions" && strings.Contains(body, `<article class="finding-target" id="action-`):
 		expected = boardHistoryScript
+	case path == "/findings/actions" && strings.Contains(body, emptyBoardCount):
+		expected = emptyBoardHistoryScript
 	}
 	if method == http.MethodGet && status == http.StatusOK && expected != "" {
 		before, after, found := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), expected)
@@ -43,6 +47,7 @@ func nativeScriptsAllowed(method, target string, status int, body string) bool {
 func TestNativeScriptsOnlyAllowExactHistoryHelpers(t *testing.T) {
 	const article = `<article class="finding-target" id="action-example"></article>`
 	const board = article + boardHistoryScript
+	const emptyBoard = emptyBoardCount + emptyBoardHistoryScript
 	const first = `<a name="asset-first" id="asset-link-example"></a>`
 	const ledger = first + ledgerHistoryScript
 	for _, tc := range []struct {
@@ -53,6 +58,14 @@ func TestNativeScriptsOnlyAllowExactHistoryHelpers(t *testing.T) {
 		{"board", "/findings/actions?limit=10", board, true},
 		{"missing board helper", "/findings/actions", article, false},
 		{"empty board with helper", "/findings/actions", boardHistoryScript, false},
+		{"empty results", "/findings/actions?cve=CVE-2099-0001", emptyBoard, true},
+		{"missing empty helper", "/findings/actions", emptyBoardCount, false},
+		{"empty helper alone", "/findings/actions", emptyBoardHistoryScript, false},
+		{"empty helper elsewhere", "/findings", emptyBoard, false},
+		{"empty helper on populated board", "/findings/actions", article + emptyBoardHistoryScript, false},
+		{"empty helper duplicate", "/findings/actions", emptyBoard + emptyBoardHistoryScript, false},
+		{"empty helper extra", "/findings/actions", emptyBoard + "<ScRiPt>extra()</ScRiPt>", false},
+		{"changed empty helper", "/findings/actions", strings.Replace(emptyBoard, "persisted", "unexpected", 1), false},
 		{"board elsewhere", "/findings/example", board, false},
 		{"board duplicate", "/findings/actions", board + boardHistoryScript, false},
 		{"board extra", "/findings/actions", board + "<ScRiPt>extra()</ScRiPt>", false},

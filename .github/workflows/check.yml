@@ -145,6 +145,16 @@ jobs:
           require_browser_test TestSavedTabBrowser DEVSECOPS_SAVED_TAB_BROWSER
           require_browser_test TestFindingActionHistoryBrowser DEVSECOPS_BOARD_BROWSER
           require_browser_test TestDeploymentDeletionBrowser DEVSECOPS_DEPLOYMENT_BROWSER
+      - name: Require repository CSV checks in Firefox and Chromium
+        shell: bash
+        run: |
+          sudo unshare --net -- bash -ec 'ip link set lo up; exec "$@"' bash \
+            setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env HOME="$HOME" PATH="$PATH" GOPROXY=off NODE_PATH="$PWD/design-system/node_modules" \
+            CHROME_PATH="$RUNNER_TEMP/qa-chrome/light/google-chrome" \
+            node scripts/check_repo_csv.cjs | tee "$RUNNER_TEMP/repo-csv.log"
+          test "$(grep -Fxc 'firefox passed 32' "$RUNNER_TEMP/repo-csv.log")" = 1
+          test "$(grep -Fxc 'chromium passed 32' "$RUNNER_TEMP/repo-csv.log")" = 1
 
   windows-check:
     runs-on: windows-latest
