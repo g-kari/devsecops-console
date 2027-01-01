@@ -1,41 +1,41 @@
 {
   "lockfile_version": "1",
   "packages": {
-    "air@1.67.7": {
-      "last_modified": "2026-12-24T13:03:40Z",
-      "resolved": "github:NixOS/nixpkgs/c6886d43ba48ee635b6fdd0959ce725b4d72efd2#air",
+    "air@1.68.0": {
+      "last_modified": "2026-12-31T06:48:56Z",
+      "resolved": "github:NixOS/nixpkgs/2996381a2e5e795cb45c4fa0d24255d4684a71f1#air",
       "source": "devbox-search",
-      "version": "1.67.7",
+      "version": "1.68.0",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/5hdb2ir4v67h46x0zhkg3q2m808290w2-air-1.67.7",
+              "path": "/nix/store/346wnfgnrinpf15v7m754vk8r5nfyy33-air-1.68.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/5hdb2ir4v67h46x0zhkg3q2m808290w2-air-1.67.7"
+          "store_path": "/nix/store/346wnfgnrinpf15v7m754vk8r5nfyy33-air-1.68.0"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/qm5ms3401ycyikgmndskv0a6bq64zv89-air-1.67.7",
+              "path": "/nix/store/dd9cy3xy2yfgy243aczib36brir0ivxa-air-1.68.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/qm5ms3401ycyikgmndskv0a6bq64zv89-air-1.67.7"
+          "store_path": "/nix/store/dd9cy3xy2yfgy243aczib36brir0ivxa-air-1.68.0"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/5s5vxd7zb2g02f5cz6cplsjxby0fvwzw-air-1.67.7",
+              "path": "/nix/store/k6kfjngzhdhrzm4ph7kd9i2rd7hn296w-air-1.68.0",
               "default": true
             }
           ],
-          "store_path": "/nix/store/5s5vxd7zb2g02f5cz6cplsjxby0fvwzw-air-1.67.7"
+          "store_path": "/nix/store/k6kfjngzhdhrzm4ph7kd9i2rd7hn296w-air-1.68.0"
         }
       }
     },
